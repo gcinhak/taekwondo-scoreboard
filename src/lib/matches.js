@@ -62,6 +62,15 @@ async function runUnique(db, statements) {
   }
 }
 
+/** 코트별 끝난 경기 수와 남은(시작 전) 경기 수(F-06). */
+export async function matchCounts(db, tournamentId) {
+  const { results } = await db.prepare(
+    `SELECT court_id, SUM(status = 'done') AS done, SUM(status = 'pending') AS remaining FROM matches
+     WHERE tournament_id = ? GROUP BY court_id`,
+  ).bind(tournamentId).all();
+  return new Map(results.map((r) => [r.court_id, { done: r.done, remaining: r.remaining }]));
+}
+
 export async function listMatches(db, tournamentId) {
   if (!(await db.prepare('SELECT id FROM tournaments WHERE id = ?').bind(tournamentId).first())) return null;
   const { results } = await db.prepare(

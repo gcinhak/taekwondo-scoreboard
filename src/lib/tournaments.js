@@ -130,6 +130,18 @@ export async function listTournaments(db) {
   return results.map(tournamentView);
 }
 
+/**
+ * 대회 종료 처리(§4.3) — 모든 PIN·전광판 키·기기 토큰을 무효로 한다(다시 열지 않는다). 이미 닫혔으면 처음 닫은 시각을 둔다.
+ * 연결된 기기를 끊는 것(코트 DO /kick)은 부르는 쪽이 한다. 없으면 null.
+ */
+export async function closeTournament(db, { tournamentId, actor, now }) {
+  const row = await db.prepare('UPDATE tournaments SET closed_at = COALESCE(closed_at, ?) WHERE id = ? RETURNING *').bind(now, tournamentId).first();
+  if (!row) return null;
+  const { results } = await db.prepare('SELECT id FROM courts WHERE tournament_id = ?').bind(tournamentId).all();
+  await auditStatement(db, { tournamentId, actor, action: 'tournament.close', target: tournamentId, now }).run();
+  return { tournament: tournamentView(row), courtIds: results.map((c) => c.id) };
+}
+
 /** 대회 상세 — 코트(코드까지, PIN·키 없음)와 프리셋. 없으면 null. */
 export async function getTournament(db, id) {
   const row = await db.prepare('SELECT * FROM tournaments WHERE id = ?').bind(id).first();

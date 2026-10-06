@@ -1,6 +1,6 @@
 // 태권도 전광판 — Cloudflare Worker (tkd). 주소 tkd.gvcs.site(PRD Q20).
 // 계정 GVCSMG_ official(gvcs.site zone). 계정이 둘이라 비대화형 wrangler 는 CLOUDFLARE_ACCOUNT_ID 로 지정한다.
-// PIN_SECRET·SESSION_SECRET(각각 32자 이상)은 wrangler secret 으로 둔다. 크론은 M4 에서 더한다(docs/plans/2026-10-06-tkd-m1-m7.md).
+// PIN_SECRET·SESSION_SECRET(각각 32자 이상)은 wrangler secret 으로 둔다.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tkd",
@@ -31,6 +31,8 @@
   // 코트마다 Durable Object 하나(계획 Task 10) — 코트 상태·WebSocket·알람
   "durable_objects": { "bindings": [{ "name": "COURT", "class_name": "CourtRoom" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CourtRoom"] }],
+  // 매일 03:00 KST(UTC 18:00) — 삭제 기한이 지난 대회 자동 삭제(D14)와 오래된 PIN 시도 기록 정리
+  "triggers": { "crons": ["0 18 * * *"] },
   // 주소에 전광판 키가 들어가므로 자동 호출 로그를 남기지 않는다(PRD N-41).
   "observability": { "enabled": false }
 }

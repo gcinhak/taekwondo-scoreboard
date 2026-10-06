@@ -10,8 +10,8 @@ import { COLORS, activeEvents, canUsePassive, decideMatch, decideRound, tallyRou
 import { acceptsAt, createJudging, hasOpen, nextDeadline, press as judgePress, tick as judgeTick } from './judging.js';
 
 const TECHS = new Set(['head', 'body', 'punch']);
-const WIN_TYPES = new Set(['PTF', 'RSC', 'WDR', 'DSQ', 'DQB']);      // 한쪽 승리(16.10)
-const NO_WINNER_TYPES = new Set(['NONE', 'DDQ', 'DWR', 'DDB']);      // 승자 없음(R-44)
+export const WIN_TYPES = new Set(['PTF', 'RSC', 'WDR', 'DSQ', 'DQB']);      // 한쪽 승리(16.10)
+export const NO_WINNER_TYPES = new Set(['NONE', 'DDQ', 'DWR', 'DDB']);      // 승자 없음(R-44)
 const SCORING_PHASES = new Set(['round', 'round-end', 'rest', 'match-end']);
 const REST_WARNING_MS = 10_000;     // 휴식 끝나기 10초 전 알림(T-05)
 const KYESHI_ADD_MAX_MS = 180_000;  // 계시 연장 한 번의 상한(임석의사 요청 최대 2분 — 19.1.2.1 — 에 여유)

@@ -6,6 +6,7 @@ import { pinSecretOk } from '../lib/pins.js';
 import * as presets from '../lib/preset-store.js';
 import * as tournaments from '../lib/tournaments.js';
 import { MATCH_ROUTES } from './admin-matches.js';
+import { RESULT_ROUTES } from './admin-results.js';
 
 const MAX_BODY_BYTES = 16_384;
 
@@ -71,6 +72,7 @@ const ROUTES = Object.freeze([
   ['PUT', /^\/api\/admin\/presets\/([^/]+)$/, updatePreset],
   ['DELETE', /^\/api\/admin\/presets\/([^/]+)$/, deletePreset],
   ...MATCH_ROUTES,
+  ...RESULT_ROUTES,
 ]);
 
 /**

@@ -81,6 +81,7 @@ export class CourtRoom extends DurableObject {
     if (pathname === '/wipe') return this.serial(() => this.wipe());
     if (pathname === '/join') return this.serial(() => this.join(request));
     if (pathname === '/queue') return this.serial(() => this.requeue());
+    if (pathname === '/summary') return this.summary();
     if (request.headers.get('upgrade') !== 'websocket') return new Response(null, { status: 426 });
     await this.serial(() => this.bindCourt(request));
     const [client, server] = Object.values(new WebSocketPair());
@@ -125,6 +126,19 @@ export class CourtRoom extends DurableObject {
       await this.publish([], Date.now());
     }
     return new Response(null, { status: 204 });
+  }
+
+  /** 대회 현황(F-06, C-63) — 지금 경기·단계·연결된 기기 수·부심 자리 연결. 읽기만 한다. */
+  summary() {
+    const devices = this.ctx.getWebSockets().reduce((counts, ws) => {
+      const att = ws.deserializeAttachment();
+      return att?.authed && att.role in counts ? { ...counts, [att.role]: counts[att.role] + 1 } : counts;
+    }, { operator: 0, judge: 0, board: 0 });
+    const { match, meta, seats } = this.room;
+    const seatsShown = Object.fromEntries(Object.entries(seats).map(([seat, s]) => [seat, { connected: s.connected }]));
+    return Response.json({
+      live: match && meta ? { id: meta.id, number: meta.number } : null, phase: match?.phase ?? 'idle', devices, seats: seatsShown,
+    });
   }
 
   /** 대회 삭제(D14) — 모든 연결을 끊고 저장소(선수 이름 포함)를 비운다. */

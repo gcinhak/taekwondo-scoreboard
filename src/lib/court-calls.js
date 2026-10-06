@@ -7,6 +7,24 @@ export async function kickCourt(env, courtId, boards) {
   if (!res.ok) throw new Error('kick_failed');
 }
 
+/** 대회 삭제(D14, C-82) — 연결을 끊고 저장소(선수 이름 포함)를 비운다. 실패하면 오류(D1 을 지우기 전에 멈추게). */
+export async function wipeCourt(env, courtId) {
+  const res = await stubOf(env, courtId).fetch('https://court/wipe', { method: 'POST' });
+  if (!res.ok) throw new Error('wipe_failed');
+}
+
+/** 대회 현황(F-06) — 코트의 지금 경기·단계·연결된 기기 수. 닿지 않으면 null(현황 화면은 '알 수 없음'으로 보인다). */
+export async function courtSummary(env, courtId) {
+  try {
+    const res = await stubOf(env, courtId).fetch('https://court/summary');
+    if (!res.ok) throw new Error('summary_failed');
+    return await res.json();
+  } catch (err) {
+    console.error('summary_failed', err instanceof Error ? err.name : 'unknown');
+    return null;
+  }
+}
+
 /**
  * 경기 목록이 바뀐 코트들에 대기 목록을 다시 읽게 한다(F-50). D1 은 이미 바뀌었으므로 실패해도 요청은 성공으로 두고 남기기만 한다 —
  * 운영자가 다시 연결하거나 경기를 불러오면 어차피 새로 읽는다.

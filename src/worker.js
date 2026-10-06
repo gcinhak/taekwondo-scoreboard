@@ -2,6 +2,7 @@
 // /api/admin/* 는 처리기보다 먼저 관리자 확인(currentAdmin)을 통과해야 한다(N-40, C-92). 화면(HTML)은 M5 에서 더한다.
 import { CourtRoom } from './court-room.js';
 import { currentAdmin } from './lib/admin-auth.js';
+import { runCleanup } from './lib/cleanup.js';
 import { findCourtByBoardKey, findCourtByCode } from './lib/courts.js';
 import { HttpError, fail, guardMutation } from './lib/http.js';
 import { handleAdmin } from './routes/admin.js';
@@ -60,5 +61,12 @@ export default {
       console.error('server_error', err instanceof Error ? err.name : 'unknown'); // 경로·입력값은 남기지 않는다(N-41)
       return fail('server_error');
     }
+  },
+
+  /** 하루 한 번(wrangler.jsonc triggers) — 삭제 기한이 지난 대회와 오래된 PIN 시도 기록을 지운다(D14). */
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(runCleanup(env, controller.scheduledTime).catch((err) => {
+      console.error('cleanup_error', err instanceof Error ? err.name : 'unknown');
+    }));
   },
 };

@@ -10,11 +10,16 @@ const SESSION_SECRET = 'test-session-secret-0123456789abcdef'; // vitest.config.
 const WAIT_MS = 3_000;
 
 let adminCookie;
-export async function api(method, path, body) {
+/** 관리자 쿠키를 붙인 요청 — 응답을 그대로 돌려준다(CSV 등). */
+export async function adminFetch(method, path, body) {
   adminCookie ??= `${SESSION_COOKIE}=${await signSession(ADMIN, SESSION_SECRET, 3_600)}`;
   const headers = { cookie: adminCookie };
   if (method !== 'GET') headers['content-type'] = 'application/json';
-  const res = await SELF.fetch(`${BASE}${path}`, { method, headers, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) });
+  return SELF.fetch(`${BASE}${path}`, { method, headers, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) });
+}
+
+export async function api(method, path, body) {
+  const res = await adminFetch(method, path, body);
   return { status: res.status, body: await res.json() };
 }
 
