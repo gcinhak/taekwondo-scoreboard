@@ -6,7 +6,7 @@ import { auditIfChanged, auditStatement } from './audit.js';
 import { batchUnique } from './db.js';
 import { HttpError } from './http.js';
 
-const DUPLICATE_NAME = '같은 이름의 프리셋이 이미 있습니다.';
+const DUPLICATE_NAME = '같은 이름의 규칙이 이미 있습니다.';
 
 const presetView = (row) => ({
   id: row.id, name: row.name, builtin: row.builtin, isDefault: row.is_default === 1, rules: JSON.parse(row.rules),
@@ -29,7 +29,7 @@ export async function listPresets(db, tournamentId) {
 /** 범위 검사를 통과한 값. 틀리면 칸별 오류를 담아 400(HttpError). */
 function checkedRules(input, id) {
   const result = validatePreset({ ...input, id });
-  if (!result.ok) throw new HttpError('invalid', '설정값을 확인해 주십시오.', result.errors);
+  if (!result.ok) throw new HttpError('invalid', '규칙 값을 확인해 주십시오.', result.errors);
   return result.value;
 }
 
@@ -54,7 +54,7 @@ export async function createPreset(db, { tournamentId, input, actor, now }) {
 export async function updatePreset(db, { presetId, input, actor, now }) {
   const row = await findPreset(db, presetId);
   if (!row) return null;
-  if (row.builtin) throw new HttpError('conflict', '내장 프리셋은 고칠 수 없습니다. 복사해서 쓰십시오.');
+  if (row.builtin) throw new HttpError('conflict', '공식 규칙은 고칠 수 없습니다. 복사해서 쓰십시오.');
   const rules = checkedRules(input, row.id);
   await runUnique(db, [
     db.prepare('UPDATE presets SET name = ?, rules = ? WHERE id = ?').bind(rules.name, JSON.stringify(rules), row.id),
@@ -67,11 +67,11 @@ export async function updatePreset(db, { presetId, input, actor, now }) {
 export async function deletePreset(db, { presetId, actor, now }) {
   const row = await findPreset(db, presetId);
   if (!row) return false;
-  if (row.builtin) throw new HttpError('conflict', '내장 프리셋은 지울 수 없습니다.');
+  if (row.builtin) throw new HttpError('conflict', '공식 규칙은 지울 수 없습니다.');
   const [result] = await db.batch([
     db.prepare('DELETE FROM presets WHERE id = ? AND NOT EXISTS (SELECT 1 FROM matches WHERE preset_id = ?)').bind(row.id, row.id),
     auditIfChanged(db, { tournamentId: row.tournament_id, actor, action: 'preset.delete', target: row.id, now }),
   ]);
-  if (result.meta.changes !== 1) throw new HttpError('conflict', '이 프리셋을 쓰는 경기가 있어 지울 수 없습니다.');
+  if (result.meta.changes !== 1) throw new HttpError('conflict', '이 규칙을 쓰는 경기가 있어 지울 수 없습니다.');
   return true;
 }

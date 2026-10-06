@@ -1,0 +1,45 @@
+/* 첫 화면(PRD F-10, F-11) — 코트 코드 하나를 넣고 역할을 고른다. 관리 화면과 같은 밝은 판(색 묶음은 base.css).
+   휴대폰 세로(360px)부터 노트북까지 한 판. 역할 단추는 나란히 같은 크기, 아주 좁으면 위아래로. */
+.home { max-width: 26rem; margin: 0 auto; padding: clamp(1.5rem, 9vh, 5rem) 1rem 2.5rem; }
+
+.home-head { text-align: center; margin-bottom: 1.25rem; }
+.home-head .brand-mark { margin-bottom: 0.85rem; }
+.home-head h1 { margin: 0; font-size: 1.65rem; letter-spacing: -0.01em; }
+.home-head .lead { margin: 0.35rem 0 0; color: var(--muted); }
+
+.home-card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 1.5rem; box-shadow: var(--shadow); }
+.home-card label { margin: 0 0 0.45rem; font-size: 0.95rem; text-align: center; }
+
+/* 코드 칸 — 크게, 가운데, 글자 사이를 띄워 인쇄물의 코드와 맞대 보기 쉽게 */
+.code-input {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 1.75rem; font-weight: 600;
+  letter-spacing: 0.3em; text-indent: 0.3em; text-align: center; text-transform: uppercase;
+  padding: 0.5rem; border: 1px solid var(--line-strong); border-radius: 10px; background: #fff;
+}
+.code-input:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--focus); }
+.code-input[aria-invalid="true"] { border-color: var(--bad-ink); }
+.field-help { margin: 0.45rem 0 0; font-size: 0.85rem; color: var(--muted); text-align: center; }
+.home-card .error { margin: 0.75rem 0 0; padding: 0.55rem 0.75rem; border-radius: 8px; background: var(--bad-bg); color: var(--bad-ink); font-size: 0.9rem; }
+
+.roles { display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem; margin-top: 1.25rem; }
+.role {
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 0.15rem;
+  min-height: 4.25rem; padding: 0.6rem 0.5rem; border: 1px solid var(--line-strong); border-radius: 10px;
+  background: var(--panel); color: var(--ink); transition: background-color 0.12s, border-color 0.12s;
+}
+.role:hover { background: var(--panel-2); border-color: #9aa1ad; }
+.role-name { font-size: 1.05rem; font-weight: 700; }
+.role-desc { font-size: 0.8rem; font-weight: 400; color: var(--muted); }
+.role.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+.role.primary:hover { background: #2a303c; border-color: #2a303c; }
+.role.primary .role-desc { color: rgba(255, 255, 255, 0.78); }
+
+.qr-note { margin: 1.25rem 0 0; text-align: center; color: var(--muted); font-size: 0.875rem; }
+.home-links { display: flex; justify-content: center; gap: 1.75rem; margin-top: 0.6rem; font-size: 0.95rem; }
+.home-links a { color: var(--ink); text-underline-offset: 3px; }
+.home-links a:hover { color: var(--chung); }
+
+@media (max-width: 22rem) {
+  .roles { grid-template-columns: 1fr; }
+  .home-card { padding: 1.25rem 1rem; }
+}

@@ -124,7 +124,7 @@ function beginRound(state, round, clock, now) {
 function start(state, cmd, now, ctx) {
   if (state.phase === 'round' && state.kyeshi && isRunning(state.kyeshi)) return fail(state, 'kyeshi_running', '계시 중에는 시계를 시작할 수 없습니다.');
   if (!state.settings.solo && (ctx.connectedJudges ?? 0) < state.settings.quorum) {
-    return fail(state, 'judges_missing', '연결된 부심이 정족수보다 적습니다.');
+    return fail(state, 'judges_missing', '연결된 부심이 득점 인정 인원보다 적습니다.');
   }
   if (state.phase === 'ready') return beginRound(state, 1, state.clock, now);
   if (state.phase === 'rest') return startNextRound(state, now);
@@ -251,7 +251,7 @@ function cancel(state, cmd, now) {
   const target = active.find((e) => e.id === cmd.eventId && ['score', 'turn', 'penalty'].includes(e.kind));
   if (!target) return fail(state, 'nothing_to_cancel', '취소할 수 있는 기록이 아닙니다.');
   const victim = cmd.part === 'turn' ? active.find((e) => e.kind === 'turn' && e.scoreId === target.id) : target;
-  if (!victim) return fail(state, 'nothing_to_cancel', '취소할 회전 가산이 없습니다.');
+  if (!victim) return fail(state, 'nothing_to_cancel', '취소할 회전 추가 득점이 없습니다.');
   return record(state, [{ kind: 'cancel', round: victim.round, targetId: victim.id, reason: cmd.reason }], now, { undoable: true });
 }
 
@@ -277,11 +277,11 @@ function accept(state, cmd, now) {
 // ── 득점 입력 ─────────────────────────────────────────────────────────
 
 function pressCommand(state, cmd, now) {
-  if (state.settings.solo) return fail(state, 'solo_mode', '간이 모드에서는 부심 입력을 받지 않습니다.');
+  if (state.settings.solo) return fail(state, 'solo_mode', '기록원 직접 입력 중에는 부심 누름을 받지 않습니다.');
   if (!Number.isInteger(cmd.seat) || cmd.seat < 1 || cmd.seat > state.settings.judges) {
     return fail(state, 'invalid_seat', '이 경기에 없는 자리입니다.');
   }
-  if (!isColor(cmd.color) || !Number.isFinite(cmd.pressedAt)) return fail(state, 'invalid', '입력 형식이 올바르지 않습니다.');
+  if (!isColor(cmd.color) || !Number.isFinite(cmd.pressedAt)) return fail(state, 'invalid', '누름 정보가 올바르지 않습니다.');
   const notify = (reason) => ok(state, [{ type: 'notify', seat: cmd.seat, reason, pressId: cmd.id }]);
   // 받은 시각은 기기가 보낸 값을 믿지 않고 서버 시각(now)을 쓴다 — 꾸민 시각으로 늦은 입력 검사를 피하거나 묶음을 열어 두지 못하게.
   if (now - cmd.pressedAt > RULE.LATE_MS) return notify('late');
@@ -317,7 +317,7 @@ function judgingEvent(state, e, now) {
 
 /** 간이 모드(F-59, J-11) — 운영자의 입력은 누르는 즉시 인정한다. */
 function soloScore(state, cmd, now) {
-  if (!state.settings.solo) return fail(state, 'not_solo', '간이 모드가 아닙니다.');
+  if (!state.settings.solo) return fail(state, 'not_solo', '기록원 직접 입력 상태가 아닙니다.');
   if (state.phase !== 'round' && state.phase !== 'round-end') return fail(state, 'invalid_phase', '라운드 중에만 득점을 넣을 수 있습니다.');
   if (!isColor(cmd.color) || !TECHS.has(cmd.tech)) return fail(state, 'invalid', '득점 내용이 올바르지 않습니다.');
   const base = { round: state.round, color: cmd.color, tech: cmd.tech, source: 'solo' };
@@ -455,7 +455,7 @@ function settings(state, cmd, now) {
   const solo = cmd.solo ?? state.settings.solo;
   const valid = Number.isInteger(judges) && judges >= MIN_JUDGES && judges <= MAX_JUDGES
     && Number.isInteger(quorum) && quorum >= majority(judges) && quorum <= judges && typeof solo === 'boolean';
-  if (!valid) return fail(state, 'invalid', '부심 수와 정족수가 올바르지 않습니다(정족수는 과반 이상).');
+  if (!valid) return fail(state, 'invalid', '부심 수와 득점 인정 인원이 올바르지 않습니다(인정 인원은 과반 이상).');
   const s = { solo, judges, quorum };
   return append({ ...state, settings: s, judging: carryJudging(state, s) }, { kind: 'settings', round: state.round, ...s }, now);
 }
@@ -470,7 +470,7 @@ const HANDLERS = Object.freeze({
 /** 명령 하나를 적용한다. 먼저 밀린 알람을 처리하고, 거부되면 상태를 바꾸지 않고 error 를 돌려준다. */
 export function apply(state, command, now, ctx = {}) {
   const type = command && typeof command.type === 'string' ? command.type : null;
-  if (!type || !Object.hasOwn(HANDLERS, type)) return fail(state, 'invalid', '알 수 없는 명령입니다.');
+  if (!type || !Object.hasOwn(HANDLERS, type)) return fail(state, 'invalid', '알 수 없는 조작입니다.');
   if (state.phase === 'final' && type === 'press') return ok(state, [{ type: 'notify', seat: command.seat, reason: 'closed', pressId: command.id }]);
   if (state.phase === 'final' && type !== 'undo') return fail(state, 'match_final', '이미 끝난 경기입니다.');
   const caught = tick(state, now);

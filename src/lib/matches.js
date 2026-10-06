@@ -110,7 +110,7 @@ function resolveFields(ctx, input, keepPresetId = null) {
   if (!court) throw new HttpError('invalid', '코트를 확인해 주십시오.');
   const wanted = input.presetId || keepPresetId;
   const preset = wanted ? ctx.presets.find((p) => p.id === wanted) : ctx.presets.find((p) => p.isDefault);
-  if (!preset) throw new HttpError('invalid', '프리셋을 확인해 주십시오.');
+  if (!preset) throw new HttpError('invalid', '규칙을 확인해 주십시오.');
   return { ...checked.value, courtId: court.id, courtPosition: court.position, presetId: preset.id };
 }
 

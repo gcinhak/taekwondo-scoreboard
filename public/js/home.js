@@ -6,16 +6,23 @@ const form = $('code-form');
 const input = $('code');
 const error = $('code-error');
 
+/** 오류 문구를 보이거나 지운다 — 칸에도 틀렸다고 표시한다(빨간 테두리, 화면 읽기 프로그램). */
+function showError(message) {
+  setText(error, message);
+  if (message) input.setAttribute('aria-invalid', 'true');
+  else input.removeAttribute('aria-invalid');
+}
+
 input.addEventListener('input', () => {
   input.value = input.value.toUpperCase().replace(/\s/g, '');
-  setText(error, '');
+  showError('');
 });
 
 form.addEventListener('submit', (e) => {
   e.preventDefault();
   const code = input.value.trim().toUpperCase();
   if (!CODE_RE.test(code)) {
-    setText(error, '코트 코드는 영문 대문자와 숫자로 된 6자입니다. 인쇄물의 코드를 확인하세요.');
+    showError('코트 코드는 영문 대문자와 숫자로 된 6자입니다. 접속 안내지의 코드를 확인하세요.');
     input.focus();
     return;
   }

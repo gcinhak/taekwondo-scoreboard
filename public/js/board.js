@@ -110,7 +110,7 @@ function idleScreen(view, order) {
 
 const startOverlay = () => el('div', { className: 'start' }, [
   button('시작', start, { className: 'start-btn' }), el('p', { text: '눌러서 소리와 전체 화면을 켭니다.' }),
-  el('p', { className: 'board-name', text: `${NAME} — 소리를 켜기 전까지 운영자 콘솔에 경고가 뜹니다.` }),   // C-70
+  el('p', { className: 'board-name', text: `${NAME} — 소리를 켜기 전까지 기록원 화면에 경고가 뜹니다.` }),   // C-70
 ]);
 
 function overlayOf(view, order) {

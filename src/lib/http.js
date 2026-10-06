@@ -27,7 +27,7 @@ const MAX_JSON_BYTES = 65_536;
 export const FORM_BODY_BYTES = 16_384; // 관리 화면의 입력 한 건(대회·코트·프리셋·경기·결과)
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const OWN_ORIGIN_SITES = new Set(['same-origin', 'none']); // none = 사용자가 직접 연 요청(주소창·북마크)
-const BAD_FORMAT = '요청 형식이 올바르지 않습니다.';
+const BAD_FORMAT = '보낸 내용이 올바르지 않습니다.';
 const HSTS = 'max-age=31536000'; // 이 호스트만 — includeSubDomains 는 gvcs.site 의 다른 앱까지 묶는다
 export const BASE_HEADERS = Object.freeze({ 'x-content-type-options': 'nosniff', 'strict-transport-security': HSTS });
 

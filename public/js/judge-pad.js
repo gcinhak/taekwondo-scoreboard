@@ -73,7 +73,7 @@ export function createPad({ send, keys, flipped, capturing }) {
 
   /** 확인(ack)을 기다리는 시간 — 넘으면 실패로 알린다. 다시 보낼 때도 새로 건다. */
   function ackTimer(id) {
-    return setTimeout(() => { pending.delete(id); showFailure('전송 실패 — 서버 응답이 없습니다.'); }, ACK_TIMEOUT_MS);
+    return setTimeout(() => { pending.delete(id); showFailure('전송 실패 — 응답이 없습니다. 연결을 확인하세요.'); }, ACK_TIMEOUT_MS);
   }
 
   function buttonFor(color, button) {

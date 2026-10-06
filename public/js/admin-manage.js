@@ -9,7 +9,7 @@ const enc = encodeURIComponent;
 function closeForm(ctx) {
   openForm({
     title: '대회 종료 처리',
-    fields: [el('p', { text: '모든 코트의 운영자·부심·전광판 연결을 끊고, PIN 과 전광판 링크로 더는 들어올 수 없게 합니다. 되돌릴 수 없습니다. 결과 내보내기와 결과 고치기는 계속 됩니다.' })],
+    fields: [el('p', { text: '모든 코트의 기록원·부심·전광판 연결을 끊고, PIN 과 전광판 링크로 더는 들어올 수 없게 합니다. 되돌릴 수 없습니다. 결과 내보내기와 결과 고치기는 계속 됩니다.' })],
     submitLabel: '종료 처리', danger: true,
     async onSubmit() {
       const { kicked } = await call('POST', `/api/admin/tournaments/${enc(ctx.id)}/close`);
@@ -27,13 +27,13 @@ function deleteForm(ctx) {
   openForm({
     title: '대회 삭제',
     fields: [
-      el('p', { text: '대회의 경기 목록·결과·이벤트·코트·프리셋을 모두 지웁니다. 되돌릴 수 없습니다.' }),
-      el('label', { className: 'check', text: ' 결과와 이벤트를 내보내 두었습니다' }, [exported]),
+      el('p', { text: '대회의 경기 목록·결과·경기 기록·코트·규칙을 모두 지웁니다. 되돌릴 수 없습니다.' }),
+      el('label', { className: 'check', text: ' 결과와 경기 기록을 내보내 두었습니다' }, [exported]),
       field(`지우려면 대회 이름을 그대로 적으십시오 — ${name}`, typed),
     ],
     submitLabel: '지우기', danger: true,
     async onSubmit() {
-      if (!exported.checked) return '먼저 결과와 이벤트를 내보내 두십시오(이 탭의 내보내기).';
+      if (!exported.checked) return '먼저 결과와 경기 기록을 내보내 두십시오(이 탭의 내보내기).';
       if (typed.value.trim() !== name) return '대회 이름이 맞지 않습니다.';
       if (!window.confirm(`정말 지웁니까? 되돌릴 수 없습니다 — ${name}`)) return '지우지 않았습니다.';
       await call('DELETE', `/api/admin/tournaments/${enc(ctx.id)}`, { confirmName: typed.value.trim() });
@@ -54,16 +54,16 @@ export async function manageTab(ctx) {
   return el('div', { className: 'manage' }, [
     el('section', { attrs: { 'aria-label': '내보내기' } }, [
       el('h3', { text: '내보내기' }),
-      el('p', { className: 'hint', text: '엑셀에서 바로 열립니다(UTF-8 BOM). 결과에는 WT 결과 코드, 이벤트에는 득점·감점·정정 코드가 함께 적힙니다.' }),
+      el('p', { className: 'hint', text: '엑셀에서 바로 열립니다. 결과에는 WT 결과 코드, 경기 기록에는 득점·감점·정정 코드가 함께 적힙니다.' }),
       el('div', { className: 'row' }, [
-        exportButton(`${base}/results.csv`, 'results.csv', '결과 CSV(경기 한 줄)'), exportButton(`${base}/events.csv`, 'events.csv', '이벤트 CSV(대회 전체)'),
+        exportButton(`${base}/results.csv`, '경기결과.csv', '결과 CSV(경기 한 줄)'), exportButton(`${base}/events.csv`, '경기기록.csv', '경기 기록 CSV(대회 전체)'),
       ]),
     ]),
     el('section', { className: 'danger-zone', attrs: { 'aria-label': '대회 종료' } }, [
       el('h3', { text: '대회 종료' }),
       ...(tournament.closedAt
         ? [el('p', { text: `${kstDateTime(tournament.closedAt).slice(0, 16)}에 종료 처리했습니다.` })]
-        : [el('p', { className: 'hint', text: '모든 경기를 마치면 종료 처리합니다. 접속 수단이 모두 막힙니다.' }), button('대회 종료 처리…', () => closeForm(ctx), { className: 'danger' })]),
+        : [el('p', { className: 'hint', text: '모든 경기를 마치면 종료 처리합니다. PIN·QR 로 더는 들어올 수 없습니다.' }), button('대회 종료 처리…', () => closeForm(ctx), { className: 'danger' })]),
     ]),
     el('section', { className: 'danger-zone', attrs: { 'aria-label': '삭제' } }, [
       el('h3', { text: '삭제' }),

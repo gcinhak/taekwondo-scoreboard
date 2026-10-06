@@ -24,7 +24,7 @@ async function readRows(file) {
 function previewTable(ctx, matches) {
   const courtName = new Map(ctx.detail.courts.map((c) => [c.id, c.name]));
   const presetName = new Map(ctx.detail.presets.map((p) => [p.id, p.name]));
-  const head = el('tr', {}, ['줄', '번호', '코트', '부문', '청', '홍', '프리셋'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
+  const head = el('tr', {}, ['줄', '번호', '코트', '부문', '청', '홍', '규칙'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   return el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, matches.map((m) => el('tr', {}, [
     el('td', { className: 'num', text: String(m.line) }), el('td', { className: 'num', text: m.number }), el('td', { text: courtName.get(m.courtId) ?? '' }),
     el('td', { text: m.division }), el('td', { text: [m.chungName, m.chungTeam].filter(Boolean).join(' · ') }),
@@ -69,7 +69,7 @@ export function importPanel(ctx) {
   });
   return el('details', { className: 'import' }, [
     el('summary', { text: 'CSV 로 한꺼번에 넣기' }),
-    el('p', { className: 'hint', text: `칸 순서: ${MATCH_COLUMNS.join(', ')}. 첫 줄이 '경기 번호'로 시작하면 머리글로 봅니다. 코트만 꼭 채우고(이름이나 번호), 경기 번호·프리셋은 비우면 자동입니다. ${MAX_ROWS}줄까지.` }),
+    el('p', { className: 'hint', text: `칸 순서: ${MATCH_COLUMNS.join(', ')}. 첫 줄이 '경기 번호'로 시작하면 머리글로 봅니다. 코트만 꼭 채우고(이름이나 번호), 경기 번호·규칙은 비우면 자동입니다. ${MAX_ROWS}줄까지.` }),
     el('div', { className: 'row' }, [file, button('양식 받기', downloadTemplate)]),
     out,
   ]);

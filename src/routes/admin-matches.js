@@ -13,7 +13,7 @@ const MAX_CELLS = MATCH_COLUMNS.length * 2;
 function checkRowsShape(rows) {
   const ok = Array.isArray(rows) && rows.length <= MAX_ROWS + 1 && rows.every((row) => Array.isArray(row) && row.length <= MAX_CELLS
     && row.every((cell) => typeof cell === 'string' && cell.length <= MAX_CELL_CHARS));
-  if (!ok) throw new HttpError('invalid', 'CSV 행 형식이 올바르지 않습니다.');
+  if (!ok) throw new HttpError('invalid', 'CSV 줄의 내용이 올바르지 않습니다.');
   return rows;
 }
 

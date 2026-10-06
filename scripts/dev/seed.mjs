@@ -12,7 +12,7 @@ const api = async (method, path, body) => {
 };
 
 const created = await api('POST', '/api/admin/tournaments', { name: '합성 연습 대회', startsOn: '2099-11-07', endsOn: '2099-11-08', courts: ['1코트', '2코트'] });
-const header = ['경기 번호', '코트', '부문', '청 이름', '청 소속', '홍 이름', '홍 소속', '프리셋'];
+const header = ['경기 번호', '코트', '부문', '청 이름', '청 소속', '홍 이름', '홍 소속', '규칙'];
 await api('POST', `/api/admin/tournaments/${created.tournament.id}/matches/import`, {
   rows: [header, ['', '1코트', '남자 중등부 -55kg', '합성선수 청일', '가상중', '합성선수 홍일', '가상체육관', ''],
     ['', '1코트', '여자 고등부 -49kg', '합성선수 청이', '가상고', '합성선수 홍이', '가상도장', 'KTA 2026']],

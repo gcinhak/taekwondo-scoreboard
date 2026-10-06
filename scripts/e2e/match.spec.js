@@ -51,7 +51,7 @@ test('E C-123 C-95 C-68 C-77 C-110 C-69 C-129 C-104 경기 하나를 처음부�
   await op.getByRole('combobox', { name: '정정 사유' }).selectOption('오입력');
   await op.getByRole('button', { name: '홍 주먹 추가' }).click();
   await expect(hong.locator('.score')).toHaveText('1');
-  const events = op.getByRole('region', { name: '이벤트 목록' });
+  const events = op.getByRole('region', { name: '경기 기록' });
   await expect(events).toContainText('오입력');
 
   // C-77 — 감점 취소(사유와 함께) → 홍 감점 0·청 2, Ctrl+Z 로 되돌리면 다시 감점 1(C-110)
@@ -73,7 +73,7 @@ test('E C-123 C-95 C-68 C-77 C-110 C-69 C-129 C-104 경기 하나를 처음부�
   // 라운드 끝 — Space 정지, 보정으로 1초 남기고 다시 시작 → 끝나면 제시 승자를 Enter 로 확정(C-110)
   await op.locator('body').press('Space');
   await expect(board.locator('.centre .clock')).toHaveClass(/stopped/);
-  await op.getByRole('button', { name: '보정…' }).click();
+  await op.getByRole('button', { name: '시간 수정…' }).click();
   await op.getByRole('dialog').getByRole('textbox').fill('0:01');
   await op.getByRole('dialog').getByRole('button', { name: '확인' }).click();
   await op.locator('body').press('Space');

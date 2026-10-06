@@ -7,20 +7,36 @@
 <link rel="icon" href="data:,">
 <title>태권도 전광판</title>
 <link rel="stylesheet" href="/style/base.css">
+<link rel="stylesheet" href="/style/home.css">
 </head>
 <body class="page-home">
-<main class="narrow">
-  <h1>태권도 전광판</h1>
-  <form id="code-form" class="card" novalidate>
+<main class="home">
+  <header class="home-head">
+    <span class="brand-mark" aria-hidden="true"><i></i><i></i></span>
+    <h1>태권도 전광판</h1>
+    <p class="lead">코트 코드를 넣고 맡은 역할로 참여하세요.</p>
+  </header>
+  <form id="code-form" class="home-card" novalidate>
     <label for="code">코트 코드</label>
-    <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" inputmode="text" required>
+    <input id="code" name="code" class="code-input" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" maxlength="12" inputmode="text" enterkeyhint="go" aria-describedby="code-help code-error" required>
+    <p id="code-help" class="field-help">접속 안내지에 적힌 영문·숫자 6자리</p>
     <p id="code-error" class="error" role="alert" hidden></p>
-    <div class="row">
-      <button type="submit" data-role="judge" class="primary">부심으로 참여</button>
-      <button type="submit" data-role="operator">운영자로 참여</button>
+    <div class="roles">
+      <button type="submit" data-role="judge" class="role primary" aria-label="부심으로 참여" aria-describedby="judge-desc">
+        <span class="role-name">부심으로 참여</span>
+        <span id="judge-desc" class="role-desc">휴대폰으로 득점 입력</span>
+      </button>
+      <button type="submit" data-role="operator" class="role" aria-label="기록원으로 참여" aria-describedby="operator-desc">
+        <span class="role-name">기록원으로 참여</span>
+        <span id="operator-desc" class="role-desc">노트북으로 시계·기록</span>
+      </button>
     </div>
   </form>
-  <p class="hint">QR 을 찍었다면 이 화면을 거치지 않고 바로 코트 화면이 열립니다. 대회 관리자는 <a href="/admin">대회 관리</a>로 갑니다. 처음이면 <a href="/manual/" target="_blank" rel="noopener">사용 안내</a>를 보십시오.</p>
+  <p class="qr-note">QR 을 찍었다면 이 화면 없이 바로 코트 화면이 열립니다.</p>
+  <nav class="home-links" aria-label="다른 화면">
+    <a href="/admin">대회 관리</a>
+    <a href="/manual/" target="_blank" rel="noopener">사용 안내</a>
+  </nav>
 </main>
 <script type="module" nonce="__NONCE__" src="/js/home.js"></script>
 </body>

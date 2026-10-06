@@ -97,20 +97,22 @@ export function report(m) {
   };
 }
 
-const ms = (s) => (s.count ? `p95 ${s.p95}ms · p99 ${s.p99}ms (${s.count}건)` : '—');
+const seconds = (ms) => `${(ms / 1000).toFixed(2)}초`;
+/** 시간 값 — 95%·99% 가 들어온 시간을 이 순서로(화면의 안내문이 순서를 알린다). */
+const ms = (s) => (s.count ? `${seconds(s.p95)} · ${seconds(s.p99)} (${s.count}건)` : '—');
 const percent = (r) => (r === null ? '—' : `${Math.round(r * 100)}%`);
 
 /** 보고 → 화면 줄([이름, 값]) — 운영자 진단(F-64, C-131)과 대회 관리 현황이 함께 쓴다. §7.2·§12 목표와 견줘 읽는다. */
 export function metricLines(r) {
   return [
-    ['입력→서버 수신', ms(r.pressLatency)],
-    ['정족수 마지막 누름→방송(서버)', ms(r.quorumDelay)],
-    ['묶음 안 부심 간 누름 간격', ms(r.spread)],
-    ['같은 부심 재입력 간격', ms(r.repress)],
-    ['미인정 입력 비율', r.unrecognizedRatio === null ? '—' : `${percent(r.unrecognizedRatio)} (인정 ${r.recognized} · 미인정 ${r.unrecognized})`],
-    ['늦어서 버린 입력', `${r.late}건`],
+    ['누른 뒤 접수까지', ms(r.pressLatency)],
+    ['득점 인정 뒤 화면 알림까지', ms(r.quorumDelay)],
+    ['같은 득점을 누른 부심들의 시간 차', ms(r.spread)],
+    ['같은 부심이 다시 누른 간격', ms(r.repress)],
+    ['미인정 누름 비율', r.unrecognizedRatio === null ? '—' : `${percent(r.unrecognizedRatio)} (인정 ${r.recognized} · 미인정 ${r.unrecognized})`],
+    ['늦게 도착해 버린 누름', `${r.late}건`],
     ['끊김', `${r.disconnects}번${r.downMs.count ? ` · 최대 ${Math.round(r.downMs.max / 100) / 10}초` : ''}`],
-    ['끊김 뒤 5초 안 복구', percent(r.recoveredWithin5s)],
+    ['끊긴 뒤 5초 안에 다시 연결', percent(r.recoveredWithin5s)],
   ];
 }
 

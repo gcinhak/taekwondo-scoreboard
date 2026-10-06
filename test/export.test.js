@@ -108,12 +108,12 @@ describe('C-81 이벤트 CSV', () => {
       ev(5, { kind: 'cancel', targetId: 'm:99', reason: 'undo' }),
     ]);
 
-    expect(more.map((r) => col(r, '내용'))).toEqual(['부심 2, 정족수 2, 간이 모드', '승자 홍', '되돌리기', '되돌리기', '']);
+    expect(more.map((r) => col(r, '내용'))).toEqual(['부심 2명, 인정 2명, 기록원 직접 입력', '승자 홍', '되돌리기', '되돌리기', '']);
     expect(more.map((r) => col(r, '사유'))).toEqual(['', '점수차', '', '', '되돌리기']);
   });
 
   it('미인정 입력·시계 조작도 종류와 함께 나온다', () => {
-    expect(rows.map((r) => col(r, '종류'))).toEqual(['시계', '득점', '회전 가산', '미인정 입력', '감점', '취소', '득점', '득점', '경기 확정']);
+    expect(rows.map((r) => col(r, '종류'))).toEqual(['시계', '득점', '회전 추가 득점', '미인정 누름', '감점', '취소', '득점', '득점', '경기 확정']);
     expect(col(rows[0], '내용')).toContain('시작');
     expect(col(rows[4], '내용')).toContain('소극');
   });

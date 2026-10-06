@@ -29,9 +29,9 @@ function addForm(ctx) {
 function reissueForm(ctx, court) {
   const board = el('input', { attrs: { type: 'checkbox' } });
   openForm({
-    title: `${court.name} 접속 수단 재발급`,
+    title: `${court.name} PIN·QR 재발급`,
     fields: [
-      el('p', { text: '운영자·부심 PIN 을 새로 만듭니다. 이전 PIN 은 바로 쓸 수 없고, 연결된 운영자·부심 기기는 끊깁니다(새 PIN 으로 다시 들어옵니다).' }),
+      el('p', { text: '기록원·부심 PIN 을 새로 만듭니다. 이전 PIN 은 바로 쓸 수 없고, 연결된 기록원·부심 기기는 끊깁니다(새 PIN 으로 다시 들어옵니다).' }),
       el('label', { className: 'check', text: ' 전광판 링크도 바꾸기(링크가 새어 나갔을 때 — 전광판도 끊기고 새 링크로 다시 열어야 합니다)' }, [board]),
     ],
     submitLabel: '재발급', danger: true,
@@ -52,7 +52,7 @@ function courtRow(ctx, court) {
     el('td', { text: court.name }),
     el('td', { className: 'num code', text: court.code }),
     el('td', {}, [el('a', { text: '부심', attrs: { href: links.judge, target: '_blank', rel: 'noopener' } }), ' · ',
-      el('a', { text: '운영자', attrs: { href: links.operator, target: '_blank', rel: 'noopener' } })]),
+      el('a', { text: '기록원', attrs: { href: links.operator, target: '_blank', rel: 'noopener' } })]),
     el('td', { className: 'actions' }, [
       button('이름 바꾸기', () => renameForm(ctx, court), { ariaLabel: `${court.name} 이름 바꾸기`, disabled: ctx.closed }),
       button('재발급…', () => reissueForm(ctx, court), { ariaLabel: `${court.name} 재발급`, disabled: ctx.closed }),
@@ -63,9 +63,9 @@ function courtRow(ctx, court) {
 /** @param {{ detail: { courts: object[] }, closed: boolean }} ctx */
 export async function courtsTab(ctx) {
   const { courts } = ctx.detail;
-  const head = el('tr', {}, ['번호', '이름', '코드', '주소', '작업'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
+  const head = el('tr', {}, ['번호', '이름', '코드', '주소', '관리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   return el('div', {}, [
-    el('p', { className: 'hint', text: 'PIN 과 전광판 링크는 만들 때와 재발급할 때만 보입니다(서버에는 해시만 둡니다). 잃어버렸으면 재발급하십시오.' }),
+    el('p', { className: 'hint', text: 'PIN 과 전광판 링크는 만들 때와 재발급할 때만 보입니다(원래 값은 어디에도 남기지 않습니다). 잃어버렸으면 재발급하십시오.' }),
     el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, courts.map((c) => courtRow(ctx, c)))]),
     el('div', { className: 'row' }, [button('코트 추가', () => addForm(ctx), { disabled: ctx.closed || courts.length >= MAX_COURTS })]),
   ]);

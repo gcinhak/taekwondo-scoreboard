@@ -87,10 +87,10 @@ describe('C-131 보고를 화면 줄로', () => {
     m = observeOutcome(m, { out: [scored([1, 2])], pressedAt: T + 100, now: T + 160 });
     const lines = Object.fromEntries(metricLines(report(m)));
 
-    expect(lines['입력→서버 수신']).toBe('p95 40ms · p99 40ms (2건)');
-    expect(lines['정족수 마지막 누름→방송(서버)']).toBe('p95 60ms · p99 60ms (1건)');
-    expect(lines['미인정 입력 비율']).toBe('0% (인정 1 · 미인정 0)');
-    expect(lines['끊김 뒤 5초 안 복구']).toBe('—');
+    expect(lines['누른 뒤 접수까지']).toBe('0.04초 · 0.04초 (2건)');
+    expect(lines['득점 인정 뒤 화면 알림까지']).toBe('0.06초 · 0.06초 (1건)');
+    expect(lines['미인정 누름 비율']).toBe('0% (인정 1 · 미인정 0)');
+    expect(lines['끊긴 뒤 5초 안에 다시 연결']).toBe('—');
   });
 });
 

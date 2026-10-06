@@ -1,7 +1,7 @@
 // 대회 관리 화면의 표시 규칙(public/shared/admin-view.js) — 계획 Task 19, PRD F-02, F-05, F-06, K19 ⑥.
 import { describe, expect, it } from 'vitest';
 import {
-  PRESET_FIELDS, courtLinks, deviceSummary, fieldValue, matchStatusLabel, moveItem, phaseLabel, rulesFromForm,
+  PRESET_FIELDS, courtLinks, courtSlips, deviceSummary, fieldValue, matchStatusLabel, moveItem, phaseLabel, rulesFromForm,
 } from '../public/shared/admin-view.js';
 import { KTA_2026, WT_2026_06, validatePreset } from '../public/shared/preset.js';
 
@@ -20,7 +20,7 @@ describe('K19 ⑥ 현황의 단계 이름 — 코트 DO 의 단계를 대기·�
   });
 
   it('연결 기기 요약 — 닿지 않으면 알 수 없음', () => {
-    expect(deviceSummary({ operator: 1, judge: 3, board: 2 })).toBe('운영자 1 · 부심 3 · 전광판 2');
+    expect(deviceSummary({ operator: 1, judge: 3, board: 2 })).toBe('기록원 1 · 부심 3 · 전광판 2');
     expect(deviceSummary(null)).toBe('알 수 없음');
   });
 });
@@ -37,6 +37,51 @@ describe('F-05 코트 주소', () => {
 
   it('주소에 쓸 수 없는 글자는 인코딩한다', () => {
     expect(courtLinks(ORIGIN, { code: 'A B' }).judge).toBe(`${ORIGIN}/c/A%20B`);
+  });
+});
+
+describe('F-05 발급 인쇄물 — 잘라서 나눠 주는 세 조각', () => {
+  const COURT = { code: 'K7MP2Q', judgePin: '271749', operatorPin: '279179', boardKey: 'k'.repeat(43) };
+  const factOf = (slip, kind) => slip.facts.find((f) => f.kind === kind)?.value;
+
+  it('부심·전광판·기록원 순서다 — 기록원(운영자) 조각은 맨 아래(부심이 보지 않게 잘라 낸다)', () => {
+    expect(courtSlips(ORIGIN, COURT).map((s) => s.role)).toEqual(['judge', 'board', 'operator']);
+  });
+
+  it('부심 조각: 부심 주소 QR, 부심 PIN, QR 이 안 될 때 첫 화면에 넣을 코트 코드', () => {
+    const [judge] = courtSlips(ORIGIN, COURT);
+    expect(judge.qr).toBe(`${ORIGIN}/c/K7MP2Q`);
+    expect(factOf(judge, 'pin')).toBe('271749');
+    expect(factOf(judge, 'code')).toBe('K7MP2Q');
+    expect(judge.steps.join(' ')).toContain('tkd.gvcs.site');
+  });
+
+  it('전광판 조각: 전광판 링크의 QR 과 주소, PIN 은 없다', () => {
+    const [, board] = courtSlips(ORIGIN, COURT);
+    expect(board.qr).toBe(`${ORIGIN}/b/${'k'.repeat(43)}`);
+    expect(factOf(board, 'url')).toBe(board.qr);
+    expect(factOf(board, 'pin')).toBeUndefined();
+  });
+
+  it('전광판 키를 바꾸지 않은 재발급이면 전광판 조각은 이전 링크를 그대로 쓰라는 안내만', () => {
+    const [, board] = courtSlips(ORIGIN, { ...COURT, boardKey: undefined });
+    expect(board.qr).toBeNull();
+    expect(board.facts).toEqual([]);
+    expect(board.steps.join(' ')).toContain('이전');
+  });
+
+  it('기록원 조각: 기록원 주소·코트 코드·기록원 PIN, 기록원에게만 준다고 적는다', () => {
+    const operator = courtSlips(ORIGIN, COURT)[2];
+    expect(operator.qr).toBe(`${ORIGIN}/op/K7MP2Q`);
+    expect(factOf(operator, 'url')).toBe(`${ORIGIN}/op/K7MP2Q`);
+    expect(factOf(operator, 'code')).toBe('K7MP2Q');
+    expect(factOf(operator, 'pin')).toBe('279179');
+    expect(operator.audience).toContain('기록원에게만');
+  });
+
+  it('기록원 PIN 은 기록원 조각에만 있다 — 부심·전광판 조각에 새지 않는다', () => {
+    const [judge, board] = courtSlips(ORIGIN, COURT);
+    expect(JSON.stringify([judge, board])).not.toContain(COURT.operatorPin);
   });
 });
 

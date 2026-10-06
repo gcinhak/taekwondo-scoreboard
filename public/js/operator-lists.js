@@ -10,6 +10,10 @@ const TEST_MS = 5_000;
 const LABEL = Object.freeze({ head: '머리', body: '몸통', punch: '주먹', turn: '회전', chung: '청', hong: '홍' });
 const COL = Object.freeze({ seq: 1, time: 2, round: 3, kind: 4, code: 5, correction: 6, color: 7, detail: 8, judges: 9, reason: 10 });
 const CANCELLABLE = new Set(['score', 'turn', 'penalty']);
+// 경기 기록 줄은 화면에서 우리말로 — CSV 의 WT 코드(BK·HK·TBK…, 정정 AD)는 그대로 두고 여기서만 바꿔 보인다.
+const TECH_NAME = Object.freeze({ P: '주먹', BK: '몸통', HK: '머리', TBK: '회전 몸통', THK: '회전 머리' });
+const CORRECTION_NAME = Object.freeze({ AD: '득점 부여' });   // SU(득점 무효)는 종류 '취소'가 이미 말한다
+const judgesText = (cell) => (cell ? `부심 ${cell.replaceAll('J', '').split(' ').join('·')}` : '');
 const FREE_PHASES = new Set(['idle', 'ready', 'final']);   // 이때는 다른 경기를 불러올 수 있다(손대지 않은 경기는 서버가 바꿔 준다)
 
 /** 가장 최근에 인정된 부심 득점 — 거기에 빠진 연결 중인 자리를 표시한다(C-114). */
@@ -60,7 +64,8 @@ export function eventList({ number, events, onCancel, onAccept, editable }) {
     if (editable && CANCELLABLE.has(e.kind) && active.has(e.id)) actions.push(button('취소', () => onCancel(e.id), { ariaLabel: `${r[COL.seq]}번 취소` }));
     if (editable && e.kind === 'score' && turned.has(e.id)) actions.push(button('회전만 취소', () => onCancel(e.id, 'turn'), { ariaLabel: `${r[COL.seq]}번 회전만 취소` }));
     if (editable && e.kind === 'unrecognized' && !accepted.has(e.id)) actions.push(button('인정', () => onAccept(e.id), { ariaLabel: `${r[COL.seq]}번 인정` }));
-    const text = [`R${r[COL.round]}`, r[COL.kind], r[COL.color], r[COL.code], r[COL.correction], r[COL.detail], r[COL.judges], r[COL.reason]].filter(Boolean).join(' · ');
+    const text = [r[COL.round] ? `${r[COL.round]}R` : '', r[COL.kind], r[COL.color], TECH_NAME[r[COL.code]], CORRECTION_NAME[r[COL.correction]],
+      r[COL.detail], judgesText(r[COL.judges]), r[COL.reason]].filter(Boolean).join(' · ');
     return el('li', { className: `event ${e.kind} ${active.has(e.id) || !CANCELLABLE.has(e.kind) ? '' : 'cancelled'}` }, [
       el('span', { className: 'num seq', text: String(r[COL.seq]) }),
       el('span', { className: 'num time', text: String(r[COL.time]).slice(11, 19) }),
@@ -68,8 +73,8 @@ export function eventList({ number, events, onCancel, onAccept, editable }) {
       el('span', { className: 'actions' }, actions),
     ]);
   }).reverse();
-  return el('section', { className: 'panel events-panel', attrs: { 'aria-label': '이벤트 목록' } }, [
-    el('h2', { text: `이벤트 (${events.length})` }), el('ol', { className: 'events', attrs: { reversed: '' } }, items),
+  return el('section', { className: 'panel events-panel', attrs: { 'aria-label': '경기 기록' } }, [
+    el('h2', { text: `경기 기록 (${events.length})` }), el('ol', { className: 'events', attrs: { reversed: '' } }, items),
   ]);
 }
 
@@ -100,13 +105,15 @@ export function roundsTable(view) {
 export function diagPanel({ diag, open, onToggle }) {
   const seats = Object.entries(diag?.seats ?? {}).sort(([a], [b]) => Number(a) - Number(b)).map(([n, s]) => el('li', {}, [
     el('strong', { text: `부심 ${n}` }),
-    el('span', { className: 'num', text: s.rtt === null ? '왕복 —' : `왕복 ${s.rtt}ms` }),
-    el('span', { className: s.reliable ? '' : 'warn', text: s.reliable ? '시각 보정 됨' : '시각 보정 못 믿음(받은 시각을 씀)' }),
+    el('span', { className: 'num', text: s.rtt === null ? '응답 —' : `응답 ${(s.rtt / 1000).toFixed(2)}초` }),
+    s.reliable ? el('span', { text: '시계 맞춤 됨' })
+      : el('span', { className: 'warn', text: '시계 맞춤 불안정', attrs: { title: '이 기기의 시계를 믿기 어려워 누른 시각 대신 도착 시각으로 판정합니다.' } }),
   ]));
   const lines = diag ? metricLines(diag.match) : [];
   const details = el('details', { className: 'panel diag-panel' }, [
-    el('summary', { text: '진단' }),
+    el('summary', { text: '연결 점검' }),
     seats.length ? el('ul', { className: 'diag-seats' }, seats) : el('p', { className: 'hint', text: '앉은 부심이 없습니다.' }),
+    el('p', { className: 'hint', text: '시간은 95%·99% 가 들어온 값입니다.' }),
     el('dl', { className: 'diag-lines' }, lines.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { className: 'num', text: v })])),
   ]);
   details.open = open;

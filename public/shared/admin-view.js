@@ -17,7 +17,7 @@ export const matchStatusLabel = (status) => MATCH_STATUS_LABEL[status] ?? UNKNOW
 
 /** 연결된 기기 수(F-06). 코트에 닿지 않았으면 알 수 없음. */
 export const deviceSummary = (devices) => (devices
-  ? `운영자 ${devices.operator} · 부심 ${devices.judge} · 전광판 ${devices.board}`
+  ? `기록원 ${devices.operator} · 부심 ${devices.judge} · 전광판 ${devices.board}`
   : UNKNOWN);
 
 /**
@@ -33,6 +33,46 @@ export function courtLinks(origin, { code, boardKey }) {
   };
 }
 
+/**
+ * 발급 인쇄물의 세 조각(F-05). 한 장을 점선대로 잘라 부심석·전광판 기기·운영자에게 나눠 준다.
+ * 기록원(운영자) 조각은 맨 아래에 두고, 기록원 PIN 은 이 조각에만 적는다(부심이 보지 않게).
+ * @param {string} origin 예: https://tkd.gvcs.site
+ * @param {{ code: string, judgePin: string, operatorPin: string, boardKey?: string }} court
+ * @returns {{ role: 'judge'|'board'|'operator', title: string, audience: string, steps: string[], qr: string|null,
+ *   facts: { label: string, value: string, kind: 'pin'|'code'|'url' }[] }[]}
+ */
+export function courtSlips(origin, court) {
+  const links = courtLinks(origin, court);
+  const host = new URL(origin).host;
+  const code = { label: '코트 코드', value: court.code, kind: 'code' };
+  return [
+    {
+      role: 'judge', title: '부심', audience: '부심석에 둡니다', qr: links.judge,
+      steps: ['휴대폰 카메라로 QR 을 찍고 부심 PIN 을 넣은 뒤 자기 자리를 고릅니다.',
+        `QR 이 안 되면 ${host} 첫 화면에 코트 코드를 넣고 '부심으로 참여'를 누릅니다.`],
+      facts: [{ label: '부심 PIN', value: court.judgePin, kind: 'pin' }, code],
+    },
+    links.board
+      ? {
+        role: 'board', title: '전광판', audience: '전광판 기기를 켜는 사람에게', qr: links.board,
+        steps: ['TV 에 연결한 기기의 브라우저로 QR 이나 아래 주소를 엽니다. 로그인·PIN 은 없습니다.',
+          '처음 한 번 \'시작\'을 눌러 소리와 전체 화면을 켭니다.'],
+        facts: [{ label: '주소', value: links.board, kind: 'url' }],
+      }
+      : {
+        role: 'board', title: '전광판', audience: '전광판 기기를 켜는 사람에게', qr: null,
+        steps: ['이번 재발급에서 전광판 링크는 바꾸지 않았습니다. 이전에 받은 링크를 그대로 씁니다.'],
+        facts: [],
+      },
+    {
+      role: 'operator', title: '기록원', audience: '기록원에게만 줍니다', qr: links.operator,
+      steps: ['노트북 브라우저로 아래 주소를 열고 기록원 PIN 을 넣습니다.',
+        `${host} 첫 화면에 코트 코드를 넣고 '기록원으로 참여'를 눌러도 됩니다.`],
+      facts: [{ label: '기록원 PIN', value: court.operatorPin, kind: 'pin' }, code, { label: '주소', value: links.operator, kind: 'url' }],
+    },
+  ];
+}
+
 /** 한 칸 옮긴 새 배열(F-04 순서 바꾸기). 끝을 넘으면 그대로. */
 export function moveItem(list, index, delta) {
   const to = index + delta;
@@ -43,7 +83,7 @@ export function moveItem(list, index, delta) {
 }
 
 /**
- * 프리셋 편집 칸(F-02, §5.6). path 는 규칙 값의 자리, scale 은 화면 단위 → 저장 단위(초 → ms).
+ * 규칙(프리셋) 편집 칸(F-02, §5.6). path 는 규칙 값의 자리, scale 은 화면 단위 → 저장 단위(초 → ms).
  * kind: number(숫자), gap(빈칸이면 사용 안 함 — R-30), bool(체크), text(이름).
  */
 export const PRESET_FIELDS = Object.freeze([   // hint 의 범위는 preset.js 의 검사 범위와 같다
@@ -51,18 +91,18 @@ export const PRESET_FIELDS = Object.freeze([   // hint 의 범위는 preset.js �
   { path: 'roundMs', label: '라운드 시간', unit: '초', scale: 1000, kind: 'number', hint: '30~180초, 10초 단위' },
   { path: 'restMs', label: '휴식 시간', unit: '초', scale: 1000, kind: 'number', hint: '20~120초, 10초 단위' },
   { path: 'kyeshiMs', label: '계시 시간', unit: '초', scale: 1000, kind: 'number', hint: '30~180초, 10초 단위' },
-  { path: 'pointGap', label: '점수차 승', unit: '점', scale: 1, kind: 'gap', hint: '5~30점, 비우면 사용 안 함' },
+  { path: 'pointGap', label: '점수차승', unit: '점', scale: 1, kind: 'gap', hint: '5~30점, 비우면 사용 안 함' },
   { path: 'penaltyLimit', label: '감점 한도', unit: '개', scale: 1, kind: 'number', hint: '3~10개' },
-  { path: 'passiveTwoPoints', label: '마지막 10초 2점 규정', kind: 'bool' },
+  { path: 'passiveTwoPoints', label: '마지막 10초 소극적 행위 감점 2점', kind: 'bool' },
   { path: 'points.punch', label: '주먹', unit: '점', scale: 1, kind: 'number', hint: '1~10점' },
   { path: 'points.body', label: '몸통', unit: '점', scale: 1, kind: 'number', hint: '1~10점' },
   { path: 'points.head', label: '머리', unit: '점', scale: 1, kind: 'number', hint: '1~10점' },
-  { path: 'points.turnMultiplier', label: '회전 배수', unit: '배', scale: 1, kind: 'number', hint: '1~3배' },
+  { path: 'points.turnMultiplier', label: '회전 발차기 배수', unit: '배', scale: 1, kind: 'number', hint: '몸통·머리 점수에 곱합니다. 1~3배' },
   { path: 'judges', label: '부심 수', unit: '명', scale: 1, kind: 'number', hint: '2~4명' },
-  { path: 'quorum', label: '정족수', unit: '명', scale: 1, kind: 'number', hint: '과반 이상, 부심 수 이하' },
-  { path: 'windowMs', label: '판정 인정 창', unit: '초', scale: 1000, kind: 'number', hint: '0.5~2초, 0.1초 단위' },
-  { path: 'turnWindowMs', label: '회전 인정 창', unit: '초', scale: 1000, kind: 'number', hint: '1~3초, 0.1초 단위' },
-  { path: 'repeatMs', label: '연속 입력 무시 간격', unit: '초', scale: 1000, kind: 'number', hint: '0.15~1초, 0.05초 단위' },
+  { path: 'quorum', label: '득점 인정 인원', unit: '명', scale: 1, kind: 'number', hint: '이만큼의 부심이 눌러야 득점. 과반 이상, 부심 수 이하' },
+  { path: 'windowMs', label: '득점 인정 시간', unit: '초', scale: 1000, kind: 'number', hint: '부심들의 누름을 한 득점으로 묶는 시간. 0.5~2초, 0.1초 단위' },
+  { path: 'turnWindowMs', label: '회전 인정 시간', unit: '초', scale: 1000, kind: 'number', hint: '발차기와 회전 표시를 한 득점으로 묶는 시간. 1~3초, 0.1초 단위' },
+  { path: 'repeatMs', label: '같은 부심 연속 누름 무시', unit: '초', scale: 1000, kind: 'number', hint: '0.15~1초, 0.05초 단위' },
 ]);
 
 const getPath = (obj, path) => path.split('.').reduce((v, key) => v?.[key], obj);

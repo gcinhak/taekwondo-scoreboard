@@ -53,7 +53,7 @@ export function validateTournament(input, now) {
   const name = cleanName(input.name, TOURNAMENT_NAME_MAX, '대회 이름');
   const start = dayStart(input.startsOn);
   const end = dayStart(input.endsOn);
-  if (start === null || end === null) throw invalid('날짜를 YYYY-MM-DD 형식으로 적어 주십시오.');
+  if (start === null || end === null) throw invalid('날짜를 2026-10-06 처럼 적어 주십시오.');
   if (end < start || end - start > MAX_SPAN_DAYS * DAY_MS) throw invalid('대회 기간을 확인해 주십시오.');
   // 날짜는 KST 기준이므로 '마지막 날 + 30일'의 KST 0시
   const deleteAfter = end + DELETE_AFTER_DAYS * DAY_MS - KST_OFFSET_MS;

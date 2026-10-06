@@ -12,7 +12,13 @@ const CONN = Object.freeze({ open: '연결 정상', connecting: '연결 중', do
 
 const names = (m) => `청 ${m.chung?.name || '(미정)'} · 홍 ${m.hong?.name || '(미정)'}`;
 const slotLabel = (slot) => slot.split(':').map((p) => LABEL[p]).join(' ');
-const keyLabel = (code) => code.replace(/^Key/, '').replace(/^Digit/, '');
+// 키 이름 — 글자·숫자 키는 그 글자로, 기호 키는 기호로(브라우저의 영어 이름 Semicolon·Period 를 보이지 않게).
+const SYMBOL_KEY = Object.freeze({
+  Semicolon: ';', Period: '.', Comma: ',', Slash: '/', Quote: "'", Backquote: '`', Minus: '-', Equal: '=',
+  BracketLeft: '[', BracketRight: ']', Backslash: '\\', Space: '스페이스', ArrowUp: '↑', ArrowDown: '↓', ArrowLeft: '←', ArrowRight: '→',
+  NumpadAdd: '숫자판 +', NumpadSubtract: '숫자판 -', NumpadMultiply: '숫자판 *', NumpadDivide: '숫자판 /', NumpadDecimal: '숫자판 .', NumpadEnter: '숫자판 Enter',
+});
+const keyLabel = (code) => SYMBOL_KEY[code] ?? code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, '숫자판 ');
 
 /** 위쪽 상태 줄(F-43) — 경기 번호·이름·라운드·시계 상태·자리·연결, 끝에 설정(버튼 칸을 가리지 않게 여기 둔다). */
 export function statusBar(view, status, onSettings) {
@@ -79,7 +85,7 @@ export function waitView({ view, testResult, onTest }) {
     el('section', {}, [el('h1', { text: view.phase === 'final' ? '경기가 끝났습니다' : '경기를 기다립니다' }), el('div', { className: 'card' }, info)]),
     el('section', {}, [
       el('h2', { text: '시험 입력' }),
-      el('p', { className: 'hint', text: '눌러 보면 운영자 콘솔에 표시됩니다. 점수에는 들어가지 않습니다.' }),
+      el('p', { className: 'hint', text: '눌러 보면 기록원 화면에 표시됩니다. 점수에는 들어가지 않습니다.' }),
       el('div', { className: 'row' }, tests),
       el('p', { className: 'test-result', text: testResult || '', attrs: { role: 'status' } }),
     ]),

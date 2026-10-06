@@ -69,7 +69,7 @@ function checkPoints(points) {
 function collectErrors(p, name) {
   const errors = {};
   if (name.length < 1 || name.length > NAME_MAX) errors.name = `이름은 1~${NAME_MAX}자여야 합니다.`;
-  if (p.id !== undefined && !(typeof p.id === 'string' && ID_PATTERN.test(p.id))) errors.id = 'id 형식이 올바르지 않습니다.';
+  if (p.id !== undefined && !(typeof p.id === 'string' && ID_PATTERN.test(p.id))) errors.id = '규칙 식별 정보가 올바르지 않습니다.';
   for (const [field, range] of Object.entries(MS_RANGES)) {
     if (!inRange(p[field], range)) errors[field] = '허용 범위를 벗어났습니다.';
   }
@@ -78,9 +78,9 @@ function collectErrors(p, name) {
   }
   if (p.pointGap !== null && !inRange(p.pointGap, GAP_RANGE)) errors.pointGap = '점수차는 5~30점이거나 사용 안 함이어야 합니다.';
   if (typeof p.passiveTwoPoints !== 'boolean') errors.passiveTwoPoints = '사용 여부를 골라야 합니다.';
-  if (!checkPoints(p.points)) errors.points = '득점값이 허용 범위를 벗어났습니다.';
+  if (!checkPoints(p.points)) errors.points = '기술별 점수가 허용 범위를 벗어났습니다.';
   if (!errors.judges && !inRange(p.quorum, [majority(p.judges), p.judges])) {
-    errors.quorum = '정족수는 과반 이상, 부심 수 이하여야 합니다.';
+    errors.quorum = '득점 인정 인원은 부심의 과반 이상, 부심 수 이하여야 합니다.';
   }
   return errors;
 }
@@ -91,7 +91,7 @@ function collectErrors(p, name) {
  * @returns {{ok:true, value:object} | {ok:false, errors:Record<string,string>}}
  */
 export function validatePreset(p) {
-  if (!p || typeof p !== 'object') return { ok: false, errors: { preset: '프리셋 형식이 아닙니다.' } };
+  if (!p || typeof p !== 'object') return { ok: false, errors: { preset: '규칙 값이 아닙니다.' } };
   const name = typeof p.name === 'string' ? p.name.trim() : '';
   const errors = collectErrors(p, name);
   if (Object.keys(errors).length > 0) return { ok: false, errors };

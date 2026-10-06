@@ -16,7 +16,7 @@ let email = null;
 const show = (...nodes) => replace(app, ...nodes);
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
 const sheetOpen = () => Boolean(app.querySelector('.sheet'));
-const SHEET_LEAVE = '발급 화면을 떠나면 PIN 과 전광판 링크를 다시 볼 수 없습니다(재발급해야 합니다). 떠날까요?';
+const SHEET_LEAVE = '접속 안내지 화면을 떠나면 PIN 과 전광판 링크를 다시 볼 수 없습니다(재발급해야 합니다). 떠날까요?';
 let generation = 0;     // 화면을 그릴 때마다 올린다 — 늦게 온 앞 화면의 응답이 새 화면을 덮지 않게
 let shownHash = location.hash;
 
@@ -41,7 +41,7 @@ function route() {
 async function waitForGsi() {
   const deadline = Date.now() + GSI_WAIT_MS;
   while (!window.google?.accounts?.id) {
-    if (Date.now() > deadline) throw new Error('Google 로그인 스크립트를 불러오지 못했습니다. 네트워크를 확인하고 새로 고치십시오.');
+    if (Date.now() > deadline) throw new Error('Google 로그인 화면을 불러오지 못했습니다. 네트워크를 확인하고 새로 고치십시오.');
     await new Promise((r) => setTimeout(r, GSI_POLL_MS));
   }
   return window.google.accounts.id;
@@ -66,7 +66,7 @@ async function showLogin(message = '') {
     el('h2', { text: '대회 관리자 로그인' }), el('p', { className: 'hint', text: '학교 Google 계정으로 로그인합니다. 대회 관리자 명단에 있는 계정만 들어올 수 있습니다.' }),
     slot, error,
   ]));
-  if (!clientId) { error.textContent = '이 서버에는 Google 로그인 설정(클라이언트 ID)이 아직 없습니다. 시스템 관리자에게 알려 주십시오.'; return; }
+  if (!clientId) { error.textContent = 'Google 로그인이 아직 설정되지 않았습니다. 시스템 담당자에게 알려 주십시오.'; return; }
   try {
     const gsi = await waitForGsi();
     if (!gsiReady) { gsi.initialize({ client_id: clientId, callback: onCredential, ux_mode: 'popup' }); gsiReady = true; }

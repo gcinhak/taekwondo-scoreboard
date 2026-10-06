@@ -20,7 +20,7 @@ const VIEWPORT = Object.freeze({
 });
 // 합성 경기 목록 — 2코트, 다음 라운드(결승)는 선수 칸을 비워 둔다(앞 경기 승자를 사람이 채운다 — F-04)
 const CSV_ROWS = [
-  ['경기 번호', '코트', '부문', '청 이름', '청 소속', '홍 이름', '홍 소속', '프리셋'],
+  ['경기 번호', '코트', '부문', '청 이름', '청 소속', '홍 이름', '홍 소속', '규칙'],
   ['', '1코트', '남자 중등부 -45kg', '합성 청1', '가상중학교', '합성 홍1', '가상체육관', ''],
   ['', '1코트', '남자 중등부 -45kg', '합성 청2', '가상중학교', '합성 홍2', '가상도장', ''],
   ['', '1코트', '남자 중등부 -45kg 결승', '', '', '', '', ''],
@@ -49,7 +49,7 @@ async function newPage(browser, role) {
   return page;
 }
 
-/** 대회 관리 — 로그인 화면, 목록, 새 대회, 접속 정보 발급, 코트·프리셋 탭, CSV 가져오기, 경기 목록. */
+/** 대회 관리 — 로그인 화면, 목록, 새 대회, 접속 안내지 발급, 코트·규칙 탭, CSV 가져오기, 경기 목록. */
 async function adminSetup(browser) {
   const login = await newPage(browser, 'admin');
   await login.goto(`${BASE}/admin`);
@@ -70,7 +70,7 @@ async function adminSetup(browser) {
   const created = admin.waitForResponse((r) => r.url().endsWith('/api/admin/tournaments') && r.request().method() === 'POST');
   await admin.getByRole('button', { name: '만들기' }).click();
   const { tournament, courts } = await (await created).json();
-  await admin.getByText('✂ 여기서 잘라 아래는 운영자에게만 주십시오').first().waitFor();
+  await admin.locator('.slip').first().waitFor();   // 접속 안내지의 첫 조각
   await shot(admin, 'a04-issue-sheet', { fullPage: true });
   await admin.getByRole('button', { name: '닫기' }).click();
   await shot(admin, 'a05-courts');
@@ -165,7 +165,7 @@ async function runCourt(browser, court) {
 
   // 라운드 끝 — 정지, 보정으로 1초, 시작 → 제시 승자 확정
   await op.locator('body').press('Space');
-  await op.getByRole('button', { name: '보정…' }).click();
+  await op.getByRole('button', { name: '시간 수정…' }).click();
   await shot(op, 'o04-adjust');
   await op.getByRole('dialog').getByRole('textbox').fill('0:01');
   await op.getByRole('dialog').getByRole('button', { name: '확인' }).click();
@@ -187,7 +187,7 @@ async function runCourt(browser, court) {
   await dialog.getByRole('button', { name: '확인' }).click();
   await board.locator('.overlay.final').waitFor();
   await shot(board, 'b06-final');
-  await op.getByText('진단', { exact: true }).click();
+  await op.getByText('연결 점검', { exact: true }).click();
   await shot(op, 'o07-final', { fullPage: true });
   return { op, board, judges };
 }

@@ -113,7 +113,7 @@ function onMessage(msg) {
   if (msg.type === 'ack' && msg.test) {
     const sentAt = tests.get(msg.id);
     tests.delete(msg.id);
-    state.testResult = sentAt === undefined ? '전송됨' : `전송됨 — 왕복 ${Math.round(performance.now() - sentAt)}ms`;
+    state.testResult = sentAt === undefined ? '전송됨' : `전송됨 — 응답 ${((performance.now() - sentAt) / 1000).toFixed(2)}초`;
     announce(state.testResult);
     return render();
   }

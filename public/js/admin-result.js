@@ -8,7 +8,7 @@ import { call, field, input, notify, openForm, select } from './admin-ui.js';
 const MAX_ROUNDS = 3;
 const TEXT_MAX = 200;
 const COLORS = Object.freeze([['', '없음'], ['chung', '청'], ['hong', '홍']]);
-const TYPE_OPTIONS = Object.freeze([...WIN_TYPES, ...NO_WINNER_TYPES].map((t) => [t, `${resultName(t)} (${t})`]));
+const TYPE_OPTIONS = Object.freeze([...WIN_TYPES, ...NO_WINNER_TYPES].map((t) => [t, t === 'NONE' ? resultName(t) : `${resultName(t)} (${t})`]));
 
 const num = (value, label) => input({ value: value === undefined ? '' : String(value), inputmode: 'numeric', 'aria-label': label });
 

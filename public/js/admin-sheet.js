@@ -1,28 +1,48 @@
-// 접속 수단 발급 — 코트별 인쇄용 한 장(PRD F-05). PIN·전광판 키 원문은 발급·재발급 응답에만 있으므로(서버는 해시만 둔다)
-// 이 화면을 닫으면 다시 볼 수 없다 — 다시 필요하면 재발급한다. 운영자 PIN 은 부심이 보지 않게 절취선 아래에 둔다.
-import { courtLinks } from '/shared/admin-view.js';
+// 접속 안내지 발급 — 코트마다 A4 한 장(PRD F-05). 한 장을 점선대로 잘라 부심석·전광판 기기·기록원(운영자)에게 나눠 준다.
+// 조각마다 대회·코트 이름과 발급 시각을 적어, 잘라 낸 뒤에도 어느 코트의 몇 시 것인지 알 수 있게 한다(재발급하면 이전 것은 막힌다).
+// PIN·전광판 키 원문은 발급·재발급 응답에만 있으므로(서버는 해시만 둔다) 이 화면을 닫으면 다시 볼 수 없다 — 다시 필요하면 재발급한다.
+// 조각의 글은 public/shared/admin-view.js 의 courtSlips 가 정한다(기록원 PIN 은 맨 아래 기록원 조각에만).
+import { courtSlips } from '/shared/admin-view.js';
+import { kstDateTime } from '/shared/export.js';
 import { button, el } from './dom.js';
 import { qrNode } from './qr-node.js';
 
-const qrOrNote = (url, label) => qrNode(url, label) ?? el('p', { className: 'error', text: 'QR 로 만들 수 없는 주소입니다.' });
+const qrOrNote = (url, label) => qrNode(url, label) ?? el('p', { className: 'qr-none', text: 'QR 로 만들 수 없는 주소입니다. 아래 주소를 쓰십시오.' });
 
-/** 한 코트의 한 장. */
-function courtPage(tournamentName, court) {
-  const links = courtLinks(location.origin, court);
-  const board = links.board
-    ? [qrOrNote(links.board, `${court.name} 전광판 링크 QR`), el('p', { className: 'url', text: links.board })]
-    : [el('p', { className: 'hint', text: '전광판 링크는 바뀌지 않았습니다 — 이전에 받은 링크를 그대로 씁니다.' })];
-  return el('section', { className: 'sheet-page', attrs: { 'aria-label': `${court.name} 접속 정보` } }, [
-    el('h2', { text: `${tournamentName} — ${court.name}` }),
-    el('div', { className: 'sheet-grid' }, [
-      el('div', { className: 'sheet-block' }, [el('h3', { text: '부심' }), qrOrNote(links.judge, `${court.name} 부심 주소 QR`),
-        el('p', { className: 'url', text: links.judge }), el('p', { className: 'pin', text: `부심 PIN ${court.judgePin}` })]),
-      el('div', { className: 'sheet-block' }, [el('h3', { text: '전광판' }), ...board]),
+/** 조각의 QR 자리 — QR 이 없는 조각(전광판 링크를 바꾸지 않은 재발급)은 빈 틀로 둔다. */
+function slipQr(slip, courtName) {
+  if (!slip.qr) return el('p', { className: 'qr-none', text: '새 QR 없음' });
+  return qrOrNote(slip.qr, `${courtName} ${slip.title} QR`);
+}
+
+/** 잘라서 나눠 주는 한 조각. */
+function slipNode(slip, { place, courtName, issuedAt }) {
+  return el('article', { className: `slip slip-${slip.role}`, attrs: { 'aria-label': `${courtName} ${slip.title}` } }, [
+    el('header', { className: 'slip-head' }, [
+      el('span', { className: 'slip-place', text: place }),
+      el('span', { text: `${issuedAt} 발급` }),
     ]),
-    el('p', { className: 'cut', text: '✂ 여기서 잘라 아래는 운영자에게만 주십시오' }),
-    el('div', { className: 'sheet-block operator' }, [el('h3', { text: '운영자' }),
-      el('p', { className: 'url', text: links.operator }), el('p', { className: 'pin', text: `운영자 PIN ${court.operatorPin}` })]),
+    el('div', { className: 'slip-body' }, [
+      slipQr(slip, courtName),
+      el('div', { className: 'slip-info' }, [
+        el('div', { className: 'slip-title' }, [el('h3', { text: slip.title }), el('span', { className: 'slip-to', text: slip.audience })]),
+        el('ul', { className: 'slip-steps' }, slip.steps.map((step) => el('li', { text: step }))),
+        el('dl', { className: 'slip-facts' }, slip.facts.map((fact) => el('div', { className: `fact fact-${fact.kind}` }, [
+          el('dt', { text: fact.label }), el('dd', { text: fact.value }),
+        ]))),
+      ]),
+    ]),
   ]);
+}
+
+const cutLine = () => el('div', { className: 'cut', attrs: { 'aria-hidden': 'true' } }, [el('span', { text: '✂ 자르는 선' })]);
+
+/** 한 코트의 한 장 — 부심·전광판·운영자 조각 사이에 자르는 선. */
+function courtPage(tournamentName, court, issuedAt) {
+  const context = { place: `${tournamentName} · ${court.name}`, courtName: court.name, issuedAt };
+  const slips = courtSlips(location.origin, court).map((slip) => slipNode(slip, context));
+  const withCuts = slips.flatMap((node, i) => (i === 0 ? [node] : [cutLine(), node]));
+  return el('section', { className: 'sheet-page', attrs: { 'aria-label': `${court.name} 접속 안내지` } }, withCuts);
 }
 
 /**
@@ -30,16 +50,17 @@ function courtPage(tournamentName, court) {
  * @param {{ tournamentName: string, courts: object[], onClose: () => void, warning?: string }} p
  */
 export function issueSheet({ tournamentName, courts, onClose, warning }) {
-  const close = () => { sheet.remove(); onClose(); };   // 먼저 치워야 admin.js 의 '발급 화면을 떠날까요' 확인이 뜨지 않는다
+  const close = () => { sheet.remove(); onClose(); };   // 먼저 치워야 admin.js 의 '접속 안내지 화면을 떠날까요' 확인이 뜨지 않는다
+  const issuedAt = kstDateTime(Date.now()).slice(0, 16);   // 2026-10-06 20:30 (한국 시각)
   const sheet = el('div', { className: 'sheet' }, [
     el('div', { className: 'sheet-help no-print' }, [
-      el('h2', { text: '접속 정보 발급' }),
+      el('h2', { text: '접속 안내지' }),
       el('p', { className: 'alert-band warn', text: 'PIN 과 전광판 링크는 지금만 볼 수 있습니다. 인쇄하거나 옮겨 적은 뒤 닫으십시오. 잃어버리면 재발급합니다.' }),
       ...(warning ? [el('p', { className: 'error', attrs: { role: 'alert' }, text: warning })] : []),
-      el('p', { className: 'hint', text: '인쇄할 때는 머리글·바닥글을 끄십시오. 코트마다 한 장씩 나옵니다.' }),
+      el('p', { className: 'hint', text: `A4 세로로 코트마다 한 장씩 나옵니다(${courts.length}장). 점선대로 잘라 부심석·전광판 기기·기록원에게 나눠 주십시오. 기록원 조각은 부심에게 보이지 않게 따로 줍니다. 인쇄 설정의 여백은 기본값으로 두십시오.` }),
       el('div', { className: 'row' }, [button('인쇄', () => window.print(), { className: 'primary' }), button('닫기', close)]),
     ]),
-    ...courts.map((court) => courtPage(tournamentName, court)),
+    ...courts.map((court) => courtPage(tournamentName, court, issuedAt)),
   ]);
   return sheet;
 }

@@ -8,7 +8,7 @@ import { statusTab } from './admin-status.js';
 import { call, errorText } from './admin-ui.js';
 
 const TABS = Object.freeze([
-  ['status', '현황', statusTab], ['matches', '경기', matchesTab], ['courts', '코트', courtsTab], ['presets', '프리셋', presetsTab], ['manage', '대회', manageTab],
+  ['status', '현황', statusTab], ['matches', '경기', matchesTab], ['courts', '코트', courtsTab], ['presets', '규칙', presetsTab], ['manage', '대회', manageTab],
 ]);
 
 /**
@@ -43,7 +43,7 @@ export async function detailView({ show, go, id, tab }) {
     el('div', { className: 'page-head' }, [
       el('a', { className: 'back', text: '← 대회 목록', attrs: { href: '#/' } }),
       el('div', { className: 'row between' }, [el('h2', { text: tournament.name }), el('span', { className: `pill ${closed ? 'closed' : 'open'}`, text: closed ? '종료됨' : '진행 중' })]),
-      el('p', { className: 'meta', text: `${dates}${closed ? ' · 접속 수단이 모두 막혔습니다' : ''}` }),
+      el('p', { className: 'meta', text: `${dates}${closed ? ' · PIN·QR 접속이 모두 막혔습니다' : ''}` }),
     ]),
     nav, body,
   ]));

@@ -69,7 +69,7 @@ function alerts(view) {
   const keys = [];
   const matchLoaded = Boolean(view?.match);
   if (state.status !== 'open') {
-    list.push('운영자 기기의 연결이 끊겼습니다 — 조작이 잠겼습니다. 서버 시계는 계속 갑니다.');
+    list.push('기록원 기기의 연결이 끊겼습니다 — 조작이 잠겼습니다. 경기 시계는 계속 갑니다.');
     keys.push('operator-down');
   } else {   // 내 연결이 끊긴 동안의 전광판 상태는 믿을 수 없다
     const boards = boardsNow();
@@ -80,7 +80,7 @@ function alerts(view) {
   if (matchLoaded && s && !s.solo) {
     const connected = Object.entries(view.seats ?? {}).filter(([n, seat]) => Number(n) <= s.judges && seat.connected).length;
     if (connected < s.quorum) {
-      list.push(`부심 연결이 정족수보다 적습니다(${connected}/${s.quorum}) — 시계를 시작할 수 없습니다. 부심 수를 줄이거나 간이 모드로 바꾸세요.`);
+      list.push(`부심 연결이 득점 인정 인원보다 적습니다(${connected}/${s.quorum}) — 시계를 시작할 수 없습니다. 부심 수를 줄이거나 기록원 직접 입력으로 바꾸세요.`);
       keys.push('quorum');
     }
   }
@@ -255,13 +255,13 @@ function start() {
 
 function showJoin(notice) {
   return showJoinFlow({
-    app, courtCode, role: 'operator', label: '운영자 PIN (숫자 6자리)', notice, onJoined: (token) => { state.token = token; start(); },
+    app, courtCode, role: 'operator', label: '기록원 PIN (숫자 6자리)', notice, onJoined: (token) => { state.token = token; start(); },
   });
 }
 
 /** 이 기기에서 나가기 — 기기 토큰을 지우고 PIN 화면으로(예비 기기를 정리할 때). 경기는 서버에 그대로 있다. */
 function leave() {
-  if (!window.confirm('이 기기에서 나가면 운영자 PIN 을 다시 넣어야 합니다. 나갈까요? (경기는 그대로 이어집니다)')) return;
+  if (!window.confirm('이 기기에서 나가면 기록원 PIN 을 다시 넣어야 합니다. 나갈까요? (경기는 그대로 이어집니다)')) return;
   forgetToken('operator', courtCode);
   conn?.close();
   location.reload();

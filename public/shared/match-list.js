@@ -1,7 +1,7 @@
 // 경기 목록 행 검사(PRD F-03, C-60). 화면(미리보기)과 서버(넣기 전에 다시 검사)가 같은 함수를 쓴다. 순수 모듈.
 // 오류 문구는 칸 이름만 알려 주고 입력값(선수 이름 등)을 되돌려 주지 않는다.
 
-export const MATCH_COLUMNS = Object.freeze(['경기 번호', '코트', '부문', '청 이름', '청 소속', '홍 이름', '홍 소속', '프리셋']);
+export const MATCH_COLUMNS = Object.freeze(['경기 번호', '코트', '부문', '청 이름', '청 소속', '홍 이름', '홍 소속', '규칙']);
 export const MAX_ROWS = 1_000;
 export const TEXT_MAX = 40;
 const NUMBER_RE = /^[0-9A-Za-z-]{1,12}$/;
@@ -25,7 +25,7 @@ const clean = (v) => {
 export function checkTexts(input) {
   const number = clean(input.number);
   const texts = TEXT_FIELDS.map(([key]) => [key, clean(input[key])]);
-  if (number === null || texts.some(([, v]) => v === null)) return { message: '입력 형식이 올바르지 않습니다.' };
+  if (number === null || texts.some(([, v]) => v === null)) return { message: '칸 내용이 올바르지 않습니다.' };
   if (number !== '' && !NUMBER_RE.test(number)) return { message: '경기 번호는 영문·숫자·- 12자까지입니다.' };
   const long = TEXT_FIELDS.find((_, i) => texts[i][1].length > TEXT_MAX);
   if (long) return { message: `${long[2]}은 ${TEXT_MAX}자까지입니다.` };
@@ -55,7 +55,7 @@ function readRow(row, ctx) {
   if (!court) return { message: '없는 코트입니다.' };
   const presetText = cellOf(row, COLUMN.preset);
   const preset = presetText === '' ? ctx.presets.find((p) => p.isDefault) : ctx.presets.find((p) => p.name === presetText);
-  if (!preset) return { message: '없는 프리셋입니다.' };
+  if (!preset) return { message: '없는 규칙입니다. 규칙 탭의 이름과 같게 적으십시오.' };
   const fields = Object.fromEntries(TEXT_FIELDS.map(([key, col]) => [key, cellOf(row, col)]));
   const checked = checkTexts({ number: cellOf(row, COLUMN.number), ...fields });
   if (checked.message) return { message: checked.message };
@@ -94,7 +94,7 @@ function assignNumbers(entries, usedNumbers) {
 export function checkMatchRows(rows, ctx) {
   const hasHeader = rows.length > 0 && cellOf(rows[0], 0) === MATCH_COLUMNS[0];
   const body = hasHeader ? rows.slice(1) : rows;
-  if (body.length > MAX_ROWS) return { matches: [], errors: [{ line: null, message: `한 번에 ${MAX_ROWS}행까지 넣을 수 있습니다.` }] };
+  if (body.length > MAX_ROWS) return { matches: [], errors: [{ line: null, message: `한 번에 ${MAX_ROWS}줄까지 넣을 수 있습니다.` }] };
   const firstLine = hasHeader ? 2 : 1;
   const read = body
     .map((row, i) => ({ line: i + firstLine, row }))

@@ -39,7 +39,7 @@ export function clockPanel({ view, act, openAdjust }) {
       ? button('정지  [Space]', () => act({ type: 'stop' }), { className: 'big stop' })
       : button('시작  [Space]', () => act({ type: 'start' }), { className: 'big start', disabled: !STARTABLE.has(view.phase) }),
     el('div', { className: 'row' }, [
-      button('보정…', openAdjust, { disabled: view.running || !SCORING.has(view.phase) }),
+      button('시간 수정…', openAdjust, { disabled: view.running || !SCORING.has(view.phase) }),
       ...(view.phase === 'rest' ? [button('휴식 건너뛰기', () => act({ type: 'skip-rest' }))] : []),
     ]),
     el('div', { className: 'row kyeshi-row' }, kyeshi),
@@ -71,7 +71,7 @@ export function scorePanel({ view, color, events, act, reason, penaltyRound }) {
   const who = view.match?.[color] ?? {};
   const penaltyOk = view.phase === 'ready' || SCORING.has(view.phase);
   const solo = view.settings?.solo
-    ? [el('h3', { text: '간이 득점' }), el('div', { className: 'row' }, QUICK.map(([tech, turn, label]) => button(label, () => act({ type: 'solo-score', color, tech, turn }), { ariaLabel: `${COLOR[color]} 간이 ${label}` })))]
+    ? [el('h3', { text: '직접 득점 입력' }), el('div', { className: 'row' }, QUICK.map(([tech, turn, label]) => button(label, () => act({ type: 'solo-score', color, tech, turn }), { ariaLabel: `${COLOR[color]} 직접 ${label}` })))]
     : [];
   return el('section', { className: `panel score-panel ${color}`, attrs: { 'aria-label': `${COLOR[color]} 점수` } }, [
     el('h2', { text: `${COLOR[color]} ${who.name || ''}` }),

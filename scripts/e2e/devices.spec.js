@@ -44,7 +44,7 @@ test('E C-124 C-126 C-119 부심 — 전송 확인·전송 실패, 좌우 바꾸
   await expect(j1.locator('.pad-note')).toHaveText('전송됨 ✓');
   blocker.state.drop = true;
   await j1.getByRole('button', { name: '홍 주먹' }).click();
-  await expect(j1.locator('.pad-failure')).toHaveText('전송 실패 — 서버 응답이 없습니다.', { timeout: 3_000 });
+  await expect(j1.locator('.pad-failure')).toHaveText('전송 실패 — 응답이 없습니다. 연결을 확인하세요.', { timeout: 3_000 });
   blocker.state.drop = false;
 
   // C-126 — 좌우를 바꾸면 색과 글자가 함께 옮겨 가고, 청 버튼은 그대로 청 입력을 보낸다
@@ -67,7 +67,7 @@ test('E C-124 C-126 C-119 부심 — 전송 확인·전송 실패, 좌우 바꾸
   await second.getByRole('button', { name: '청 몸통' }).click();
   await j1.getByRole('button', { name: '청 몸통' }).click();
   await expect(boardSide(board, 'chung').locator('.score')).toHaveText('5');
-  await expect(op.getByRole('region', { name: '이벤트 목록' }).getByRole('listitem').filter({ hasText: '득점 · 청 · BK' })).toHaveCount(1);
+  await expect(op.getByRole('region', { name: '경기 기록' }).getByRole('listitem').filter({ hasText: '득점 · 청 · 몸통' })).toHaveCount(1);
 
   expect(errors).toEqual([]);
 });
@@ -119,11 +119,11 @@ test('E C-131 진단 — 자리별 왕복 지연과 이 경기의 측정값', as
   await j1.getByRole('button', { name: '청 몸통' }).click();
   await j2.getByRole('button', { name: '청 몸통' }).click();
 
-  await op.getByText('진단', { exact: true }).click();
+  await op.getByText('연결 점검', { exact: true }).click();
 
   const diag = op.locator('.diag-panel');
   await expect(diag.locator('.diag-seats li')).toHaveCount(2);
-  await expect(diag.locator('.diag-seats')).toContainText(/부심 1\s*왕복 \d+ms/);
+  await expect(diag.locator('.diag-seats')).toContainText(/부심 1\s*응답 \d+\.\d+초/);
   await expect(diag.locator('.diag-lines dt').first()).toBeVisible();
   expect(await diag.locator('.diag-lines dd').count()).toBeGreaterThan(0);
   expect(errors).toEqual([]);

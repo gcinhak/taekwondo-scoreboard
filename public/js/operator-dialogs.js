@@ -5,7 +5,7 @@ import { button, el } from './dom.js';
 
 const RESULT_TYPES = Object.freeze([
   ['PTF', '최종점수승'], ['RSC', '주심직권승'], ['WDR', '기권승'], ['DSQ', '실격승'], ['DQB', '비스포츠맨쉽 실격승'],
-  ['NONE', '승자 없음(메모)'], ['DDQ', '양측 실격'], ['DWR', '양측 기권'], ['DDB', '양측 비스포츠맨쉽 실격'],
+  ['NONE', '승자 없음(메모)'], ['DDQ', '양 선수 실격'], ['DWR', '양 선수 기권'], ['DDB', '양 선수 비스포츠맨쉽 실격'],
 ]);
 const NO_WINNER = new Set(['NONE', 'DDQ', 'DWR', 'DDB']);
 const CLOCK_RE = /^(\d{1,2}):([0-5]\d)(?:\.(\d))?$/;
@@ -45,7 +45,7 @@ const field = (label, control) => el('label', { text: label }, [control]);
 export function adjustDialog({ currentMs, act }) {
   const total = Math.ceil(currentMs / MS.second);
   const input = el('input', { attrs: { value: `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`, inputmode: 'decimal', autocomplete: 'off' } });
-  openDialog('남은 시간 보정', [field('남은 시간 (분:초)', input), el('p', { className: 'hint', text: '주심 지시대로 맞춥니다. 이력에 남습니다.' })], () => {
+  openDialog('남은 시간 수정', [field('남은 시간 (분:초)', input), el('p', { className: 'hint', text: '주심 지시대로 맞춥니다. 이력에 남습니다.' })], () => {
     const m = CLOCK_RE.exec(input.value.trim());
     if (!m) return '분:초 형식으로 적어 주십시오(예: 1:23).';
     const ms = Number(m[1]) * MS.minute + Number(m[2]) * MS.second + Number(m[3] ?? 0) * MS.tenth;
@@ -58,7 +58,7 @@ export function adjustDialog({ currentMs, act }) {
 
 /** 결과 입력(F-57, K10) — 유형·승자·메모. 승자 없는 유형이면 승자를 고르지 않는다(R-44). */
 export function resultDialog({ act }) {
-  const type = el('select', {}, RESULT_TYPES.map(([code, name]) => el('option', { text: `${name} (${code})`, attrs: { value: code } })));
+  const type = el('select', {}, RESULT_TYPES.map(([code, name]) => el('option', { text: code === 'NONE' ? name : `${name} (${code})`, attrs: { value: code } })));
   const winner = el('select', {}, [el('option', { text: '청', attrs: { value: 'chung' } }), el('option', { text: '홍', attrs: { value: 'hong' } })]);
   const note = el('textarea', { attrs: { rows: '2', maxlength: '200' } });
   const sync = () => { winner.disabled = NO_WINNER.has(type.value); };
@@ -82,13 +82,13 @@ export function matchInfoDialog({ match = null, presets, act }) {
     division: text(match?.division), chungName: text(match?.chung?.name), chungTeam: text(match?.chung?.team),
     hongName: text(match?.hong?.name), hongTeam: text(match?.hong?.team),
   };
-  const preset = el('select', {}, [...(match ? [] : [el('option', { text: '기본 프리셋', attrs: { value: '' } })]),
+  const preset = el('select', {}, [...(match ? [] : [el('option', { text: '기본 규칙', attrs: { value: '' } })]),
     ...presets.map((p) => el('option', { text: p.name, attrs: { value: p.id } }))]);
   preset.value = match?.presetId ?? '';
   openDialog(match ? `제${match.number}경기 정보 고치기` : '번외 경기 만들기', [
     ...(match ? [] : [el('p', { className: 'hint', text: '연습·시범 경기입니다. 대기 목록 맨 앞에 서고, 결과 파일에 번외로 표시됩니다.' })]),
     field('부문', inputs.division), field('청 이름', inputs.chungName), field('청 소속', inputs.chungTeam),
-    field('홍 이름', inputs.hongName), field('홍 소속', inputs.hongTeam), field('프리셋', preset),
+    field('홍 이름', inputs.hongName), field('홍 소속', inputs.hongTeam), field('규칙', preset),
   ], () => {
     const fields = {
       ...Object.fromEntries(Object.entries(inputs).map(([key, node]) => [key, node.value.trim()])),
@@ -108,12 +108,12 @@ export function settingsDialog({ settings, act }) {
   quorum.value = String(settings.quorum);
   solo.checked = settings.solo;
   openDialog('부심 설정', [
-    field('부심 수', judges), field('정족수(득점 인정에 필요한 부심 수)', quorum),
-    el('label', { className: 'check' }, [solo, ' 1인 간이 모드 — 부심 없이 운영자가 득점을 넣는다']),
+    field('부심 수', judges), field('득점 인정 인원(득점에 필요한 부심 수)', quorum),
+    el('label', { className: 'check' }, [solo, ' 기록원 직접 입력 — 부심 없이 기록원이 득점을 넣는다']),
   ], () => {
     const j = Number(judges.value);
     const q = Number(quorum.value);
-    if (q > j || q < Math.floor(j / 2) + 1) return '정족수는 과반 이상, 부심 수 이하여야 합니다.';
+    if (q > j || q < Math.floor(j / 2) + 1) return '득점 인정 인원은 부심의 과반 이상, 부심 수 이하여야 합니다.';
     act({ type: 'settings', judges: j, quorum: q, solo: solo.checked });
     return null;
   });

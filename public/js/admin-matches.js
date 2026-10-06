@@ -16,7 +16,7 @@ function matchForm(ctx, match = null) {
   const court = select(courts.map((c) => [c.id, c.name]), match?.courtId ?? courts[0]?.id, { 'aria-label': '코트' });
   // 고칠 때는 지금 프리셋이 골라져 있다(서버는 비워 보내면 그대로 둔다 — '기본으로 바꾸기'가 아니다)
   const presetOptions = presets.map((p) => [p.id, p.name]);
-  const preset = select(match ? presetOptions : [['', '기본 프리셋'], ...presetOptions], match?.presetId ?? '', { 'aria-label': '프리셋' });
+  const preset = select(match ? presetOptions : [['', '기본 규칙'], ...presetOptions], match?.presetId ?? '', { 'aria-label': '규칙' });
   const text = (key, max = TEXT_MAX) => input({ value: match?.[key] ?? '', maxlength: String(max) });
   const inputs = {
     number: text('number', NUMBER_MAX), division: text('division'),
@@ -29,7 +29,7 @@ function matchForm(ctx, match = null) {
       field('경기 번호', inputs.number, match ? '비우면 지금 번호를 그대로 둡니다.' : '비우면 코트 번호 + 일련번호(1코트는 101, 102 …)'),
       field('부문(체급)', inputs.division),
       el('div', { className: 'pair-fields' }, [field('청 이름', inputs.chungName), field('청 소속', inputs.chungTeam), field('홍 이름', inputs.hongName), field('홍 소속', inputs.hongTeam)]),
-      field('프리셋', preset),
+      field('규칙', preset),
     ],
     submitLabel: match ? '저장' : '추가',
     async onSubmit() {
@@ -90,7 +90,7 @@ function matchRow(ctx, m, pendingIds, presetName) {
 function courtSection(ctx, court, matches, presetNames) {
   const list = matches.filter((m) => m.courtId === court.id).sort((a, b) => a.position - b.position);
   const pendingIds = list.filter((m) => m.status === 'pending').map((m) => m.id);
-  const head = el('tr', {}, ['번호', '부문', '청', '홍', '프리셋', '상태', '작업'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
+  const head = el('tr', {}, ['번호', '부문', '청', '홍', '규칙', '상태', '관리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   const done = list.filter((m) => m.status === 'done').length;
   return el('section', { className: 'court-matches', attrs: { 'aria-label': `${court.name} 경기` } }, [
     el('h3', {}, [el('span', { text: court.name }), el('span', { className: 'count', text: `${list.length}경기 · 끝 ${done}` })]),

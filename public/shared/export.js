@@ -13,22 +13,22 @@ const COLOR = Object.freeze({ chung: '청', hong: '홍' });
 const STATUS = Object.freeze({ pending: '대기', live: '진행', done: '끝' });
 const RESULT_NAME = Object.freeze({
   PTF: '최종점수승', RSC: '주심직권승', WDR: '기권승', DSQ: '실격승', DQB: '비스포츠맨쉽 실격승',
-  DDQ: '양측 실격', DWR: '양측 기권', DDB: '양측 비스포츠맨쉽 실격', NONE: '승자 없음',
+  DDQ: '양 선수 실격', DWR: '양 선수 기권', DDB: '양 선수 비스포츠맨쉽 실격', NONE: '승자 없음',
 });
 const ROUND_REASON = Object.freeze({
-  points: '점수', gap: '점수차', penalty: '감점 한도', 'tiebreak-turn': '동점 1단계', 'tiebreak-technique': '동점 2단계',
-  superiority: '우세 판정', 'both-penalty': '양측 감점 한도', declared: '주심 선언',
+  points: '점수', gap: '점수차', penalty: '감점 한도', 'tiebreak-turn': '동점(회전 기술 점수)', 'tiebreak-technique': '동점(기술 가치)',
+  superiority: '우세 판정', 'both-penalty': '양 선수 감점 한도', declared: '주심 선언',
 });
 export const roundReasonLabel = (reason) => ROUND_REASON[reason] ?? reason ?? '';
 /** 라운드 사유 코드 목록(관리 화면의 결과 고치기 선택칸). */
 export const ROUND_REASONS = Object.freeze(Object.keys(ROUND_REASON));
 export const resultName = (type) => RESULT_NAME[type] ?? '';
 const KIND = Object.freeze({
-  score: '득점', turn: '회전 가산', penalty: '감점', cancel: '취소', unrecognized: '미인정 입력',
-  clock: '시계', round: '라운드 확정', match: '경기 확정', settings: '설정',
+  score: '득점', turn: '회전 추가 득점', penalty: '감점', cancel: '취소', unrecognized: '미인정 누름',
+  clock: '시계', round: '라운드 확정', match: '경기 확정', settings: '부심 설정',
 });
 const CLOCK_ACTION = Object.freeze({
-  start: '시작', stop: '정지', expire: '시간 종료', 'early-stop': '조기 종료', adjust: '보정', 'skip-rest': '휴식 건너뛰기',
+  start: '시작', stop: '정지', expire: '시간 종료', 'early-stop': '조기 종료', adjust: '시간 수정', 'skip-rest': '휴식 건너뛰기',
 });
 const TECH_CODE = Object.freeze({ punch: 'P', body: 'BK', head: 'HK' });
 const TURN_CODE = Object.freeze({ body: 'TBK', head: 'THK' });
@@ -122,7 +122,7 @@ const DETAIL_OF = Object.freeze({
   unrecognized: (e) => (e.button === 'turn' ? '회전' : ''),
   round: (e) => undoOr(e, `승자 ${e.winner ? colorName(e.winner) : '없음'}`),
   match: (e) => undoOr(e, `${RESULT_NAME[e.resultType] ?? ''} ${colorName(e.winner)}`.trim()),
-  settings: (e) => `부심 ${e.judges}, 정족수 ${e.quorum}${e.solo ? ', 간이 모드' : ''}`,
+  settings: (e) => `부심 ${e.judges}명, 인정 ${e.quorum}명${e.solo ? ', 기록원 직접 입력' : ''}`,
 });
 
 function reasonOf(e) {

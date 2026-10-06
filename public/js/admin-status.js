@@ -32,7 +32,7 @@ async function metricsSection(id) {
     const { matches, report } = await call('GET', `/api/admin/tournaments/${encodeURIComponent(id)}/metrics`);
     if (matches === 0) { box.append(el('p', { className: 'hint', text: '아직 측정 기록이 있는 경기가 없습니다.' })); return box; }
     box.append(
-      el('p', { className: 'hint', text: `${matches}경기 · 목표: 입력→전광판 p95 300ms·p99 600ms(§7.2 — 서버 쪽 값에 전광판까지의 네트워크가 더해진다), 끊김 뒤 5초 안 복구 95%(§12)` }),
+      el('p', { className: 'hint', text: `${matches}경기 · 시간은 95%·99% 가 들어온 값 · 목표: 누른 뒤 전광판에 뜨기까지 95%가 0.3초, 99%가 0.6초 안(아래 값에는 전광판까지 가는 마지막 구간이 빠져 있습니다). 끊긴 기기의 95%가 5초 안에 다시 연결.` }),
       el('dl', { className: 'metric-lines' }, metricLines(report).map(([k, v]) => el('div', { className: 'metric' }, [el('dt', { text: k }), el('dd', { className: 'num', text: v })]))),
     );
   } catch (err) {

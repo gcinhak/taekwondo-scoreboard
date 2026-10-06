@@ -72,7 +72,7 @@ async function route(request, env) {
   const html = READ_METHODS.has(request.method) ? routePage(pathname, env) : null;
   if (html) return html;
   const isWs = request.method === 'GET' && (COURT_WS.test(pathname) || BOARD_WS.test(pathname));
-  if (isWs && request.headers.get('upgrade') !== 'websocket') return fail('invalid', 'WebSocket 연결만 받습니다.'); // D1 조회보다 먼저
+  if (isWs && request.headers.get('upgrade') !== 'websocket') return fail('invalid', '화면에서 바로 여는 주소가 아닙니다.'); // D1 조회보다 먼저
   const courtCode = request.method === 'GET' && COURT_WS.exec(pathname);
   if (courtCode) {
     const court = await findCourtByCode(env.DB, courtCode[1]);
