@@ -12,6 +12,7 @@ import { WT_2026_06, validatePreset } from '../public/shared/preset.js';
 import { parseClientMessage, viewFor } from '../public/shared/protocol.js';
 import { tallyRound } from '../public/shared/tally.js';
 import { isRunning } from '../public/shared/timer.js';
+import { boardList, boardsKey, flipBoard } from './lib/boards.js';
 import { findDevice, hashToken } from './lib/devices.js';
 import { fail } from './lib/http.js';
 import { verifyJoin } from './routes/join.js';
@@ -33,6 +34,7 @@ const DEVICE_KEY_CHARS = 16;
 
 const emptyRoom = () => ({
   courtId: null, tournamentId: null, court: null, match: null, meta: null, queue: [], seq: 0, seats: {}, recentIds: [], resultSynced: true,
+  boards: {}, boardsSeen: '',   // 전광판별 방향(F-26)과 운영자에게 마지막으로 알린 전광판 목록
 });
 const send = (ws, message) => { try { ws.send(JSON.stringify(message)); } catch { /* 이미 닫힌 소켓 */ } };
 const errorOf = (code, message) => ({ error: { code, message } });
@@ -203,10 +205,39 @@ export class CourtRoom extends DurableObject {
       if (ws !== closing && att?.device && now - att.lastSeen <= STALE_MS) live.add(att.device);
     }
     const stale = Object.values(this.room.seats).filter((s) => s.connected && !live.has(s.device)).map((s) => s.device);
-    if (stale.length === 0) return;
     const seats = stale.reduce((acc, device) => markDisconnected(acc, device, now), this.room.seats);
-    this.room = { ...this.room, seats };
+    const boardsSeen = boardsKey(this.boards(now, closing));
+    if (stale.length === 0 && boardsSeen === this.room.boardsSeen) return;
+    this.room = { ...this.room, seats, boardsSeen };   // 전광판이 끊기거나 소리가 바뀌어도 운영자에게 알린다(C-130)
     await this.publish([], now);
+  }
+
+  /** 지금 붙어 있는 전광판 목록(F-66). closing 은 닫히는 중인 소켓 — 목록에서 뺀다. */
+  boards(now, closing = null) {
+    const attachments = this.ctx.getWebSockets().filter((ws) => ws !== closing).map((ws) => ws.deserializeAttachment());
+    return boardList(attachments, this.room.boards, now, STALE_MS);
+  }
+
+  /** 전광판이 기기 id·소리 켜짐을 알린다(F-25). 그 전광판의 방향으로 전체 상태를 다시 보내고 운영자 목록을 갱신한다. */
+  async onBoard(ws, att, msg, now) {
+    const next = { ...att, boardId: msg.id, sound: msg.sound };
+    ws.serializeAttachment(next);
+    this.welcome(ws, next, now);
+    await this.sweep(now);
+  }
+
+  /** 전광판 좌우 바꾸기·버저 시험(F-66). 버저는 고른 전광판에만 소리 신호를 보낸다. */
+  async boardCommand(command, now, key) {
+    if (command.type === 'board-buzz') {
+      for (const ws of this.ctx.getWebSockets()) {
+        if (ws.deserializeAttachment()?.boardId === command.board) send(ws, { type: 'sound', sound: 'buzzer', test: true });
+      }
+      return {};
+    }
+    this.room = { ...this.room, boards: flipBoard(this.room.boards, command.board, command.flipped), recentIds: this.remember(key) };
+    this.room = { ...this.room, boardsSeen: boardsKey(this.boards(now)) };
+    await this.publish([], now);
+    return {};
   }
 
   /** 첫 메시지는 hello + 기기 토큰이어야 한다. 이 코트의 기기가 아니면 끊는다. */
@@ -302,6 +333,7 @@ export class CourtRoom extends DurableObject {
   runCommand(command, now, key) {
     if (command.type === 'load') return this.load(command.matchId, now, key);
     if (command.type === 'free-seat') return this.freeSeatCommand(command.seat, now, key);
+    if (command.type === 'board-flip' || command.type === 'board-buzz') return this.boardCommand(command, now, key);
     return this.applyCommand(command, now, key);
   }
 
@@ -391,9 +423,11 @@ export class CourtRoom extends DurableObject {
     const { match, meta, seats, queue, court } = this.room;
     if (!cache.has('view')) cache.set('view', match ? view(match, now) : null);
     const seatsShown = Object.fromEntries(Object.entries(seats).map(([seat, s]) => [seat, { connected: s.connected, since: s.since }]));
+    if (att.role === 'operator' && !cache.has('boards')) cache.set('boards', this.boards(now));
     return viewFor(att.role, cache.get('view'), {
       meta, court: court ?? null, next: queue[0] ?? null,
       seat: att.device ? seatOf(seats, att.device) : null, input: inputWindow(match, now), seats: seatsShown, queue,
+      boards: cache.get('boards'), flipped: this.room.boards[att.boardId]?.flipped === true,
     });
   }
 
@@ -485,7 +519,7 @@ export class CourtRoom extends DurableObject {
 
 const HANDLERS = Object.freeze({
   hello: 'onHelloAgain', beat: 'onBeat', pong: 'onPong', resync: 'onResync',
-  claim: 'onClaim', press: 'onPress', 'test-press': 'onTestPress', cmd: 'onCmd',
+  claim: 'onClaim', press: 'onPress', 'test-press': 'onTestPress', cmd: 'onCmd', board: 'onBoard',
 });
 
 function metaOf(row) {

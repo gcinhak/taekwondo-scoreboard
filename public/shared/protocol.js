@@ -44,6 +44,7 @@ const MESSAGES = Object.freeze({
   'test-press': { roles: ['judge'], fields: { id: req(V.id), button: req(V.button) } },
   claim: { roles: ['judge'], fields: { seat: req(V.seat) } },
   cmd: { roles: ['operator'], fields: { id: req(V.id), command: req(V.object) } },
+  board: { roles: ['board'], fields: { id: req(V.id), sound: req(V.bool) } },   // 전광판 기기 id·소리 켜짐(F-25, F-66)
 });
 
 // 운영자 명령 — match.js 의 HANDLERS 에서 press 를 빼고, 코트가 처리하는 load·free-seat 을 더한 것
@@ -51,6 +52,8 @@ const COMMANDS = Object.freeze({
   start: {}, stop: {}, undo: {}, 'skip-rest': {},
   load: { matchId: req(V.id) },                             // 경기 불러오기(F-50) — 코트가 처리
   'free-seat': { seat: req(V.seat) },                       // 자리 비우기(F-60) — 코트가 처리
+  'board-flip': { board: req(V.id), flipped: req(V.bool) }, // 전광판별 청·홍 좌우(F-26, F-66) — 코트가 처리
+  'board-buzz': { board: req(V.id) },                       // 전광판 버저 시험(F-66) — 코트가 처리
   adjust: { remainingMs: req(V.ms) },
   kyeshi: { action: req(oneOf('start', 'stop', 'add', 'end')), ms: opt(V.ms) },
   penalty: { color: req(V.color), passive: opt(V.bool), round: opt(V.round) },
@@ -120,7 +123,9 @@ const seatsForJudge = (seats = {}) => Object.fromEntries(Object.entries(seats).m
  * 모든 역할에 코트·대회 이름(court)과 다음 경기(next — 대기 화면, F-24·F-48)를 준다.
  * @param {'operator'|'judge'|'board'} role
  * @param {object|null} view match.view() 결과(경기가 없으면 null)
- * @param {{meta:object|null, court?:object|null, next?:object|null, seat?:number|null, input?:object, seats?:object, queue?:object[]}} ctx
+ * 전광판에는 그 전광판의 좌우(flipped), 운영자에게는 전광판 목록(boards — F-66)을 더한다.
+ * @param {{meta:object|null, court?:object|null, next?:object|null, seat?:number|null, input?:object, seats?:object, queue?:object[],
+ *   flipped?:boolean, boards?:object[]}} ctx
  */
 export function viewFor(role, view, ctx) {
   const shared = { match: ctx.meta ?? null, court: ctx.court ?? null, next: ctx.next ?? null };
@@ -131,5 +136,6 @@ export function viewFor(role, view, ctx) {
     return { ...shared, phase, round, running, ...mine, judges: settings.judges, solo: settings.solo, input: ctx.input };
   }
   const base = view ? { ...shared, ...view } : { ...shared, phase: 'idle' };
-  return role === 'operator' ? { ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [] } : base;
+  if (role === 'operator') return { ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [], boards: ctx.boards ?? [] };
+  return { ...base, flipped: ctx.flipped === true };
 }

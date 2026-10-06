@@ -17,3 +17,6 @@ exports/
 
 # macOS
 .DS_Store
+
+# 로컬 시드 출력(합성 PIN·쿠키)
+scripts/dev/seed.json

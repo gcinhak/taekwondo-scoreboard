@@ -88,6 +88,15 @@ describe('하트비트와 코트 명령', () => {
     for (const role of ['operator', 'judge', 'board']) expect(parse({ type: 'beat' }, role).ok).toBe(true);
   });
 
+  it('전광판만 board(기기 id·소리 켜짐)를 보내고, 운영자만 전광판 좌우·버저 시험을 보낸다 (F-66)', () => {
+    expect(parse({ type: 'board', id: 'board-a', sound: true }, 'board').ok).toBe(true);
+    expect(parse({ type: 'board', id: 'board-a', sound: true }, 'judge')).toEqual({ ok: false, code: 'forbidden' });
+    expect(parse({ type: 'board', id: 'board-a', sound: 'yes' }, 'board').ok).toBe(false);
+    expect(parse({ type: 'cmd', id: 'c1', command: { type: 'board-flip', board: 'board-a', flipped: true } }, 'operator').ok).toBe(true);
+    expect(parse({ type: 'cmd', id: 'c2', command: { type: 'board-buzz', board: 'board-a' } }, 'operator').ok).toBe(true);
+    expect(parse({ type: 'cmd', id: 'c3', command: { type: 'board-flip', board: 'board-a' } }, 'operator').ok).toBe(false);
+  });
+
   it('운영자는 경기 불러오기와 자리 비우기를 보낸다 (F-50, F-60)', () => {
     expect(parse({ type: 'cmd', id: 'c1', command: { type: 'load', matchId: 'm-1' } }, 'operator').ok).toBe(true);
     expect(parse({ type: 'cmd', id: 'c2', command: { type: 'free-seat', seat: 2 } }, 'operator').ok).toBe(true);
@@ -134,6 +143,8 @@ describe('역할별 보기 (D8, F-43, C-125)', () => {
   it('C-127 경기가 없으면 점수 없이 대기 상태와 다음 경기만 보낸다', () => {
     expect(viewFor('judge', null, { meta: null, court, next, seats: {}, seat: null }))
       .toEqual({ match: null, court, next, phase: 'idle', seat: null, seats: {} });
-    expect(viewFor('board', null, { meta: null })).toEqual({ match: null, court: null, next: null, phase: 'idle' });
+    expect(viewFor('board', null, { meta: null })).toEqual({ match: null, court: null, next: null, phase: 'idle', flipped: false });
+    expect(viewFor('board', null, { meta: null, flipped: true }).flipped).toBe(true);
+    expect(viewFor('operator', null, { meta: null, boards: [{ id: 'b' }] }).boards).toEqual([{ id: 'b' }]);
   });
 });

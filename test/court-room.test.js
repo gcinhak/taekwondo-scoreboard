@@ -355,6 +355,61 @@ describe('운영자 콘솔 자료 (계획 Task 17 — F-55, F-60)', () => {
   });
 });
 
+describe('전광판 관리 (계획 Task 18 — F-25, F-26, F-66, C-130)', () => {
+  async function boardOf(court, id, sound = false) {
+    const board = await open(`/ws/board/${court.boardKey}`);
+    await board.take((m) => m.type === 'welcome');
+    board.send({ type: 'board', id, sound });
+    return board;
+  }
+
+  it('전광판이 기기 id·소리 켜짐을 알리면 운영자 보기의 전광판 목록에 나온다', async () => {
+    const { court, op } = await readyCourt();
+
+    await boardOf(court, 'board-a', false);
+
+    const patch = await op.take((m) => m.type === 'patch' && m.view.boards?.length === 1);
+    expect(patch.view.boards).toEqual([{ id: 'board-a', connected: true, sound: false, flipped: false }]);
+  });
+
+  it('운영자가 좌우를 바꾸면 그 전광판만 바뀌고, 다시 붙어도 그대로다(F-27)', async () => {
+    const { court, op } = await readyCourt();
+    const a = await boardOf(court, 'board-a', true);
+    const b = await boardOf(court, 'board-b', true);
+    await op.take((m) => m.type === 'patch' && m.view.boards?.length === 2);
+
+    expect((await cmd(op, { type: 'board-flip', board: 'board-a', flipped: true })).ok).toBe(true);
+
+    expect((await a.take((m) => m.type === 'patch' && m.view.flipped === true)).view.flipped).toBe(true);
+    expect((await b.take((m) => m.type === 'patch')).view.flipped).toBe(false);
+    a.close();
+    const again = await boardOf(court, 'board-a', true);
+    expect((await again.take((m) => m.type === 'welcome' && m.view.flipped === true)).view.flipped).toBe(true);
+  });
+
+  it('버저 시험은 고른 전광판에만 소리 신호를 보낸다', async () => {
+    const { court, op } = await readyCourt();
+    const a = await boardOf(court, 'board-a', true);
+    const b = await boardOf(court, 'board-b', true);
+
+    await cmd(op, { type: 'board-buzz', board: 'board-a' });
+
+    expect(await a.take((m) => m.type === 'sound')).toMatchObject({ sound: 'buzzer', test: true });
+    await new Promise((r) => setTimeout(r, 200));
+    expect(b.all.some((m) => m.type === 'sound')).toBe(false);
+  });
+
+  it('C-130 전광판이 끊기면 운영자 목록에서 빠진다', async () => {
+    const { court, op } = await readyCourt();
+    const a = await boardOf(court, 'board-a', true);
+    await op.take((m) => m.type === 'patch' && m.view.boards?.length === 1);
+
+    a.close();
+
+    expect((await op.take((m) => m.type === 'patch' && m.view.boards?.length === 0)).view.boards).toEqual([]);
+  });
+});
+
 describe('C-127 경기 사이 대기 화면 (F-48, F-24)', () => {
   it('운영자보다 먼저 붙은 부심·전광판도 코트 이름과 다음 경기를 받는다', async () => {
     const court = await setupCourt();

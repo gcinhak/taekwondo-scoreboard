@@ -1,0 +1,51 @@
+/* 전광판(F-20~F-29, N-01~N-09). 16:9 틀 하나에 화면 높이 비례 단위(cqh)로 그린다 — 720p·1080p·4K 같은 배치, 4:3 이면 위아래 여백(N-08).
+   글자 높이(화면 높이 대비, N-02): 점수 30% 이상, 시계 12% 이상, 이름 6% 이상, 그 밖 3.5% 이상. 굵은 고정폭 숫자(N-04), 가는 글씨·그라데이션 없음(N-09). */
+html, body.page-board { height: 100%; margin: 0; overflow: hidden; background: #000; cursor: none; user-select: none; }
+.page-board .board { width: 100vw; height: 100vh; display: flex; align-items: center; justify-content: center; }
+.frame {
+  position: relative; container-type: size; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9;
+  background: #000; color: #fff; display: grid; grid-template-rows: 9cqh 1fr; font-weight: 800;
+}
+.head { display: flex; align-items: center; justify-content: center; font-size: 5cqh; background: #1a1a1a; white-space: nowrap; overflow: hidden; }
+.body { display: grid; grid-template-columns: 1fr 0.8fr 1fr; min-height: 0; }
+.side { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: space-between; padding: 2cqh 1.5cqh; min-width: 0; }
+.side.chung { background: var(--chung); }
+.side.hong { background: var(--hong); }
+.side.flash { outline: 1.2cqh solid #fff; outline-offset: -1.2cqh; }
+.who { display: flex; gap: 1.5cqh; align-items: baseline; max-width: 100%; font-size: 7cqh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.who .tag { flex: none; }
+.who .name { overflow: hidden; text-overflow: ellipsis; }
+.team { font-size: 4.2cqh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.score { font-size: 42cqh; line-height: 1; font-variant-numeric: tabular-nums; font-family: var(--font); }
+.foot { display: flex; gap: 4cqh; font-size: 4.5cqh; }
+.flash-text { position: absolute; top: 18cqh; left: 0; right: 0; text-align: center; font-size: 12cqh; color: #fff; text-shadow: 0 0 1cqh #000; }
+.centre { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; background: #000; }
+.centre .number { font-size: 5cqh; }
+.centre .clock { font-size: 17cqh; line-height: 1; font-variant-numeric: tabular-nums; }
+.centre .clock.stopped { color: #ffcf33; }              /* 정지는 색과 글자 둘 다로(N-06) */
+.centre .clock.last-seconds { color: #ff5a4f; }
+.centre .kyeshi { font-size: 7cqh; color: #ffcf33; }
+.centre .kyeshi::before { content: "계시 "; font-size: 4cqh; }
+.centre .round { font-size: 6cqh; }
+.centre .state { font-size: 4.5cqh; min-height: 5cqh; color: #ffcf33; }
+.frame.stale .clock { opacity: 0.35; }                    /* 끊긴 지 10초 — 믿을 수 없음을 알린다(§7.4) */
+.down-badge { position: absolute; top: 10cqh; right: 2cqh; padding: 1cqh 2cqh; background: var(--bad); font-size: 4cqh; border-radius: 1cqh; }
+
+/* 휴식·종료·대기 화면 */
+.overlay { position: absolute; inset: 9cqh 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3cqh; background: rgba(0, 0, 0, 0.92); }
+.overlay .title { font-size: 9cqh; text-align: center; }
+.overlay .type { font-size: 6cqh; }
+.overlay .clock { font-size: 20cqh; font-variant-numeric: tabular-nums; }
+.overlay.final.chung .title { background: var(--chung); padding: 1cqh 4cqh; }
+.overlay.final.hong .title { background: var(--hong); padding: 1cqh 4cqh; }
+.overlay .pair { display: flex; gap: 4cqh; font-size: 7cqh; }
+.overlay .pair .chung { background: var(--chung); padding: 1cqh 3cqh; }
+.overlay .pair .hong { background: var(--hong); padding: 1cqh 3cqh; }
+.rounds { border-collapse: collapse; font-size: 5cqh; }
+.rounds th, .rounds td { padding: 0.5cqh 2.5cqh; text-align: center; }
+.rounds td.chung { background: var(--chung); }
+.rounds td.hong { background: var(--hong); }
+
+/* 시작(F-26) — 전광판에서 누를 수 있는 유일한 것 */
+.start { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1rem; background: rgba(0, 0, 0, 0.85); color: #fff; cursor: auto; }
+.start-btn { font-size: 3rem; padding: 1rem 4rem; }
