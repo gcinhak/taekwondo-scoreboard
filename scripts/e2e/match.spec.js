@@ -29,6 +29,9 @@ test('E C-123 C-95 C-68 C-77 C-110 C-69 C-129 C-104 경기 하나를 처음부�
   await expect(chung.locator('.name')).toHaveText(TAG_NAME);
   await expect(chung.locator('.team')).toHaveText(SCRIPT_TEAM);
   await expect(board.locator('#app script, #app b')).toHaveCount(0);
+  // 부심·전광판이 다 붙어 경고 띠가 없을 때 가운데 칸(정정 사유·점수 판·경기 기록)은 1366×768 한 화면에 들어간다
+  const midOverflow = () => op.locator('.col-mid').evaluate((n) => n.scrollHeight - n.clientHeight);
+  expect(await midOverflow()).toBeLessThanOrEqual(0);
 
   // C-110 — 단축키만으로: Space 시작
   await op.locator('body').press('Space');
@@ -85,6 +88,9 @@ test('E C-123 C-95 C-68 C-77 C-110 C-69 C-129 C-104 경기 하나를 처음부�
   // C-69 — 휴식 화면(F-22): 카운트다운과 라운드 결과
   await expect(board.locator('.overlay.rest .title')).toHaveText('휴식');
   await expect(board.locator('.overlay.rest .rounds')).toContainText('청 승');
+  // 휴식 중에는 '휴식 중 감점' 배지가 더해져 정정 사유 줄이 두 줄이 되어도 가운데 칸(점수·경기 기록)은 넘치지 않는다(1366×768)
+  await expect(op.getByRole('radiogroup', { name: '휴식 중 감점' })).toBeVisible();
+  expect(await midOverflow()).toBeLessThanOrEqual(0);
 
   // C-129 — 2선승이 아닌 결과: 유형·승자·메모를 골라 확정 → 전광판 종료 화면(F-23)
   await op.getByRole('button', { name: '휴식 건너뛰기' }).click();

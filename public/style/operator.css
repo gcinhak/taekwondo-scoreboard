@@ -64,7 +64,8 @@ html, body.page-operator { height: 100%; }
 /* 시계 판은 왼쪽 칸 위에 붙어 진행·라운드 표가 길어져도 늘 보인다. ::after 는 판 아래 틈을 바탕색으로 가린다. */
 .col-left > .clock-panel { position: sticky; top: 0; z-index: 1; }
 .col-left > .clock-panel::after { content: ""; position: absolute; left: -2px; right: -2px; top: 100%; height: 0.75rem; background: var(--bg); }
-.col-mid > .events-panel { flex: 1 1 14rem; min-height: 14rem; display: flex; flex-direction: column; }
+/* 경기 기록은 남는 높이를 다 쓰되 최소 12rem — 더 크면 휴식 중(정정 사유 두 줄)이나 경고 띠 한 줄에 가운데 칸이 스크롤된다 */
+.col-mid > .events-panel { flex: 1 1 12rem; min-height: 12rem; display: flex; flex-direction: column; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 0.85rem 1rem; box-shadow: 0 1px 2px rgba(16, 20, 28, 0.04); }
 .panel h2 { margin: 0 0 0.6rem; font-size: 0.95rem; }
 .panel h3 { margin: 0.8rem 0 0.3rem; font-size: 0.8rem; color: var(--muted); }
@@ -105,22 +106,34 @@ button.big.stop:hover:not(:disabled) { background: #961f18; border-color: #961f1
 .chip input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
 .chip input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-.score-panel { color: #fff; border: none; padding: 0.9rem 1rem 1rem; }
+/* 한쪽 판은 세로로 가운데 맞춤 — 꼬리표+이름, 소속, 큰 점수, 통계 타일 두 칸(감점·이긴 라운드), 판 너비의 감점 단추, 구분선 아래 점수 정정 */
+.score-panel { min-width: 0; color: #fff; border: none; padding: 0.75rem 1rem 0.8rem; text-align: center; }   /* min-width 0 — 격자 항목이라 긴 이름이 열을 넓히지 않고 줄임표가 듣는다 */
 .score-panel.chung { background: var(--chung); }
 .score-panel.hong { background: var(--hong); }
-.score-panel h2 { margin: 0; font-size: 1.05rem; }
-.score-panel h3 { color: rgba(255, 255, 255, 0.75); }
-.score-panel .team { margin: 0.1rem 0 0; opacity: 0.85; min-height: 1.4em; font-size: 0.9rem; }
-.score-panel .score { margin: 0.25rem 0 0; font-size: 4.5rem; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
-.score-panel .sub { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.6rem 0 0.7rem; font-size: 0.85rem; font-weight: 700; }
-.score-panel .sub span { padding: 0.1rem 0.55rem; border-radius: 999px; background: rgba(255, 255, 255, 0.16); }
-.score-panel .row { gap: 0.5rem; }
+.score-panel h2 { display: flex; justify-content: center; align-items: center; gap: 0.45rem; margin: 0; font-size: 1.15rem; }
+.score-panel h2 .tag { flex: none; padding: 0.05rem 0.5rem; border-radius: 6px; background: rgba(255, 255, 255, 0.22); font-size: 0.8rem; font-weight: 800; letter-spacing: 0.04em; }
+.score-panel h2 .name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-panel .team { margin: 0.15rem 0 0; opacity: 0.85; min-height: 1.4em; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.score-panel .score { margin: 0.2rem 0 0; font-size: 4.5rem; font-weight: 800; line-height: 1; letter-spacing: -0.02em; }
+/* 통계 타일 — 위에 작은 이름, 아래 큰 숫자. 두 칸이 늘 같은 너비. 세 칸이 1366×768 에 맞게 높이는 빠듯하게 */
+.score-panel .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 0.4rem; margin: 0.5rem 0 0.4rem; }
+.score-panel .stat { padding: 0.25rem 0.5rem 0.3rem; border-radius: 10px; background: rgba(255, 255, 255, 0.14); }
+.score-panel .stat dt { font-size: 0.75rem; font-weight: 600; line-height: 1.25; }   /* 흰 글자 그대로 — 투명도를 주면 청 타일에서 대비 4.5:1 미달 */
+.score-panel .stat dd { margin: 0; font-size: 1.4rem; font-weight: 800; line-height: 1.1; }
+.score-panel .row { gap: 0.5rem; justify-content: center; }
 .score-panel button { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.35); color: #fff; }
 .score-panel button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.26); border-color: rgba(255, 255, 255, 0.5); }
 .score-panel button kbd { background: rgba(255, 255, 255, 0.2); }
-.score-panel button.penalty { background: #fff; border-color: #fff; color: var(--ink); font-size: 1.05rem; min-height: 2.75rem; padding: 0.4rem 1.1rem; }
+/* 감점 단추 — 판 너비 전체의 흰 단추(가장 자주 누른다). 마지막 10초의 소극 감점은 같은 줄 오른쪽에 붙어 세로 자리가 바뀌지 않는다 */
+.score-panel .penalty-row { flex-wrap: nowrap; gap: 0.4rem; }
+.score-panel button.penalty {
+  flex: 1 1 auto; min-width: 0; min-height: 2.85rem; padding: 0.4rem 0.9rem; border-radius: 10px;
+  background: #fff; border-color: #fff; color: var(--ink); font-size: 1.15rem; font-weight: 800; box-shadow: 0 1px 2px rgba(0, 0, 0, 0.18);
+}
+.score-panel button.penalty.passive { flex: 0 1 auto; font-size: 1rem; font-weight: 700; }
 .score-panel button.penalty:hover:not(:disabled) { background: #eef1f5; border-color: #eef1f5; }
 .score-panel button.penalty kbd { background: rgba(21, 25, 34, 0.1); }
+.score-panel h3 { margin: 0.55rem 0 0.25rem; padding-top: 0.4rem; border-top: 1px solid rgba(255, 255, 255, 0.25); color: rgba(255, 255, 255, 0.8); }
 .quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.3rem; }
 .quick-cell { display: grid; gap: 0.2rem; text-align: center; font-size: 0.78rem; font-weight: 600; }
 .quick-cell button { min-height: 2rem; padding: 0; font-size: 1rem; }
@@ -228,8 +241,10 @@ label.check input { width: auto; }
   .clock-panel .clock { font-size: 4.25rem; }
   button.big { min-height: 3.5rem; font-size: 1.3rem; margin: 0.4rem 0; }
   .score-panel .score { font-size: 3.75rem; }
-  .score-panel .sub { margin: 0.45rem 0 0.55rem; }
-  .col-mid > .events-panel { min-height: 12rem; }
+  .score-panel .stats { margin: 0.5rem 0 0.4rem; }
+  .score-panel .stat dd { font-size: 1.3rem; }
+  .score-panel button.penalty { min-height: 2.75rem; font-size: 1.05rem; }
+  .col-mid > .events-panel { min-height: 10rem; }
   .page-operator .alert-band { padding: 0.3rem 1rem; font-size: 0.9rem; }
 }
 

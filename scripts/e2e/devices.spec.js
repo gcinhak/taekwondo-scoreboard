@@ -170,13 +170,24 @@ test('E C-123 F-13 참여 흐름 — 틀린 PIN 은 알리고, 맞으면 들어�
 
 test('E 기록원 화면은 한 화면에 맞고(문서 스크롤 없음), 다시 그려도 칸의 스크롤 자리와 펼친 대기 목록을 지킨다', async ({ browser }) => {
   const errors = [];
-  const { court, matches } = await createTournament(Array.from({ length: 7 }, (_, i) => ({ chungName: `합성 청${i + 1}`, hongName: `합성 홍${i + 1}` })));
+  const LONG_NAME = '합성청선수이름이아주아주긴경우임';          // 17자 — 점수 판 한 줄보다 길다
+  const LONG_TEAM = '가상특별시가상구가상동가상중학교태권도부합성소속명';   // 25자
+  const { court, matches } = await createTournament(Array.from({ length: 7 }, (_, i) => (i === 0
+    ? { chungName: LONG_NAME, chungTeam: LONG_TEAM, hongName: '합성 홍1' }
+    : { chungName: `합성 청${i + 1}`, hongName: `합성 홍${i + 1}` })));
   const op = await openOperator(browser, court, errors, '기록원');
   await op.getByRole('button', { name: `제${matches[0].number}경기 불러오기` }).click();
   await expect(op.locator('.top-bar .match')).toContainText(`제${matches[0].number}경기`);
 
   // 세 칸이 화면 높이에 맞춰져 페이지는 스크롤되지 않고, 다음 경기는 4경기까지만 바로 보인다(나머지 2경기는 접혀 있다)
   expect(await op.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+  // 점수 판 — 청/홍 꼬리표가 붙어도 제목의 접근성 이름은 '청 이름'이고, 긴 이름·소속은 줄임표로 한 줄에 머물러 청·홍 판 너비가 같고 가운데 칸이 가로로 넘치지 않는다
+  // (세로 맞춤은 부심·전광판이 있어 경고 띠가 없는 match.spec.js 에서 본다 — 여기서는 띠가 두 줄이라 가운데 칸이 조금 스크롤된다)
+  await expect(op.getByRole('heading', { name: `청 ${LONG_NAME}`, exact: true })).toBeVisible();
+  const widths = await op.locator('.score-panel').evaluateAll((nodes) => nodes.map((n) => n.getBoundingClientRect().width));
+  expect(widths[0]).toBe(widths[1]);
+  expect(await op.locator('.col-mid').evaluate((n) => n.scrollWidth - n.clientWidth)).toBeLessThanOrEqual(0);
+  expect(await op.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
   const queue = op.getByRole('region', { name: '대기 목록' });
   await expect(queue.getByRole('button', { name: /경기 불러오기$/ })).toHaveCount(4);
   await queue.getByText('나머지 2경기').click();

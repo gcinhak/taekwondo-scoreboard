@@ -81,14 +81,18 @@ export function scorePanel({ view, color, events, act, reason, penaltyRound }) {
   const solo = view.settings?.solo
     ? [el('h3', { text: '직접 득점 입력' }), el('div', { className: 'row' }, QUICK.map(([tech, turn, label]) => button(label, () => act({ type: 'solo-score', color, tech, turn }), { ariaLabel: `${COLOR[color]} 직접 ${label}` })))]
     : [];
+  // 이름·소속·점수는 가운데, 청/홍은 꼬리표로 — 접근성 이름('청 합성 청1')은 그대로. 통계 타일(감점·이긴 라운드)과 감점 단추는 늘 같은 자리.
   return el('section', { className: `panel score-panel ${color}`, attrs: { 'aria-label': `${COLOR[color]} 점수` } }, [
-    el('h2', { text: `${COLOR[color]} ${who.name || ''}` }),
-    el('p', { className: 'team', text: who.team || '' }),
+    el('h2', {}, [el('span', { className: 'tag', text: COLOR[color] }), ' ', el('span', { className: 'name', text: who.name || '', attrs: { title: who.name || '' } })]),
+    el('p', { className: 'team', text: who.team || '', attrs: { title: who.team || '' } }),   // 긴 이름·소속은 줄임표 — 전체는 title 로
     el('p', { className: 'score num', text: String(side.score) }),
-    el('p', { className: 'sub num' }, [el('span', { text: `감점 ${side.penalties}` }), el('span', { text: `이긴 라운드 ${side.wins}` })]),
-    el('div', { className: 'row' }, [
+    el('dl', { className: 'stats num' }, [
+      el('div', { className: 'stat' }, [el('dt', { text: '감점' }), el('dd', { text: String(side.penalties) })]),
+      el('div', { className: 'stat' }, [el('dt', { text: '이긴 라운드' }), el('dd', { text: String(side.wins) })]),
+    ]),
+    el('div', { className: 'row penalty-row' }, [
       keyButton('감점', KEY[color], () => act({ type: 'penalty', color, ...penaltyRoundOf(view, penaltyRound()) }), { className: 'penalty', disabled: !penaltyOk }),
-      ...(view.passiveAllowed ? [button('소극 감점(+2)', () => act({ type: 'penalty', color, passive: true }), { className: 'penalty' })] : []),
+      ...(view.passiveAllowed ? [button('소극 감점(+2)', () => act({ type: 'penalty', color, passive: true }), { className: 'penalty passive' })] : []),
     ]),
     el('h3', { text: '점수 정정' }),
     quickGrid({ view, color, events, act, reason }),
