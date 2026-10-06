@@ -355,17 +355,23 @@ export class CourtRoom extends DurableObject {
       changed = type === 'edit-match' ? await operatorEditMatch(db, { ...base, matchId, loaded }) : await addExtraMatch(db, base);
     } catch (err) {
       if (!(err instanceof HttpError)) throw err;
-      return errorOf(err.code === 'conflict' ? 'match_started' : err.code, err.userMessage ?? '처리하지 못했습니다.');
+      const code = type === 'edit-match' && err.code === 'conflict' ? 'match_started' : err.code;
+      return errorOf(code, err.userMessage ?? '처리하지 못했습니다.');
     }
-    await this.refreshQueue();
+    // D1 에는 이미 썼다 — 같은 명령 id 를 다시 받아도 번외 경기를 또 만들지 않게 먼저 기억한다
+    this.room = { ...this.room, recentIds: this.remember(key) };
+    try {
+      await this.refreshQueue();
+    } catch (err) {
+      console.error('queue_refresh_failed', err instanceof Error ? err.name : 'unknown');   // 대기 목록은 다음 갱신 때 맞춰진다
+    }
     if (!loaded) {
-      this.room = { ...this.room, recentIds: this.remember(key) };
       await this.publish([], now);
       return {};
     }
     const row = await db.prepare('SELECT m.*, p.rules FROM matches m LEFT JOIN presets p ON p.id = m.preset_id WHERE m.id = ?').bind(matchId).first();
     const match = changed.presetChanged ? createMatch({ id: row.id, preset: presetOf(row.rules) }) : current;
-    await this.commit({ match, meta: metaOf(row) }, [], now, key);
+    await this.commit({ match, meta: metaOf(row) }, [], now, null);   // 명령 id 는 위에서 기억했다
     return {};
   }
 

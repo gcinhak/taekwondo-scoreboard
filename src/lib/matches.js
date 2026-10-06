@@ -179,12 +179,16 @@ export async function operatorEditMatch(db, { tournamentId, courtId, matchId, in
   return { presetChanged: fields.presetId !== row.preset_id };
 }
 
-/** 번외 경기(연습·시범 — F-50) — 이 코트의 끝에 붙고 결과 파일에서 구분된다(extra). 번호는 코트 번호 + 일련번호. */
+/**
+ * 번외 경기(연습·시범 — F-50) — 즉석에서 하려고 만드는 경기이므로 이 코트의 대기 목록 맨 앞에 선다(운영자 보기는 앞의 20개만 —
+ * 끝에 붙이면 보이지 않을 수 있다). 결과 파일에서 구분된다(extra). 번호는 코트 번호 + 일련번호.
+ */
 export async function addExtraMatch(db, { tournamentId, courtId, input, actor, now }) {
   const ctx = await contextOf(db, tournamentId);
   const { courtPosition, ...fields } = resolveFields(ctx, { ...input, number: '', courtId });
   const number = nextNumber(courtPosition, new Set(ctx.usedNumbers));
-  const [placed] = withPositions([{ ...fields, number, id: crypto.randomUUID(), extra: true }], await lastPositions(db, tournamentId));
+  const first = await db.prepare("SELECT MIN(position) AS first FROM matches WHERE court_id = ? AND status = 'pending'").bind(courtId).first();
+  const placed = { ...fields, number, id: crypto.randomUUID(), extra: true, position: (first?.first ?? 1) - 1 };
   await runUnique(db, [
     insertStatement(db, tournamentId, placed),
     auditStatement(db, { tournamentId, actor, action: 'match.create', target: placed.id, detail: { extra: true }, now }),

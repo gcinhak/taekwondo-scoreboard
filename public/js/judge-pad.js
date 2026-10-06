@@ -4,6 +4,7 @@
 // - 받지 않는 시간·끊긴 동안에는 꺼진 모습이고 누른 것은 버린다(F-41, F-47, D10). 다시 붙으면 확인 못 받은 입력 가운데
 //   누른 지 1초가 안 된 것만 같은 번호로 다시 보낸다(서버도 1초 넘은 것은 버린다 — J-13).
 import { BUTTONS, COLORS, buttonForKey, inputOpen } from '/shared/judge-input.js';
+import { clientNow } from './conn.js';
 import { el, replace } from './dom.js';
 
 const ACK_TIMEOUT_MS = 1_000;
@@ -39,7 +40,7 @@ export function createPad({ send, keys, flipped, capturing }) {
   failure.hidden = true;
   const root = el('div', { className: 'pad' });
 
-  const isOpen = () => online && view !== null && meta !== null && inputOpen(view.input, meta, Date.now());
+  const isOpen = () => online && view !== null && meta !== null && inputOpen(view.input, meta, clientNow());
 
   function showNote(text, tone = '') {
     note.textContent = text;
@@ -67,15 +68,23 @@ export function createPad({ send, keys, flipped, capturing }) {
     flash(node, 'hit');
     navigator.vibrate?.(VIBRATE_MS);
     if (!send(msg)) { showFailure('전송 실패 — 연결을 확인하세요.'); return; }
-    const timer = setTimeout(() => { pending.delete(msg.id); showFailure('전송 실패 — 서버 응답이 없습니다.'); }, ACK_TIMEOUT_MS);
-    pending.set(msg.id, { msg, timer });
+    pending.set(msg.id, { msg, timer: ackTimer(msg.id) });
+  }
+
+  /** 확인(ack)을 기다리는 시간 — 넘으면 실패로 알린다. 다시 보낼 때도 새로 건다. */
+  function ackTimer(id) {
+    return setTimeout(() => { pending.delete(id); showFailure('전송 실패 — 서버 응답이 없습니다.'); }, ACK_TIMEOUT_MS);
   }
 
   function buttonFor(color, button) {
     const node = el('button', {
       className: `pad-btn ${button}`, text: LABEL[button], attrs: { type: 'button', 'aria-label': `${COLOR_LABEL[color]} ${LABEL[button]}` },
     });
-    node.addEventListener('pointerdown', (e) => { e.preventDefault(); press(color, button); });
+    node.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      if (e.pointerType === 'mouse' && e.button !== 0) return;   // 마우스 오른쪽·가운데 단추는 입력이 아니다
+      press(color, button);
+    });
     node.addEventListener('contextmenu', (e) => e.preventDefault());
     buttons.set(`${color}:${button}`, node);
     return node;
@@ -102,7 +111,7 @@ export function createPad({ send, keys, flipped, capturing }) {
     clearTimeout(closeTimer);
     const until = view?.input?.until;
     if (isOpen() && until !== null && until !== undefined) {
-      closeTimer = setTimeout(refresh, Math.max(0, until - (meta.at + (Date.now() - meta.receivedAt))) + 1);
+      closeTimer = setTimeout(refresh, Math.max(0, until - (meta.at + (clientNow() - meta.receivedAt))) + 1);
     }
   }
 
@@ -133,8 +142,9 @@ export function createPad({ send, keys, flipped, capturing }) {
     /** 다시 붙은 뒤 — 확인 못 받은 입력 가운데 1초가 안 된 것만 같은 번호로 다시 보낸다. */
     resend() {
       for (const [id, entry] of pending) {
-        if (Date.now() - entry.msg.clientAt < RESEND_WITHIN_MS) send(entry.msg);
-        else { clearTimeout(entry.timer); pending.delete(id); }
+        clearTimeout(entry.timer);
+        if (Date.now() - entry.msg.clientAt < RESEND_WITHIN_MS && send(entry.msg)) pending.set(id, { msg: entry.msg, timer: ackTimer(id) });
+        else pending.delete(id);
       }
     },
   };

@@ -7,7 +7,7 @@ import { clockAt } from '/shared/display.js';
 import { resultName, roundReasonLabel } from '/shared/export.js';
 import { clockLabel } from '/shared/timer.js';
 import { playSound } from './board-sound.js';
-import { connect } from './conn.js';
+import { clientNow, connect } from './conn.js';
 import { $, button, el, replace } from './dom.js';
 import { loadSetting, saveSetting } from './tokens.js';
 
@@ -140,7 +140,7 @@ function tick() {
   if (!v || !state.meta) return;
   const clocks = { round: { ms: v.remainingMs, running: v.running }, rest: { ms: v.restMs, running: v.phase === 'rest' }, kyeshi: { ms: v.kyeshiMs, running: v.kyeshiRunning } };
   for (const node of app.querySelectorAll('[data-clock]')) {
-    const ms = clockAt({ ...clocks[node.dataset.clock], receivedAt: state.meta.receivedAt }, Date.now());
+    const ms = clockAt({ ...clocks[node.dataset.clock], receivedAt: state.meta.receivedAt }, clientNow());
     node.textContent = ms === null || ms === undefined ? '' : clockLabel(ms);
     node.classList.toggle('last-seconds', node.dataset.clock === 'round' && v.running && ms <= LAST_SECONDS_MS);  // N-06
   }

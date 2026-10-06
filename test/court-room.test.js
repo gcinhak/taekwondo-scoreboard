@@ -475,8 +475,11 @@ describe('C-76 운영자의 경기 정보 수정·번외 경기 (F-50 — 자기
     expect(await rowOf(court.m2)).toMatchObject({ chung_name: '합성선수 청2' });
   });
 
-  it('번외 경기를 만들면 이 코트의 대기 목록 끝에 붙고 번외로 표시된다(결과 파일에서 구분 — F-70)', async () => {
+  it('번외 경기를 만들면 이 코트의 대기 목록 맨 앞에 서고(대기가 20개를 넘어도 바로 불러온다) 번외로 표시된다(F-70)', async () => {
     const { court, op } = await readyCourt();
+    await env.DB.batch(Array.from({ length: 22 }, (_, i) => env.DB.prepare(
+      'INSERT INTO matches (id, tournament_id, court_id, number, position, division, preset_id) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    ).bind(`${court.c}-q${i}`, court.t, court.c, `9${String(i).padStart(2, '0')}`, 10 + i, '합성 부문', `${court.t}-p`)));
 
     const ack = await cmd(op, { type: 'extra-match', division: '시범 경기', ...names });
 
@@ -484,7 +487,7 @@ describe('C-76 운영자의 경기 정보 수정·번외 경기 (F-50 — 자기
     const row = await env.DB.prepare("SELECT * FROM matches WHERE court_id = ? AND division = '시범 경기'").bind(court.c).first();
     expect(row).toMatchObject({ extra: 1, status: 'pending', chung_name: '합성선수 청가', preset_id: `${court.t}-p` });
     const patch = lastPatch(op, (v) => v.queue?.some((q) => q.id === row.id));
-    expect(patch.view.queue.at(-1)).toMatchObject({ id: row.id, extra: true });
+    expect(patch.view.queue[0]).toMatchObject({ id: row.id, extra: true });
   });
 
   it('칸이 너무 길면 거부한다', async () => {

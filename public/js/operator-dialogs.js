@@ -1,5 +1,6 @@
 // 운영자 콘솔의 대화상자 — 시계 보정(T-08), 결과 입력(F-57, R-44), 부심 수·정족수·간이 모드(F-59, F-60).
 // 콘솔 본문은 상태가 바뀔 때마다 다시 그려지므로, 입력칸이 있는 조작은 본문 밖의 <dialog> 에서 받는다(입력 중인 값이 지워지지 않게).
+import { TEXT_MAX } from '/shared/match-list.js';
 import { button, el } from './dom.js';
 
 const RESULT_TYPES = Object.freeze([
@@ -61,29 +62,27 @@ export function resultDialog({ act }) {
   });
 }
 
-const TEXT_MAX = 40;   // 경기 목록 글자 칸 한도(match-list.js TEXT_MAX — 서버가 다시 검사한다)
-
 /**
  * 경기 정보 고치기·번외 경기 만들기(F-50, C-76). match 가 있으면 그 시작 전 경기를 고치고, 없으면 번외 경기를 만든다.
  * 불러온 경기의 프리셋을 바꾸면 새 규칙으로 다시 준비된다(부심 설정도 새 프리셋 값으로).
  * @param {{ match?: object|null, presets: {id:string,name:string}[], act: (command:object) => void }} p
  */
 export function matchInfoDialog({ match = null, presets, act }) {
-  const text = (value, label) => el('input', { attrs: { value: value ?? '', maxlength: String(TEXT_MAX), autocomplete: 'off', 'aria-label': label } });
-  const division = text(match?.division, '부문');
-  const people = [['chung', '청'], ['hong', '홍']].flatMap(([color, name]) => [
-    field(`${name} 이름`, text(match?.[color]?.name, `${name} 이름`)), field(`${name} 소속`, text(match?.[color]?.team, `${name} 소속`)),
-  ]);
+  const text = (value) => el('input', { attrs: { value: value ?? '', maxlength: String(TEXT_MAX), autocomplete: 'off' } });
+  const inputs = {
+    division: text(match?.division), chungName: text(match?.chung?.name), chungTeam: text(match?.chung?.team),
+    hongName: text(match?.hong?.name), hongTeam: text(match?.hong?.team),
+  };
   const preset = el('select', {}, [...(match ? [] : [el('option', { text: '기본 프리셋', attrs: { value: '' } })]),
     ...presets.map((p) => el('option', { text: p.name, attrs: { value: p.id } }))]);
   preset.value = match?.presetId ?? '';
-  const value = (label) => people.map((f) => f.querySelector('input')).find((n) => n.getAttribute('aria-label') === label).value.trim();
   openDialog(match ? `제${match.number}경기 정보 고치기` : '번외 경기 만들기', [
-    ...(match ? [] : [el('p', { className: 'hint', text: '연습·시범 경기입니다. 결과 파일에 번외로 표시됩니다.' })]),
-    field('부문', division), ...people, field('프리셋', preset),
+    ...(match ? [] : [el('p', { className: 'hint', text: '연습·시범 경기입니다. 대기 목록 맨 앞에 서고, 결과 파일에 번외로 표시됩니다.' })]),
+    field('부문', inputs.division), field('청 이름', inputs.chungName), field('청 소속', inputs.chungTeam),
+    field('홍 이름', inputs.hongName), field('홍 소속', inputs.hongTeam), field('프리셋', preset),
   ], () => {
     const fields = {
-      division: division.value.trim(), chungName: value('청 이름'), chungTeam: value('청 소속'), hongName: value('홍 이름'), hongTeam: value('홍 소속'),
+      ...Object.fromEntries(Object.entries(inputs).map(([key, node]) => [key, node.value.trim()])),
       ...(preset.value ? { presetId: preset.value } : {}),
     };
     act(match ? { type: 'edit-match', matchId: match.id, ...fields } : { type: 'extra-match', ...fields });

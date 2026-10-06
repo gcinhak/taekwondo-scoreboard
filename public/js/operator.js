@@ -4,7 +4,7 @@
 import { boardAlertKeys, boardAlerts, hasNewKey, mergeBoards } from '/shared/board-alerts.js';
 import { clockAt } from '/shared/display.js';
 import { clockLabel } from '/shared/timer.js';
-import { CLOSE, connect } from './conn.js';
+import { CLOSE, clientNow, connect } from './conn.js';
 import { $, api, button, el, replace } from './dom.js';
 import { joinView } from './judge-views.js';
 import { adjustDialog, matchInfoDialog, resultDialog, settingsDialog } from './operator-dialogs.js';
@@ -126,7 +126,7 @@ function render() {
   if (!view) { replace(app, el('p', { className: 'loading', text: '연결하고 있습니다.' })); return; }
   const common = { view, act, events: state.events, reason: state.reason, penaltyRound: state.penaltyRound };
   const openResult = () => resultDialog({ act });
-  const openAdjust = () => adjustDialog({ currentMs: clockAt({ ms: view.remainingMs, running: view.running, receivedAt: state.meta.receivedAt }, Date.now()) ?? 0, act });
+  const openAdjust = () => adjustDialog({ currentMs: clockAt({ ms: view.remainingMs, running: view.running, receivedAt: state.meta.receivedAt }, clientNow()) ?? 0, act });
   replace(app,
     header(view), ...alerts(view),
     ...(state.toast ? [el('p', { className: `toast ${state.toastTone}`, text: state.toast, attrs: { role: 'status' } })] : []),
@@ -168,7 +168,7 @@ function tick() {
     round: { ms: v.remainingMs, running: v.running }, rest: { ms: v.restMs, running: v.phase === 'rest' }, kyeshi: { ms: v.kyeshiMs, running: v.kyeshiRunning },
   };
   for (const node of app.querySelectorAll('[data-clock]')) {
-    const ms = clockAt({ ...clocks[node.dataset.clock], receivedAt: state.meta.receivedAt }, Date.now());
+    const ms = clockAt({ ...clocks[node.dataset.clock], receivedAt: state.meta.receivedAt }, clientNow());
     node.textContent = ms === null ? '' : clockLabel(ms);
     node.classList.toggle('last-seconds', node.dataset.clock === 'round' && v.running && ms <= LAST_SECONDS_MS);
   }
@@ -208,20 +208,25 @@ function onStatus(status, detail = {}) {
   forgetToken('operator', courtCode);
   state.token = null;
   state.seenBoards = {};   // 새 PIN 으로 다시 들어오면 전광판 목록도 새로(재발급 때 서버가 전광판도 끊을 수 있다)
+  state.view = null;       // 낡은 콘솔이 PIN 화면을 덮지 않게(단축키·알림이 render 를 불러도)
+  state.meta = null;
   return showJoin('PIN 이 다시 발급됐거나 대회가 끝났습니다. 새 PIN 으로 다시 들어오세요.');
 }
 
-// 단축키(C-110) — 입력칸·대화상자에서는 쓰지 않는다.
+// 단축키(C-110) — 입력칸·대화상자에서는 쓰지 않는다. 단추·링크에 초점이 있으면 Enter·Space 는 그 단추를 누른다(키보드 접근).
+// 마우스로 누른 단추는 act() 가 초점을 풀어 주므로 Space 가 다시 시계 단축키가 된다.
 window.addEventListener('keydown', (e) => {
   const v = state.view;
   if (!v || e.repeat || document.querySelector('dialog[open]') || e.target.closest?.('input, select, textarea')) return;
+  if ((e.code === 'Enter' || e.code === 'Space') && e.target.closest?.('button, a')) return;
   const key = (e.ctrlKey || e.metaKey) && e.code === 'KeyZ' ? 'undo' : e.code;
+  const canConfirm = v.phase === 'round-end' && v.suggestion?.outcome === 'winner';
   const actions = {
     Space: () => act({ type: v.running ? 'stop' : 'start' }),
     KeyQ: () => act({ type: 'penalty', color: 'chung' }),
     KeyP: () => act({ type: 'penalty', color: 'hong' }),
     undo: () => act({ type: 'undo' }),
-    Enter: () => { if (v.phase === 'round-end' && v.suggestion?.outcome === 'winner') act({ type: 'confirm-round' }); },
+    ...(canConfirm ? { Enter: () => act({ type: 'confirm-round' }) } : {}),   // 할 일이 없으면 Enter 를 삼키지 않는다
   };
   if (!actions[key] || (key !== 'undo' && (e.ctrlKey || e.metaKey || e.altKey))) return;
   e.preventDefault();
