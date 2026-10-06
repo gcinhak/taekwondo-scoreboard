@@ -2,8 +2,8 @@
 // 시작 전(pending) 경기만 고치고 옮기고 지운다. 상태 조건을 UPDATE·DELETE 문 안에 넣어, 그 사이 코트가 불러온 경기는 건드리지 않는다.
 // 다른 대회의 코트·프리셋은 쓸 수 없다(C-121) — 코트·프리셋은 그 대회 것 가운데에서만 찾는다.
 import { checkMatchRows, checkTexts, nextNumber } from '../../public/shared/match-list.js';
-import { auditStatement } from './audit.js';
-import { isUniqueViolation } from './db.js';
+import { auditIfChanged, auditStatement } from './audit.js';
+import { batchUnique } from './db.js';
 import { HttpError } from './http.js';
 
 const NOT_PENDING = '시작했거나 끝난 경기는 바꿀 수 없습니다.';
@@ -53,14 +53,7 @@ const insertStatement = (db, tournamentId, m) => db.prepare(
    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 ).bind(m.id, tournamentId, m.courtId, m.number, m.position, m.division, m.chungName, m.chungTeam, m.hongName, m.hongTeam, m.presetId);
 
-async function runUnique(db, statements) {
-  try {
-    return await db.batch(statements);
-  } catch (err) {
-    if (isUniqueViolation(err)) throw new HttpError('conflict', DUPLICATE_NUMBER);
-    throw err;
-  }
-}
+const runUnique = (db, statements) => batchUnique(db, statements, DUPLICATE_NUMBER);
 
 /** 코트별 끝난 경기 수와 남은(시작 전) 경기 수(F-06). */
 export async function matchCounts(db, tournamentId) {
@@ -75,7 +68,7 @@ export async function listMatches(db, tournamentId) {
   if (!(await db.prepare('SELECT id FROM tournaments WHERE id = ?').bind(tournamentId).first())) return null;
   const { results } = await db.prepare(
     `SELECT m.* FROM matches m LEFT JOIN courts c ON c.id = m.court_id
-     WHERE m.tournament_id = ? ORDER BY c.position IS NULL, c.position, m.position`,
+     WHERE m.tournament_id = ? ORDER BY c.position IS NULL, c.position, m.position, m.rowid`,
   ).bind(tournamentId).all();
   return results.map(matchView);
 }
@@ -97,13 +90,14 @@ export async function importMatches(db, { tournamentId, rows, dryRun, actor, now
   return { matches, errors, inserted: placed.length, courtIds: placed.map((m) => m.courtId) };
 }
 
-/** 칸 검사 + 그 대회의 코트·프리셋 찾기(프리셋이 비면 기본). */
-function resolveFields(ctx, input) {
+/** 칸 검사 + 그 대회의 코트·프리셋 찾기. 프리셋이 비면 keepPresetId(수정 — 지금 프리셋), 그것도 없으면 기본 프리셋. */
+function resolveFields(ctx, input, keepPresetId = null) {
   const checked = checkTexts(input);
   if (checked.message) throw new HttpError('invalid', checked.message);
   const court = ctx.courts.find((c) => c.id === input.courtId);
   if (!court) throw new HttpError('invalid', '코트를 확인해 주십시오.');
-  const preset = input.presetId ? ctx.presets.find((p) => p.id === input.presetId) : ctx.presets.find((p) => p.isDefault);
+  const wanted = input.presetId || keepPresetId;
+  const preset = wanted ? ctx.presets.find((p) => p.id === wanted) : ctx.presets.find((p) => p.isDefault);
   if (!preset) throw new HttpError('invalid', '프리셋을 확인해 주십시오.');
   return { ...checked.value, courtId: court.id, courtPosition: court.position, presetId: preset.id };
 }
@@ -134,17 +128,19 @@ export async function updateMatch(db, { matchId, input, actor, now }) {
   const row = await findMatch(db, matchId);
   if (!row) return null;
   if (row.status !== 'pending') throw new HttpError('conflict', NOT_PENDING);
-  const { courtPosition, ...fields } = resolveFields(await contextOf(db, row.tournament_id), input);
+  const { courtPosition, ...fields } = resolveFields(await contextOf(db, row.tournament_id), input, row.preset_id);
   const moved = fields.courtId !== row.court_id;
   const position = moved ? ((await lastPositions(db, row.tournament_id)).get(fields.courtId) ?? 0) + 1 : row.position;
   const next = { ...fields, id: row.id, number: fields.number || row.number, position };
-  const [update] = await runUnique(db, [db.prepare(
-    `UPDATE matches SET number = ?, court_id = ?, position = ?, division = ?, chung_name = ?, chung_team = ?, hong_name = ?, hong_team = ?,
-       preset_id = ? WHERE id = ? AND status = 'pending'`,
-  ).bind(next.number, next.courtId, next.position, next.division, next.chungName, next.chungTeam, next.hongName, next.hongTeam,
-    next.presetId, row.id)]);
+  const [update] = await runUnique(db, [
+    db.prepare(
+      `UPDATE matches SET number = ?, court_id = ?, position = ?, division = ?, chung_name = ?, chung_team = ?, hong_name = ?, hong_team = ?,
+         preset_id = ? WHERE id = ? AND status = 'pending'`,
+    ).bind(next.number, next.courtId, next.position, next.division, next.chungName, next.chungTeam, next.hongName, next.hongTeam,
+      next.presetId, row.id),
+    auditIfChanged(db, { tournamentId: row.tournament_id, actor, action: 'match.update', target: row.id, now }),
+  ]);
   if (update.meta.changes !== 1) throw new HttpError('conflict', NOT_PENDING);
-  await auditStatement(db, { tournamentId: row.tournament_id, actor, action: 'match.update', target: row.id, now }).run();
   return { match: matchView({ ...row, ...toRow(next) }), courtIds: [row.court_id, next.courtId] };
 }
 
@@ -152,9 +148,11 @@ export async function updateMatch(db, { matchId, input, actor, now }) {
 export async function deleteMatch(db, { matchId, actor, now }) {
   const row = await findMatch(db, matchId);
   if (!row) return null;
-  const result = await db.prepare("DELETE FROM matches WHERE id = ? AND status = 'pending'").bind(row.id).run();
+  const [result] = await db.batch([
+    db.prepare("DELETE FROM matches WHERE id = ? AND status = 'pending'").bind(row.id),
+    auditIfChanged(db, { tournamentId: row.tournament_id, actor, action: 'match.delete', target: row.id, now }),
+  ]);
   if (result.meta.changes !== 1) throw new HttpError('conflict', NOT_PENDING);
-  await auditStatement(db, { tournamentId: row.tournament_id, actor, action: 'match.delete', target: row.id, now }).run();
   return { courtId: row.court_id };
 }
 
@@ -168,7 +166,7 @@ export async function reorderCourt(db, { courtId, matchIds, actor, now }) {
   }
   const court = await db.prepare('SELECT id, tournament_id FROM courts WHERE id = ?').bind(courtId).first();
   if (!court) return null;
-  const { results } = await db.prepare("SELECT id, position FROM matches WHERE court_id = ? AND status = 'pending' ORDER BY position")
+  const { results } = await db.prepare("SELECT id, position FROM matches WHERE court_id = ? AND status = 'pending' ORDER BY position, rowid")
     .bind(court.id).all();
   const pending = new Set(results.map((r) => r.id));
   if (new Set(matchIds).size !== matchIds.length || matchIds.length !== pending.size || !matchIds.every((id) => pending.has(id))) {

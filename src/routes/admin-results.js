@@ -2,12 +2,10 @@
 // 경로 표는 admin.js 가 합친다(관리자 확인을 마친 요청만 온다).
 import { deleteTournament } from '../lib/cleanup.js';
 import { courtSummary, kickCourt, requeueCourts } from '../lib/court-calls.js';
-import { BASE_HEADERS, fail, json, readJson } from '../lib/http.js';
+import { BASE_HEADERS, FORM_BODY_BYTES, fail, json, readJson } from '../lib/http.js';
 import { matchCounts } from '../lib/matches.js';
 import * as results from '../lib/results.js';
 import * as tournaments from '../lib/tournaments.js';
-
-const MAX_BODY_BYTES = 16_384;
 
 const csvResponse = (text, filename) => new Response(text, {
   headers: {
@@ -32,7 +30,7 @@ async function status({ env, now, id }) {
 }
 
 async function saveResult({ request, env, actor, now, id }) {
-  const input = await readJson(request, MAX_BODY_BYTES);
+  const input = await readJson(request, FORM_BODY_BYTES);
   const saved = await results.saveResult(env.DB, { matchId: id, input, actor, now });
   if (!saved) return fail('not_found');
   if (saved.match.manual) await requeueCourts(env, [saved.courtId]); // 시작 전 경기가 끝났으니 대기 목록에서 빠진다
@@ -47,13 +45,13 @@ const exporter = (make, filename) => async ({ env, id }) => {
 async function close({ env, actor, now, id }) {
   const closed = await tournaments.closeTournament(env.DB, { tournamentId: id, actor, now });
   if (!closed) return fail('not_found');
-  await Promise.all(closed.courtIds.map((courtId) => kickCourt(env, courtId, true)));
-  return json({ tournament: closed.tournament });
+  const kicked = await Promise.all(closed.courtIds.map((courtId) => kickCourt(env, courtId, true)));
+  return json({ tournament: closed.tournament, kicked: kicked.every(Boolean) });
 }
 
 /** 삭제(F-73) — 화면의 두 번 확인에 더해, 서버도 대회 이름을 정확히 받아야 지운다. */
 async function remove({ request, env, actor, now, id }) {
-  const { confirmName } = await readJson(request, MAX_BODY_BYTES);
+  const { confirmName } = await readJson(request, FORM_BODY_BYTES);
   const detail = await tournaments.getTournament(env.DB, id);
   if (!detail) return fail('not_found');
   if (typeof confirmName !== 'string' || confirmName.trim() !== detail.tournament.name) {

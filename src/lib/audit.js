@@ -9,3 +9,13 @@ export function auditStatement(db, { tournamentId, actor, action, target = null,
   return db.prepare('INSERT INTO audit (id, tournament_id, at, actor, action, target, detail) VALUES (?, ?, ?, ?, ?, ?, ?)')
     .bind(crypto.randomUUID(), tournamentId, now, actor, action, target, detail ? JSON.stringify(detail) : null);
 }
+
+/**
+ * 바로 앞 문장이 행을 바꿨을 때만 넣는 감사 기록 — 조건부 UPDATE·DELETE 와 같은 batch 에 바로 뒤에 둔다.
+ * 조건에 걸려 아무것도 바뀌지 않으면 기록도 남지 않고, 감사 INSERT 가 실패하면 변경도 함께 취소된다.
+ */
+export function auditIfChanged(db, { tournamentId, actor, action, target = null, detail = null, now }) {
+  return db.prepare(
+    'INSERT INTO audit (id, tournament_id, at, actor, action, target, detail) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() = 1',
+  ).bind(crypto.randomUUID(), tournamentId, now, actor, action, target, detail ? JSON.stringify(detail) : null);
+}

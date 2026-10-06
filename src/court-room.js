@@ -414,7 +414,7 @@ export class CourtRoom extends DurableObject {
   async refreshQueue() {
     const rows = await this.env.DB.prepare(
       `SELECT id, number, division, chung_name, chung_team, hong_name, hong_team FROM matches
-       WHERE tournament_id = ? AND court_id = ? AND status = 'pending' ORDER BY position LIMIT ?`,
+       WHERE tournament_id = ? AND court_id = ? AND status = 'pending' ORDER BY position, rowid LIMIT ?`,
     ).bind(this.room.tournamentId, this.room.courtId, QUEUE_LIMIT).all();
     this.room = { ...this.room, queue: rows.results.map(metaOf) };
   }

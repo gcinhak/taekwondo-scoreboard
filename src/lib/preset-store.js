@@ -2,8 +2,8 @@
 // 내장 프리셋은 고치지도 지우지도 않는다 — 부문별 값은 복사해 만든다. 경기가 쓰는 프리셋은 지우지 않는다.
 // 경기를 불러오면 코트 DO 가 그때의 값을 경기 상태에 담아 고정하므로, 여기서 고쳐도 진행 중·끝난 경기는 바뀌지 않는다(C-13).
 import { BUILTIN_PRESETS, DEFAULT_PRESET_ID, validatePreset } from '../../public/shared/preset.js';
-import { auditStatement } from './audit.js';
-import { isUniqueViolation } from './db.js';
+import { auditIfChanged, auditStatement } from './audit.js';
+import { batchUnique } from './db.js';
 import { HttpError } from './http.js';
 
 const DUPLICATE_NAME = '같은 이름의 프리셋이 이미 있습니다.';
@@ -33,14 +33,7 @@ function checkedRules(input, id) {
   return result.value;
 }
 
-async function runUnique(db, statements) {
-  try {
-    await db.batch(statements);
-  } catch (err) {
-    if (isUniqueViolation(err)) throw new HttpError('conflict', DUPLICATE_NAME);
-    throw err;
-  }
-}
+const runUnique = (db, statements) => batchUnique(db, statements, DUPLICATE_NAME);
 
 const findPreset = (db, id) => db.prepare('SELECT * FROM presets WHERE id = ?').bind(id).first();
 
@@ -75,10 +68,10 @@ export async function deletePreset(db, { presetId, actor, now }) {
   const row = await findPreset(db, presetId);
   if (!row) return false;
   if (row.builtin) throw new HttpError('conflict', '내장 프리셋은 지울 수 없습니다.');
-  const result = await db.prepare(
-    'DELETE FROM presets WHERE id = ? AND NOT EXISTS (SELECT 1 FROM matches WHERE preset_id = ?)',
-  ).bind(row.id, row.id).run();
+  const [result] = await db.batch([
+    db.prepare('DELETE FROM presets WHERE id = ? AND NOT EXISTS (SELECT 1 FROM matches WHERE preset_id = ?)').bind(row.id, row.id),
+    auditIfChanged(db, { tournamentId: row.tournament_id, actor, action: 'preset.delete', target: row.id, now }),
+  ]);
   if (result.meta.changes !== 1) throw new HttpError('conflict', '이 프리셋을 쓰는 경기가 있어 지울 수 없습니다.');
-  await auditStatement(db, { tournamentId: row.tournament_id, actor, action: 'preset.delete', target: row.id, now }).run();
   return true;
 }

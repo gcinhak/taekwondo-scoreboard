@@ -88,7 +88,8 @@ function assignNumbers(entries, usedNumbers) {
  * CSV 행(머리글 있어도 됨)을 검사해 넣을 경기와 오류 행으로 나눈다. 모든 칸이 빈 행은 건너뛴다.
  * @param {string[][]} rows
  * @param {{courts:{id:string,name:string,position:number}[], presets:{id:string,name:string,isDefault:boolean}[], usedNumbers:string[]}} ctx
- * @returns {{matches:object[], errors:{line:number|null, message:string}[]}} line 은 파일의 행 번호(1부터, 머리글 포함)
+ * @returns {{matches:object[], errors:{line:number|null, message:string}[]}} line 은 CSV 레코드 번호(1부터, 머리글 포함) —
+ *   엑셀에 보이는 행 번호와 같다. 따옴표 안 줄바꿈이 있으면 텍스트 편집기의 줄 번호와는 다를 수 있다.
  */
 export function checkMatchRows(rows, ctx) {
   const hasHeader = rows.length > 0 && cellOf(rows[0], 0) === MATCH_COLUMNS[0];

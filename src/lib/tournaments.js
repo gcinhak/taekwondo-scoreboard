@@ -1,6 +1,6 @@
 // 대회·코트·접속 수단(PRD F-01, F-05, D14, 구현 결정 K12). 대회끼리는 완전히 분리된다(C-121) — 코트 코드·PIN·전광판 키는 코트마다 따로.
 // PIN·전광판 키의 원문은 발급 결과로만 돌려주고 D1 에는 해시만 둔다(N-41). 재발급은 코트 단위로 PIN 판을 올린다(C-62).
-import { auditStatement } from './audit.js';
+import { auditIfChanged, auditStatement } from './audit.js';
 import { isUniqueViolation } from './db.js';
 import { hashToken, newToken } from './devices.js';
 import { HttpError } from './http.js';
@@ -48,14 +48,17 @@ function cleanName(value, max, label) {
   return name;
 }
 
-export function validateTournament(input) {
+/** 대회 이름·기간 검사. 삭제 기한이 이미 지난 기간(연도를 잘못 적은 경우 등)은 받지 않는다 — 다음 크론에 통째로 지워진다(D14). */
+export function validateTournament(input, now) {
   const name = cleanName(input.name, TOURNAMENT_NAME_MAX, '대회 이름');
   const start = dayStart(input.startsOn);
   const end = dayStart(input.endsOn);
   if (start === null || end === null) throw invalid('날짜를 YYYY-MM-DD 형식으로 적어 주십시오.');
   if (end < start || end - start > MAX_SPAN_DAYS * DAY_MS) throw invalid('대회 기간을 확인해 주십시오.');
   // 날짜는 KST 기준이므로 '마지막 날 + 30일'의 KST 0시
-  return { name, startsOn: input.startsOn, endsOn: input.endsOn, deleteAfter: end + DELETE_AFTER_DAYS * DAY_MS - KST_OFFSET_MS };
+  const deleteAfter = end + DELETE_AFTER_DAYS * DAY_MS - KST_OFFSET_MS;
+  if (deleteAfter <= now) throw invalid('대회 마지막 날이 너무 오래전입니다. 날짜를 확인해 주십시오.');
+  return { name, startsOn: input.startsOn, endsOn: input.endsOn, deleteAfter };
 }
 
 export function validateCourtNames(names) {
@@ -108,7 +111,7 @@ async function insertWithRetry(db, build) {
 
 /** 대회 만들기 — 대회, 코트(접속 수단 발급), 내장 프리셋 둘, 감사 기록을 한 batch 로. */
 export async function createTournament(db, pinSecret, { input, actor, now }) {
-  const t = validateTournament(input);
+  const t = validateTournament(input, now);
   const names = validateCourtNames(input.courts);
   const id = crypto.randomUUID();
   const tournament = { id, name: t.name, startsOn: t.startsOn, endsOn: t.endsOn, deleteAfter: t.deleteAfter, closedAt: null, createdAt: now };
@@ -135,11 +138,13 @@ export async function listTournaments(db) {
  * 연결된 기기를 끊는 것(코트 DO /kick)은 부르는 쪽이 한다. 없으면 null.
  */
 export async function closeTournament(db, { tournamentId, actor, now }) {
-  const row = await db.prepare('UPDATE tournaments SET closed_at = COALESCE(closed_at, ?) WHERE id = ? RETURNING *').bind(now, tournamentId).first();
-  if (!row) return null;
-  const { results } = await db.prepare('SELECT id FROM courts WHERE tournament_id = ?').bind(tournamentId).all();
-  await auditStatement(db, { tournamentId, actor, action: 'tournament.close', target: tournamentId, now }).run();
-  return { tournament: tournamentView(row), courtIds: results.map((c) => c.id) };
+  const [closed, , courts] = await db.batch([
+    db.prepare('UPDATE tournaments SET closed_at = COALESCE(closed_at, ?) WHERE id = ? RETURNING *').bind(now, tournamentId),
+    auditIfChanged(db, { tournamentId, actor, action: 'tournament.close', target: tournamentId, now }),
+    db.prepare('SELECT id FROM courts WHERE tournament_id = ?').bind(tournamentId),
+  ]);
+  if (closed.results.length === 0) return null;
+  return { tournament: tournamentView(closed.results[0]), courtIds: courts.results.map((c) => c.id) };
 }
 
 /** 대회 상세 — 코트(코드까지, PIN·키 없음)와 프리셋. 없으면 null. */

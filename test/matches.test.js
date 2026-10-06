@@ -106,6 +106,26 @@ describe('C-61 시작 전 경기만 편집', () => {
     expect((await listOf(tournament.id)).filter((m) => m.courtId === courts[0].id).map((m) => m.number)).toEqual(['102', '103']);
   });
 
+  it('수정 요청에 프리셋이 빠지면 지금 프리셋을 그대로 둔다(M4 리뷰 LOW-1)', async () => {
+    const { tournament, courts, matches } = await seeded();
+    const kta = (await api('GET', `/api/admin/tournaments/${tournament.id}`)).body.presets[1];
+    await api('PUT', `/api/admin/matches/${matches[0].id}`, { ...matches[0], presetId: kta.id });
+
+    const { presetId, ...withoutPreset } = matches[0];
+    const res = await api('PUT', `/api/admin/matches/${matches[0].id}`, { ...withoutPreset, courtId: courts[0].id, hongName: '합성선수 새 홍' });
+
+    expect(res.body.match.presetId).toBe(kta.id);
+  });
+
+  it('지우기를 거부하면 감사 기록도 남지 않는다(M4 리뷰 MEDIUM-3)', async () => {
+    const { matches } = await seeded();
+    await setStatus(matches[0].id, 'live');
+
+    await api('DELETE', `/api/admin/matches/${matches[0].id}`);
+
+    expect((await env.DB.prepare("SELECT COUNT(*) AS n FROM audit WHERE action = 'match.delete' AND target = ?").bind(matches[0].id).first()).n).toBe(0);
+  });
+
   it('순서를 바꾼다', async () => {
     const { tournament, courts, matches } = await seeded();
 

@@ -24,6 +24,7 @@ export const MESSAGES = Object.freeze({
 
 const JSON_TYPE = 'application/json; charset=utf-8';
 const MAX_JSON_BYTES = 65_536;
+export const FORM_BODY_BYTES = 16_384; // 관리 화면의 입력 한 건(대회·코트·프리셋·경기·결과)
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 const OWN_ORIGIN_SITES = new Set(['same-origin', 'none']); // none = 사용자가 직접 연 요청(주소창·북마크)
 const BAD_FORMAT = '요청 형식이 올바르지 않습니다.';

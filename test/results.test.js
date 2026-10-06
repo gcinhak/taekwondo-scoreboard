@@ -194,9 +194,9 @@ describe('C-82 삭제 (F-73)', () => {
   });
 
   it('D14 기한이 지난 대회는 자동으로 지우고, 오래된 PIN 잠금 기록도 정리한다', async () => {
-    const old = await createTournament({ startsOn: '2026-11-07', endsOn: '2026-11-08' });
-    const recent = await createTournament({ startsOn: '2026-12-30', endsOn: '2026-12-31' });
-    const scheduledTime = Date.UTC(2027, 0, 1);
+    const old = await createTournament({ startsOn: '2099-11-07', endsOn: '2099-11-08' });
+    const recent = await createTournament({ startsOn: '2099-12-30', endsOn: '2099-12-31' });
+    const scheduledTime = Date.UTC(2100, 0, 1);
     await env.DB.batch([
       env.DB.prepare('INSERT INTO pin_attempts (key, failures, lockouts, locked_until, updated_at) VALUES (?, 1, 0, 0, ?)').bind('stale', scheduledTime - 3 * 86_400_000),
       env.DB.prepare('INSERT INTO pin_attempts (key, failures, lockouts, locked_until, updated_at) VALUES (?, 1, 0, 0, ?)').bind('fresh', scheduledTime - 60_000),

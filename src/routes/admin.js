@@ -1,14 +1,13 @@
 // 대회 관리 API(계획 Task 12~14). worker.js 가 관리자 확인(currentAdmin)을 마친 요청만 넘긴다(N-40, C-92).
 // 응답의 PIN·전광판 키 원문은 발급·재발급 응답에만 있다. 오류 문구는 입력값을 되돌려 주지 않는다.
 import { kickCourt } from '../lib/court-calls.js';
-import { HttpError, fail, json, readJson } from '../lib/http.js';
+import { FORM_BODY_BYTES, HttpError, fail, json, readJson } from '../lib/http.js';
 import { pinSecretOk } from '../lib/pins.js';
 import * as presets from '../lib/preset-store.js';
 import * as tournaments from '../lib/tournaments.js';
 import { MATCH_ROUTES } from './admin-matches.js';
 import { RESULT_ROUTES } from './admin-results.js';
 
-const MAX_BODY_BYTES = 16_384;
 
 function pinSecret(env) {
   if (!pinSecretOk(env)) throw new HttpError('server_error');
@@ -18,7 +17,7 @@ function pinSecret(env) {
 const found = (value, key, status = 200) => (value ? json({ [key]: value }, status) : fail('not_found'));
 
 async function createTournament({ request, env, actor, now }) {
-  const input = await readJson(request, MAX_BODY_BYTES);
+  const input = await readJson(request, FORM_BODY_BYTES);
   return json(await tournaments.createTournament(env.DB, pinSecret(env), { input, actor, now }), 201);
 }
 
@@ -28,31 +27,31 @@ async function getTournament({ env, id }) {
 }
 
 async function addCourt({ request, env, actor, now, id }) {
-  const { name } = await readJson(request, MAX_BODY_BYTES);
+  const { name } = await readJson(request, FORM_BODY_BYTES);
   return found(await tournaments.addCourt(env.DB, pinSecret(env), { tournamentId: id, name, actor, now }), 'court', 201);
 }
 
 async function renameCourt({ request, env, actor, now, id }) {
-  const { name } = await readJson(request, MAX_BODY_BYTES);
+  const { name } = await readJson(request, FORM_BODY_BYTES);
   return found(await tournaments.renameCourt(env.DB, { courtId: id, name, actor, now }), 'court');
 }
 
 async function reissueCourt({ request, env, actor, now, id }) {
-  const { boardKey = false } = await readJson(request, MAX_BODY_BYTES);
+  const { boardKey = false } = await readJson(request, FORM_BODY_BYTES);
   if (typeof boardKey !== 'boolean') return fail('invalid');
   const court = await tournaments.reissueCourt(env.DB, pinSecret(env), { courtId: id, boardKey, actor, now });
   if (!court) return fail('not_found');
-  await kickCourt(env, court.id, boardKey);
-  return json({ court });
+  const kicked = await kickCourt(env, court.id, boardKey);
+  return json({ court, kicked }); // kicked=false 면 화면이 '연결된 기기를 끊지 못했습니다 — 다시 재발급' 을 알린다
 }
 
 async function createPreset({ request, env, actor, now, id }) {
-  const input = await readJson(request, MAX_BODY_BYTES);
+  const input = await readJson(request, FORM_BODY_BYTES);
   return found(await presets.createPreset(env.DB, { tournamentId: id, input, actor, now }), 'preset', 201);
 }
 
 async function updatePreset({ request, env, actor, now, id }) {
-  const input = await readJson(request, MAX_BODY_BYTES);
+  const input = await readJson(request, FORM_BODY_BYTES);
   return found(await presets.updatePreset(env.DB, { presetId: id, input, actor, now }), 'preset');
 }
 

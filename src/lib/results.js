@@ -4,7 +4,7 @@ import { toCsv } from '../../public/shared/csv.js';
 import { EVENT_HEADER, RESULT_HEADER, eventRows, resultRow } from '../../public/shared/export.js';
 import { NO_WINNER_TYPES, WIN_TYPES } from '../../public/shared/match.js';
 import { COLORS } from '../../public/shared/tally.js';
-import { auditStatement } from './audit.js';
+import { auditIfChanged } from './audit.js';
 import { HttpError } from './http.js';
 
 const MAX_ROUNDS = 3;          // 3전 다승제(R-01)
@@ -81,10 +81,11 @@ export async function saveResult(db, { matchId, input, actor, now }) {
     ? db.prepare("UPDATE matches SET status = 'done', manual = 1, result = ?, ended_at = ? WHERE id = ? AND status = 'pending'")
       .bind(JSON.stringify(next), now, row.id)
     : db.prepare("UPDATE matches SET result = ? WHERE id = ? AND status = 'done' AND result IS ?").bind(JSON.stringify(next), row.id, row.result);
-  const result = await update.run();
-  if (result.meta.changes !== 1) throw new HttpError('conflict');
   const action = manual ? 'result.manual' : 'result.edit';
-  await auditStatement(db, { tournamentId: row.tournament_id, actor, action, target: row.id, detail: { resultType: value.resultType }, now }).run();
+  const [result] = await db.batch([
+    update, auditIfChanged(db, { tournamentId: row.tournament_id, actor, action, target: row.id, detail: { resultType: value.resultType }, now }),
+  ]);
+  if (result.meta.changes !== 1) throw new HttpError('conflict');
   return { match: { id: row.id, status: 'done', manual, result: next }, courtId: row.court_id };
 }
 

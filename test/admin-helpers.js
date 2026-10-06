@@ -27,7 +27,7 @@ let seq = 0;
 export async function createTournament(extra = {}) {
   seq += 1;
   const res = await api('POST', '/api/admin/tournaments', {
-    name: `합성 대회 ${seq}`, startsOn: '2026-11-07', endsOn: '2026-11-08', courts: ['1코트', '2코트'], ...extra,
+    name: `합성 대회 ${seq}`, startsOn: '2099-11-07', endsOn: '2099-11-08', courts: ['1코트', '2코트'], ...extra,
   });
   expect(res.status).toBe(201);
   return res.body;

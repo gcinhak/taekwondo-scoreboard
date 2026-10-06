@@ -12,7 +12,7 @@ describe('대회 만들기 (F-01, F-05)', () => {
   it('코트마다 코드·운영자 PIN·부심 PIN·전광판 키 원문을 발급 응답에서 한 번 돌려준다', async () => {
     const created = await createTournament();
 
-    expect(created.tournament).toMatchObject({ name: expect.stringMatching(/^합성 대회/), startsOn: '2026-11-07', endsOn: '2026-11-08' });
+    expect(created.tournament).toMatchObject({ name: expect.stringMatching(/^합성 대회/), startsOn: '2099-11-07', endsOn: '2099-11-08' });
     expect(created.courts).toHaveLength(2);
     for (const court of created.courts) {
       expect(court.code).toMatch(CODE_RE);
@@ -24,9 +24,9 @@ describe('대회 만들기 (F-01, F-05)', () => {
   });
 
   it('D14 삭제 기한은 마지막 날부터 30일 뒤(KST 0시)다', async () => {
-    const { tournament } = await createTournament({ startsOn: '2026-11-07', endsOn: '2026-11-08' });
+    const { tournament } = await createTournament({ startsOn: '2099-11-07', endsOn: '2099-11-08' });
 
-    expect(tournament.deleteAfter).toBe(Date.UTC(2026, 10, 8) + 30 * DAY_MS - KST_OFFSET_MS);
+    expect(tournament.deleteAfter).toBe(Date.UTC(2099, 10, 8) + 30 * DAY_MS - KST_OFFSET_MS);
   });
 
   it('D1 에는 PIN·전광판 키의 원문을 두지 않는다', async () => {
@@ -48,8 +48,9 @@ describe('대회 만들기 (F-01, F-05)', () => {
   it.each([
     ['이름 빈칸', { name: '  ' }],
     ['날짜 형식', { startsOn: '2026/11/07' }],
-    ['없는 날짜', { endsOn: '2026-02-30' }],
-    ['시작이 끝보다 뒤', { startsOn: '2026-11-09', endsOn: '2026-11-08' }],
+    ['없는 날짜', { endsOn: '2099-02-30' }],
+    ['삭제 기한이 이미 지난 기간(D14 — 다음 크론에 지워진다)', { startsOn: '2020-01-01', endsOn: '2020-01-02' }],
+    ['시작이 끝보다 뒤', { startsOn: '2099-11-09', endsOn: '2099-11-08' }],
     ['코트 없음', { courts: [] }],
     ['코트 9면', { courts: Array.from({ length: 9 }, (_, i) => `${i + 1}코트`) }],
     ['코트 이름 빈칸', { courts: ['1코트', ' '] }],
@@ -57,7 +58,7 @@ describe('대회 만들기 (F-01, F-05)', () => {
     const before = (await env.DB.prepare('SELECT COUNT(*) AS n FROM tournaments').first()).n;
 
     const res = await api('POST', '/api/admin/tournaments', {
-      name: '합성 대회', startsOn: '2026-11-07', endsOn: '2026-11-08', courts: ['1코트'], ...extra,
+      name: '합성 대회', startsOn: '2099-11-07', endsOn: '2099-11-08', courts: ['1코트'], ...extra,
     });
 
     expect(res.status).toBe(400);

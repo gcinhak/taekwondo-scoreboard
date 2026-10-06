@@ -2,10 +2,9 @@
 // 목록이 바뀐 코트에는 대기 목록을 다시 읽게 해 운영자 화면에 바로 보이게 한다(F-50).
 import { MATCH_COLUMNS, MAX_ROWS } from '../../public/shared/match-list.js';
 import { requeueCourts } from '../lib/court-calls.js';
-import { HttpError, fail, json, readJson } from '../lib/http.js';
+import { FORM_BODY_BYTES, HttpError, fail, json, readJson } from '../lib/http.js';
 import * as matches from '../lib/matches.js';
 
-const MAX_BODY_BYTES = 16_384;
 const MAX_IMPORT_BYTES = 1_048_576;   // 1000행 × 8칸 — 엑셀 파일 한 장
 const MAX_CELL_CHARS = 200;
 const MAX_CELLS = MATCH_COLUMNS.length * 2;
@@ -34,7 +33,7 @@ async function importMatches({ request, env, actor, now, id }) {
 }
 
 async function addMatch({ request, env, actor, now, id }) {
-  const input = await readJson(request, MAX_BODY_BYTES);
+  const input = await readJson(request, FORM_BODY_BYTES);
   const match = await matches.addMatch(env.DB, { tournamentId: id, input, actor, now });
   if (!match) return fail('not_found');
   await requeueCourts(env, [match.courtId]);
@@ -42,7 +41,7 @@ async function addMatch({ request, env, actor, now, id }) {
 }
 
 async function updateMatch({ request, env, actor, now, id }) {
-  const input = await readJson(request, MAX_BODY_BYTES);
+  const input = await readJson(request, FORM_BODY_BYTES);
   const result = await matches.updateMatch(env.DB, { matchId: id, input, actor, now });
   if (!result) return fail('not_found');
   await requeueCourts(env, result.courtIds);
