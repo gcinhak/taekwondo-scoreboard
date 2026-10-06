@@ -17,7 +17,7 @@ html, body.page-board { height: 100%; margin: 0; overflow: hidden; background: #
 .who .name { overflow: hidden; text-overflow: ellipsis; }
 .team { font-size: 4.2cqh; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 .score { font-size: 42cqh; line-height: 1; font-variant-numeric: tabular-nums; font-family: var(--font); }
-.foot { display: flex; gap: 4cqh; font-size: 4.5cqh; }
+.foot { display: flex; gap: 4cqh; font-size: 5cqh; }   /* 숫자 높이 ≈ 글자 크기 × 0.72 ≥ 3.5%(N-02) */
 .flash-text { position: absolute; top: 18cqh; left: 0; right: 0; text-align: center; font-size: 12cqh; color: #fff; text-shadow: 0 0 1cqh #000; }
 .centre { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2cqh; background: #000; }
 .centre .number { font-size: 5cqh; }
@@ -29,10 +29,12 @@ html, body.page-board { height: 100%; margin: 0; overflow: hidden; background: #
 .centre .round { font-size: 6cqh; }
 .centre .state { font-size: 4.5cqh; min-height: 5cqh; color: #ffcf33; }
 .frame.stale .clock { opacity: 0.35; }                    /* 끊긴 지 10초 — 믿을 수 없음을 알린다(§7.4) */
+.test-badge { position: absolute; bottom: 2cqh; left: 50%; transform: translateX(-50%); padding: 1cqh 3cqh; background: #ffcf33; color: #000; font-size: 5cqh; border-radius: 1cqh; }
+.board-name { font-size: 1.25rem; opacity: 0.8; }
 .down-badge { position: absolute; top: 10cqh; right: 2cqh; padding: 1cqh 2cqh; background: var(--bad); font-size: 4cqh; border-radius: 1cqh; }
 
 /* 휴식·종료·대기 화면 */
-.overlay { position: absolute; inset: 9cqh 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3cqh; background: rgba(0, 0, 0, 0.92); }
+.overlay { position: absolute; inset: 9cqh 0 0 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3cqh; background: #000; }   /* 뒤 시계가 비치지 않게 — 휴식 시계와 겹쳐 읽힌다 */
 .overlay .title { font-size: 9cqh; text-align: center; }
 .overlay .type { font-size: 6cqh; }
 .overlay .clock { font-size: 20cqh; font-variant-numeric: tabular-nums; }

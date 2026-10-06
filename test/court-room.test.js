@@ -1,5 +1,5 @@
 // 통합 시험(I) — 로컬 workerd 에서 실제 WebSocket 으로 가상 운영자·부심·전광판을 코트 Durable Object 에 붙인다(계획 Task 10).
-import { SELF, env, evictDurableObject } from 'cloudflare:test';
+import { SELF, env, evictDurableObject, runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { WT_2026_06 } from '../public/shared/preset.js';
 import { hashToken, newToken } from '../src/lib/devices.js';
@@ -407,6 +407,23 @@ describe('전광판 관리 (계획 Task 18 — F-25, F-26, F-66, C-130)', () => 
     a.close();
 
     expect((await op.take((m) => m.type === 'patch' && m.view.boards?.length === 0)).view.boards).toEqual([]);
+  });
+
+  it('C-130 닫힘 처리 중에도 소켓이 목록에 남아 있는 런타임에서, 운영자에게 보내는 목록은 그 전광판을 뺀다', async () => {
+    const { court, op } = await readyCourt();
+    const a = await boardOf(court, 'board-a', true);
+    await op.take((m) => m.type === 'patch' && m.view.boards?.length === 1);
+    const before = a.all.length;
+
+    // 로컬 workerd(브라우저 탭 닫기)에서는 webSocketClose 때 그 소켓이 아직 getWebSockets() 에 있다 — 그 상태를 그대로 만든다.
+    await runInDurableObject(env.COURT.get(env.COURT.idFromName(court.c)), async (room, state) => {
+      const ws = state.getWebSockets().find((s) => s.deserializeAttachment()?.boardId === 'board-a');
+      await room.webSocketClose(ws, 1006, '', false);
+    });
+
+    const patch = await op.take((m) => m.type === 'patch');
+    expect(patch.view.boards).toEqual([]);
+    expect(a.all.slice(before).some((m) => m.type === 'patch')).toBe(false);   // 닫히는 소켓에는 보내지 않는다
   });
 });
 

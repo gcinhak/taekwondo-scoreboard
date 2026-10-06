@@ -2,6 +2,7 @@
 // - 처음 한 번 '시작'으로 소리·전체 화면을 켠다(F-26). 그 밖에는 누를 것이 없다(F-27).
 // - 끊기면 마지막 점수를 두고 시계는 받은 상태대로 그린다. 3초 뒤 '연결 끊김', 10초 뒤 시계를 흐리게 한다. 스스로 라운드를 끝내거나 울리지 않는다(§7.4).
 // - 다시 붙으면 전체 상태로 맞추고 강조·버저를 몰아서 재생하지 않는다(S-22, C-59).
+import { boardName } from '/shared/board-alerts.js';
 import { clockAt } from '/shared/display.js';
 import { resultName, roundReasonLabel } from '/shared/export.js';
 import { clockLabel } from '/shared/timer.js';
@@ -29,7 +30,9 @@ function boardId() {
   return id;
 }
 
-const state = { id: boardId(), view: null, meta: null, downAt: null, final: false, started: false, flash: {} };
+const state = { id: boardId(), view: null, meta: null, downAt: null, final: false, started: false, flash: {}, testUntil: 0 };
+const NAME = boardName(state.id);   // 운영자 콘솔의 전광판 목록과 같은 이름(서버에는 `b-${id}`로 알린다 — 끝 4자는 같다)
+const TEST_BADGE_MS = 3_000;
 let conn = null;
 
 const hello = () => ({ type: 'board', id: `b-${state.id}`, sound: state.started });
@@ -71,46 +74,49 @@ function centre(view) {
   ]);
 }
 
-function roundsTable(view) {
+function roundsTable(view, order) {
   const confirmed = new Map((view.rounds ?? []).map((r) => [r.round, r]));
   return el('table', { className: 'rounds' }, (view.tallies ?? []).map((t) => {
     const r = confirmed.get(t.round);
     return el('tr', {}, [
-      el('th', { text: `${t.round}R` }), el('td', { className: 'num chung', text: String(t.chung.score) }), el('td', { className: 'num hong', text: String(t.hong.score) }),
+      el('th', { text: `${t.round}R` }), ...order.map((color) => el('td', { className: `num ${color}`, text: String(t[color].score) })),
       el('td', { text: r ? `${r.winner ? `${COLOR[r.winner]} 승` : '승자 없음'} · ${roundReasonLabel(r.reason)}` : '' }),
     ]);
   }));
 }
 
 /** 휴식 화면(F-22) — 휴식 카운트다운, 방금 끝난 라운드 결과, 라운드별 결과. */
-const restScreen = (view) => el('section', { className: 'overlay rest' }, [
-  el('div', { className: 'title', text: '휴식' }), el('div', { className: 'clock num', attrs: { 'data-clock': 'rest' } }), roundsTable(view),
+const restScreen = (view, order) => el('section', { className: 'overlay rest' }, [
+  el('div', { className: 'title', text: '휴식' }), el('div', { className: 'clock num', attrs: { 'data-clock': 'rest' } }), roundsTable(view, order),
 ]);
 
 /** 종료 화면(F-23) — 승자(없으면 그 사실), 결과 유형, 라운드별 점수. 다음 경기를 불러올 때까지. */
-function finalScreen(view) {
+function finalScreen(view, order) {
   const r = view.result ?? {};
   const winner = r.winner ? `${COLOR[r.winner]} ${view.match?.[r.winner]?.name || ''} 승` : '승자 없음';
   return el('section', { className: `overlay final ${r.winner ?? 'none'}` }, [
-    el('div', { className: 'title', text: winner }), el('div', { className: 'type', text: resultName(r.resultType) }), roundsTable(view),
+    el('div', { className: 'title', text: winner }), el('div', { className: 'type', text: resultName(r.resultType) }), roundsTable(view, order),
   ]);
 }
 
-/** 대기 화면(F-24) — 다음 경기, 없으면 대회 이름만. */
-function idleScreen(view) {
+/** 대기 화면(F-24) — 다음 경기, 없으면 대회 이름만. 선수 짝도 이 전광판의 좌우를 따른다(F-26). */
+function idleScreen(view, order) {
   const n = view.next;
   return el('section', { className: 'overlay idle' }, n
     ? [el('div', { className: 'title', text: `다음 경기 — 제${n.number}경기` }), el('div', { className: 'type', text: n.division || '' }),
-      el('div', { className: 'pair' }, [el('span', { className: 'chung', text: `청 ${n.chung.name || ''}` }), el('span', { className: 'hong', text: `홍 ${n.hong.name || ''}` })])]
+      el('div', { className: 'pair' }, order.map((color) => el('span', { className: color, text: `${COLOR[color]} ${n[color].name || ''}` })))]
     : [el('div', { className: 'title', text: view.court?.tournament ?? '' })]);
 }
 
-const startOverlay = () => el('div', { className: 'start' }, [button('시작', start, { className: 'start-btn' }), el('p', { text: '눌러서 소리와 전체 화면을 켭니다.' })]);
+const startOverlay = () => el('div', { className: 'start' }, [
+  button('시작', start, { className: 'start-btn' }), el('p', { text: '눌러서 소리와 전체 화면을 켭니다.' }),
+  el('p', { className: 'board-name', text: `${NAME} — 소리를 켜기 전까지 운영자 콘솔에 경고가 뜹니다.` }),   // C-70
+]);
 
-function overlayOf(view) {
-  if (view.phase === 'idle' || !view.match) return idleScreen(view);
-  if (view.phase === 'rest') return restScreen(view);
-  return view.phase === 'final' ? finalScreen(view) : null;
+function overlayOf(view, order) {
+  if (view.phase === 'idle' || !view.match) return idleScreen(view, order);
+  if (view.phase === 'rest') return restScreen(view, order);
+  return view.phase === 'final' ? finalScreen(view, order) : null;
 }
 
 function render() {
@@ -119,11 +125,12 @@ function render() {
   if (view) {
     const order = view.flipped ? ['hong', 'chung'] : ['chung', 'hong'];   // 전광판마다 좌우(F-26)
     const head = el('header', { className: 'head', text: [view.court?.name, view.match?.division].filter(Boolean).join(' · ') });
-    const overlay = overlayOf(view);
+    const overlay = overlayOf(view, order);
     frame.append(head, el('main', { className: 'body' }, [side(view, order[0]), centre(view), side(view, order[1])]), ...(overlay ? [overlay] : []));
   }
   if (state.final) frame.append(el('div', { className: 'overlay idle' }, [el('div', { className: 'title', text: '전광판 주소가 다시 발급됐거나 대회가 끝났습니다' })]));
   else if (state.downAt && Date.now() - state.downAt >= DOWN_BADGE_MS) frame.append(el('div', { className: 'down-badge', text: '연결 끊김' }));
+  if (state.testUntil > Date.now()) frame.append(el('div', { className: 'test-badge', text: `버저 시험 — ${NAME}` }));   // 어느 전광판인지(F-66)
   replace(app, frame, ...(state.started ? [] : [startOverlay()]));
   tick();
 }
@@ -170,7 +177,14 @@ conn = connect({
     state.meta = meta;
     render();
   },
-  onMessage(msg) { if (msg.type === 'sound' && state.started) playSound(msg.sound); },
+  onMessage(msg) {
+    if (msg.type !== 'sound' || !state.started) return;
+    playSound(msg.sound);
+    if (!msg.test) return;
+    state.testUntil = Date.now() + TEST_BADGE_MS;
+    render();
+    setTimeout(render, TEST_BADGE_MS + 10);
+  },
   onStatus(status) {
     state.final = status === 'final';
     state.downAt = status === 'open' ? null : state.downAt ?? Date.now();

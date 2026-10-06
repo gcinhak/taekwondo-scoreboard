@@ -1,4 +1,5 @@
-// 운영자 콘솔의 목록들 — 부심 자리(F-60, C-114), 이벤트 목록(F-55, F-54 ①③), 라운드 표(C-116), 대기 목록(F-50).
+// 운영자 콘솔의 목록들 — 부심 자리(F-60, C-114), 이벤트 목록(F-55, F-54 ①③), 라운드 표(C-116), 대기 목록(F-50), 전광판(F-66).
+import { boardName } from '/shared/board-alerts.js';
 import { eventRows, roundReasonLabel } from '/shared/export.js';
 import { activeEvents } from '/shared/tally.js';
 import { button, el } from './dom.js';
@@ -88,6 +89,31 @@ export function roundsTable(view) {
   const head = el('tr', {}, ['라운드', '청 점수(감점)', '홍 점수(감점)', '승자', '사유'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   return el('section', { className: 'panel rounds-panel', attrs: { 'aria-label': '라운드 표' } }, [
     el('h2', { text: '라운드' }), el('table', {}, [el('thead', {}, [head]), el('tbody', {}, body)]),
+  ]);
+}
+
+/**
+ * 전광판 관리(F-66, F-26) — 연결·소리·방향, 좌우 바꾸기, 버저 시험. 끊겨서 사라진 전광판은 목록에서 지울 수 있다.
+ * @param {{ boards: object[], onFlip: (b:object) => void, onBuzz: (b:object) => void, onForget: (b:object) => void }} p
+ */
+export function boardsPanel({ boards, onFlip, onBuzz, onForget }) {
+  const rows = boards.map((b) => {
+    const name = boardName(b.id);
+    const actions = b.gone
+      ? [button('목록에서 지우기', () => onForget(b), { ariaLabel: `${name} 목록에서 지우기` })]
+      : [button('좌우 바꾸기', () => onFlip(b), { ariaLabel: `${name} 좌우 바꾸기` }),
+        button('버저 시험', () => onBuzz(b), { ariaLabel: `${name} 버저 시험`, disabled: !b.connected || !b.sound })];
+    return el('li', { className: `board-row ${b.connected ? 'open' : 'down'}` }, [
+      el('strong', { text: name }),
+      el('span', { className: `conn ${b.connected ? 'open' : 'down'}`, text: b.connected ? '연결' : '끊김' }),
+      el('span', { className: b.sound ? '' : 'warn', text: b.connected ? (b.sound ? '소리 켜짐' : '소리 꺼짐') : '' }),
+      el('span', { text: b.flipped ? '홍이 왼쪽' : '청이 왼쪽' }),
+      el('span', { className: 'actions' }, actions),
+    ]);
+  });
+  return el('section', { className: 'panel boards-panel', attrs: { 'aria-label': '전광판' } }, [
+    el('h2', { text: '전광판' }),
+    rows.length ? el('ul', {}, rows) : el('p', { className: 'hint', text: '연결된 전광판이 없습니다. 전광판 주소를 화면 기기에서 여세요.' }),
   ]);
 }
 

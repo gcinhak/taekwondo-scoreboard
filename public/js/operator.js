@@ -1,13 +1,14 @@
 // 운영자 콘솔(PRD F-11, F-50~F-63). 코트 주소 → 운영자 PIN → 콘솔. 예비 기기를 함께 열어도 된다(D12, F-62).
 // 서버가 계산한 보기를 그리고 명령만 보낸다(D11). 단축키만으로 한 라운드를 진행할 수 있다(C-110):
 //   Space 시작·정지 · Q 청 감점 · P 홍 감점 · Ctrl/⌘+Z 되돌리기 · Enter 제시된 라운드 승자 확정
+import { boardAlertKeys, boardAlerts, hasNewKey, mergeBoards } from '/shared/board-alerts.js';
 import { clockAt } from '/shared/display.js';
 import { clockLabel } from '/shared/timer.js';
 import { CLOSE, connect } from './conn.js';
 import { $, api, button, el, replace } from './dom.js';
 import { joinView } from './judge-views.js';
 import { adjustDialog, resultDialog, settingsDialog } from './operator-dialogs.js';
-import { eventList, queuePanel, roundsTable, seatsPanel } from './operator-lists.js';
+import { boardsPanel, eventList, queuePanel, roundsTable, seatsPanel } from './operator-lists.js';
 import { clockPanel, phasePanel, scorePanel } from './operator-panels.js';
 import { forgetToken, loadToken, saveToken } from './tokens.js';
 
@@ -24,8 +25,10 @@ const CONN = Object.freeze({ open: '연결 정상', connecting: '연결 중', do
 
 const state = {
   token: loadToken('operator', courtCode), view: null, meta: null, events: [], matchId: null, status: 'connecting',
-  lights: {}, tests: {}, toast: '', toastTone: '', reason: REASONS[0], penaltyRound: 'auto', alertKey: '',
+  lights: {}, tests: {}, toast: '', toastTone: '', reason: REASONS[0], penaltyRound: 'auto', alertKeys: [],
+  seenBoards: {},   // 이번 세션에 본 전광판(id → 마지막 항목) — 사라지면 끊김으로 알린다(C-130)
 };
+const boardsNow = () => mergeBoards(state.view?.boards ?? [], state.seenBoards);
 let conn = null;
 let cmdCounter = 0;
 
@@ -56,18 +59,32 @@ function beep() {
   } catch { /* 소리를 낼 수 없는 브라우저 — 화면 경고는 그대로 보인다 */ }
 }
 
-/** 화면 위쪽 경고(F-63, S-26) — 부심 연결이 정족수 미만, 내 연결 불안정. 새 경고가 생기면 소리로도 알린다. */
+/**
+ * 화면 위쪽 경고(F-63, S-26, C-130) — 부심 연결이 정족수 미만, 내 연결 불안정, 전광판 끊김·소리 꺼짐.
+ * 새 경고 항목이 생길 때만 소리로도 알린다(문구 속 숫자가 바뀌거나 경고가 줄어들 때는 울리지 않는다).
+ */
 function alerts(view) {
   const list = [];
-  if (state.status !== 'open') list.push('운영자 기기의 연결이 끊겼습니다 — 조작이 잠겼습니다. 서버 시계는 계속 갑니다.');
-  const s = view?.settings;
-  if (view?.match && s && !s.solo) {
-    const connected = Object.entries(view.seats ?? {}).filter(([n, seat]) => Number(n) <= s.judges && seat.connected).length;
-    if (connected < s.quorum) list.push(`부심 연결이 정족수보다 적습니다(${connected}/${s.quorum}) — 시계를 시작할 수 없습니다. 부심 수를 줄이거나 간이 모드로 바꾸세요.`);
+  const keys = [];
+  const matchLoaded = Boolean(view?.match);
+  if (state.status !== 'open') {
+    list.push('운영자 기기의 연결이 끊겼습니다 — 조작이 잠겼습니다. 서버 시계는 계속 갑니다.');
+    keys.push('operator-down');
+  } else {   // 내 연결이 끊긴 동안의 전광판 상태는 믿을 수 없다
+    const boards = boardsNow();
+    list.push(...boardAlerts(boards, matchLoaded));
+    keys.push(...boardAlertKeys(boards, matchLoaded));
   }
-  const key = list.join('|');
-  if (key && key !== state.alertKey) beep();
-  state.alertKey = key;
+  const s = view?.settings;
+  if (matchLoaded && s && !s.solo) {
+    const connected = Object.entries(view.seats ?? {}).filter(([n, seat]) => Number(n) <= s.judges && seat.connected).length;
+    if (connected < s.quorum) {
+      list.push(`부심 연결이 정족수보다 적습니다(${connected}/${s.quorum}) — 시계를 시작할 수 없습니다. 부심 수를 줄이거나 간이 모드로 바꾸세요.`);
+      keys.push('quorum');
+    }
+  }
+  if (hasNewKey(state.alertKeys, keys)) beep();
+  state.alertKeys = keys;
   return list.map((text) => el('p', { className: 'alert-band', text, attrs: { role: 'alert' } }));
 }
 
@@ -116,7 +133,16 @@ function render() {
         el('div', { className: 'scores' }, [scorePanel({ ...common, color: 'chung' }), scorePanel({ ...common, color: 'hong' })]),
         roundsTable(view),
       ]),
-      el('div', { className: 'col-right' }, [el('div', { attrs: { id: 'seats-slot' } }, [seatsSection(view)]), queuePanel({ view, onLoad: (m) => act({ type: 'load', matchId: m.id }) })]),
+      el('div', { className: 'col-right' }, [
+        el('div', { attrs: { id: 'seats-slot' } }, [seatsSection(view)]),
+        queuePanel({ view, onLoad: (m) => act({ type: 'load', matchId: m.id }) }),
+        boardsPanel({
+          boards: boardsNow(),
+          onFlip: (b) => act({ type: 'board-flip', board: b.id, flipped: !b.flipped }),
+          onBuzz: (b) => act({ type: 'board-buzz', board: b.id }),
+          onForget: (b) => { state.seenBoards = Object.fromEntries(Object.entries(state.seenBoards).filter(([id]) => id !== b.id)); render(); },
+        }),
+      ]),
       el('div', { className: 'col-bottom' }, [eventList({
         number: view.match?.number ?? '', events: state.events, editable: Boolean(view.match),
         onCancel: (eventId, part) => act({ type: 'cancel', eventId, ...(part ? { part } : {}), reason: state.reason }),
@@ -153,6 +179,7 @@ function onView(view, meta) {
   else if (view.id !== state.matchId) state.events = msgEvents;      // 새 경기를 불러왔다
   else if (msgEvents.length) state.events = [...state.events, ...msgEvents];
   state.matchId = view.id ?? null;
+  state.seenBoards = { ...state.seenBoards, ...Object.fromEntries((view.boards ?? []).map((b) => [b.id, b])) };
   state.view = view;
   state.meta = meta;
   render();
@@ -172,6 +199,7 @@ function onStatus(status, detail = {}) {
   if (detail.code === CLOSE.replaced) return replace(app, el('main', { className: 'narrow' }, [el('h1', { text: '다른 창에서 열렸습니다' })]));
   forgetToken('operator', courtCode);
   state.token = null;
+  state.seenBoards = {};   // 새 PIN 으로 다시 들어오면 전광판 목록도 새로(재발급 때 서버가 전광판도 끊을 수 있다)
   return showJoin('PIN 이 다시 발급됐거나 대회가 끝났습니다. 새 PIN 으로 다시 들어오세요.');
 }
 

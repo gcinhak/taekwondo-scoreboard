@@ -75,6 +75,13 @@ label.inline { display: inline-flex; gap: 0.25rem; align-items: center; margin: 
 .seat-row.empty .conn { color: var(--muted); }
 .seat-row button { min-height: 2rem; padding: 0 0.5rem; }
 
+/* 전광판(F-66) */
+.boards-panel ul { list-style: none; margin: 0; padding: 0; }
+.board-row { display: grid; grid-template-columns: 6.5rem 3rem 1fr auto; white-space: nowrap; gap: 0.35rem; align-items: center; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
+.board-row .warn { color: var(--bad); font-weight: 700; }
+.board-row .actions { grid-column: 1 / -1; display: flex; gap: 0.35rem; }
+.board-row button { min-height: 2rem; padding: 0 0.5rem; }
+
 /* 대기 목록 */
 .queue-panel li { display: grid; gap: 0.15rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
 .queue-panel li.next { background: #f0f7ff; }

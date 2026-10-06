@@ -209,7 +209,7 @@ export class CourtRoom extends DurableObject {
     const boardsSeen = boardsKey(this.boards(now, closing));
     if (stale.length === 0 && boardsSeen === this.room.boardsSeen) return;
     this.room = { ...this.room, seats, boardsSeen };   // 전광판이 끊기거나 소리가 바뀌어도 운영자에게 알린다(C-130)
-    await this.publish([], now);
+    await this.publish([], now, closing);
   }
 
   /** 지금 붙어 있는 전광판 목록(F-66). closing 은 닫히는 중인 소켓 — 목록에서 뺀다. */
@@ -365,11 +365,14 @@ export class CourtRoom extends DurableObject {
 
   async save() { await this.ctx.storage.put(ROOM_KEY, this.room); }
 
-  /** 순번을 올려 저장하고 모든 기기에 알린다. */
-  async publish(out, now) {
+  /**
+   * 순번을 올려 저장하고 모든 기기에 알린다. closing 은 닫히는 중인 소켓 — 런타임에 따라 아직 getWebSockets() 에 남아 있어,
+   * 그 소켓에는 보내지 않고 전광판 목록에서도 뺀다.
+   */
+  async publish(out, now, closing = null) {
     this.room = { ...this.room, seq: this.room.seq + 1 };
     await this.save();
-    this.broadcast(out, now);
+    this.broadcast(out, now, closing);
   }
 
   /** 상태를 바꾸고 저장·알람·방송한 뒤, 경기 결과를 D1 에 맞춘다(실패하면 알람으로 다시). */
@@ -439,12 +442,13 @@ export class CourtRoom extends DurableObject {
   }
 
   /** 역할별 보기를 모든 기기에 보낸다. 운영자는 새 이벤트(F-55), 전광판은 소리(F-25), 부심은 자기 알림만. */
-  broadcast(out, now) {
+  broadcast(out, now, closing = null) {
     const events = out.filter((o) => o.type === 'event').map((o) => o.event);
     const sounds = out.filter((o) => o.type === 'sound').map((o) => o.sound);
     const notices = out.filter((o) => o.type === 'notify');
-    const cache = new Map();
+    const cache = new Map([['boards', this.boards(now, closing)]]);
     for (const ws of this.ctx.getWebSockets()) {
+      if (ws === closing) continue;
       const att = ws.deserializeAttachment();
       if (!att?.authed) continue;
       const patch = { type: 'patch', seq: this.room.seq, at: now, view: this.viewOf(att, now, cache) };
