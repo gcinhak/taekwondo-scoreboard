@@ -112,19 +112,24 @@ export function parseClientMessage(raw, role) {
   return command ? { ok: true, msg: { ...msg, command } } : invalid;
 }
 
+/** 부심에게 보이는 자리 표 — 자리마다 연결 여부만(누가 앉았는지·기기는 보내지 않는다). 자리 고르기(F-10, F-14)에 쓴다. */
+const seatsForJudge = (seats = {}) => Object.fromEntries(Object.entries(seats).map(([n, s]) => [n, { connected: Boolean(s.connected) }]));
+
 /**
  * 역할별 보기(D8, F-43). 부심에게는 점수·감점·다른 부심의 입력·라운드 결과를 보내지 않는다(독립 채점).
+ * 모든 역할에 코트·대회 이름(court)과 다음 경기(next — 대기 화면, F-24·F-48)를 준다.
  * @param {'operator'|'judge'|'board'} role
  * @param {object|null} view match.view() 결과(경기가 없으면 null)
- * @param {{meta:object|null, seat?:number|null, input?:object, seats?:object, queue?:object[]}} ctx
+ * @param {{meta:object|null, court?:object|null, next?:object|null, seat?:number|null, input?:object, seats?:object, queue?:object[]}} ctx
  */
 export function viewFor(role, view, ctx) {
-  const match = ctx.meta ?? null;
+  const shared = { match: ctx.meta ?? null, court: ctx.court ?? null, next: ctx.next ?? null };
   if (role === 'judge') {
-    if (!view) return { match, phase: 'idle', seat: ctx.seat ?? null };
+    const mine = { seat: ctx.seat ?? null, seats: seatsForJudge(ctx.seats) };
+    if (!view) return { ...shared, phase: 'idle', ...mine };
     const { phase, round, running, settings } = view;
-    return { match, phase, round, running, seat: ctx.seat ?? null, judges: settings.judges, solo: settings.solo, input: ctx.input };
+    return { ...shared, phase, round, running, ...mine, judges: settings.judges, solo: settings.solo, input: ctx.input };
   }
-  const base = view ? { match, ...view } : { match, phase: 'idle' };
+  const base = view ? { ...shared, ...view } : { ...shared, phase: 'idle' };
   return role === 'operator' ? { ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [] } : base;
 }

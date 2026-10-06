@@ -215,7 +215,8 @@ describe('경기 진행 (C-29, C-54, C-125)', () => {
     expect(opPatch.events.some((e) => e.kind === 'score' && e.source === 'judges')).toBe(true);
     await board.take((m) => m.view?.chung?.score === 2);
     const judgeKeys = new Set(j1.all.filter((m) => m.view).flatMap((m) => Object.keys(m.view)));
-    expect([...judgeKeys].sort()).toEqual(['input', 'judges', 'match', 'phase', 'round', 'running', 'seat', 'solo']); // D8 허용 키만
+    // D8 허용 키만 — court(코트·대회 이름)·next(다음 경기)·seats(자리별 연결 여부)는 점수가 아니다(Task 16)
+    expect([...judgeKeys].sort()).toEqual(['court', 'input', 'judges', 'match', 'next', 'phase', 'round', 'running', 'seat', 'seats', 'solo']);
     const judgeView = j1.all.filter((m) => m.type === 'patch').at(-1).view; // F-43 상태 줄
     expect(judgeView).toMatchObject({ match: { number: '101', chung: { name: '합성선수 청1' } }, phase: 'round', seat: 1, input: { open: true } });
   });
@@ -325,6 +326,19 @@ describe('보존·한 경기 한 코트·기록 (C-46, C-118, F-70)', () => {
     expect((await env.DB.prepare('SELECT status FROM matches WHERE id = ?').bind(court.m1).first()).status).toBe('pending');
     await cmd(op, { type: 'penalty', color: 'chung' });
     expect(await cmd(op, { type: 'load', matchId: court.m1 })).toMatchObject({ ok: false, error: { code: 'match_in_progress' } });
+  });
+});
+
+describe('C-127 경기 사이 대기 화면 (F-48, F-24)', () => {
+  it('운영자보다 먼저 붙은 부심·전광판도 코트 이름과 다음 경기를 받는다', async () => {
+    const court = await setupCourt();
+
+    const judge = await device(court, 'judge');
+    const board = await open(`/ws/board/${court.boardKey}`);
+    const boardWelcome = await board.take((m) => m.type === 'welcome');
+
+    expect(judge.welcome.view).toMatchObject({ phase: 'idle', court: { name: '1코트', tournament: '합성 대회' }, next: { number: '101' } });
+    expect(boardWelcome.view).toMatchObject({ phase: 'idle', court: { name: '1코트' }, next: { number: '101', chung: { name: '합성선수 청1' } } });
   });
 });
 

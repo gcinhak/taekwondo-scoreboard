@@ -1,0 +1,84 @@
+/* 부심 화면(F-40~F-47). 가로 화면 전용, 버튼은 크게(4.7인치에서도 15mm 이상 — N-31), 확대·스크롤·당겨서 새로고침·글자 선택 막기(F-44). */
+html, body.page-judge {
+  height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation;
+  -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent;
+}
+body.page-judge { background: #111; color: #fff; }
+.page-judge .app { height: 100dvh; display: flex; flex-direction: column; position: relative; }
+.page-judge .narrow, .page-judge .card { color: var(--ink); }
+.page-judge main.narrow { background: var(--paper); border-radius: var(--radius); margin: 1rem auto; overflow-y: auto; max-height: calc(100dvh - 5rem); }
+
+.status-bar {
+  display: flex; gap: 0.75rem; align-items: center; padding: 0.35rem 0.75rem; background: #222; font-size: clamp(0.8rem, 2.4vh, 1.1rem);
+  white-space: nowrap; overflow: hidden;
+}
+.status-bar .status-text { flex: 1; overflow: hidden; text-overflow: ellipsis; }
+.status-bar .seat-badge { font-weight: 800; background: #fff; color: #111; border-radius: 4px; padding: 0 0.5rem; }
+.status-bar .conn.open { color: #6fdc8c; }
+.status-bar .conn.connecting { color: #ffcf66; }
+.status-bar .conn.down, .status-bar .conn.final { color: #ff8a80; }
+
+.status-bar .settings-btn { min-height: 2rem; padding: 0.1rem 0.75rem; font-size: inherit; }
+
+/* 대기 화면 — 가로면 다음 경기와 시험 입력을 나란히 */
+@media (orientation: landscape) {
+  .page-judge main.wait { max-width: 60rem; display: grid; grid-template-columns: 1fr 1fr; gap: 0 1.5rem; align-items: start; }
+  .page-judge main.wait h2 { margin-top: 0; }
+}
+
+/* 채점 패드 */
+.pad { flex: 1; display: flex; flex-direction: column; min-height: 0; touch-action: none; }
+.pad .sides { flex: 1; display: grid; grid-template-columns: 1fr 1fr; gap: 1.5vw; padding: 1.5vw; min-height: 0; }
+.side { display: flex; flex-direction: column; border-radius: 12px; padding: 1vh 1vw; min-height: 0; }
+.side.chung { background: var(--chung); }
+.side.hong { background: var(--hong); }
+.side h2 { margin: 0 0 0.5vh; font-size: clamp(1rem, 4vh, 2rem); text-align: center; color: #fff; }
+.side-body { flex: 1; display: grid; grid-template-columns: 1fr 2fr; gap: 1vw; min-height: 0; }
+.side.right .side-body { grid-template-columns: 2fr 1fr; }
+.parts { display: grid; grid-template-rows: repeat(3, 1fr); gap: 1vh; min-height: 0; }
+.pad-btn {
+  width: 100%; height: 100%; min-height: 0; border: 3px solid rgba(255, 255, 255, 0.85); border-radius: 10px; color: #fff;
+  background: rgba(0, 0, 0, 0.25); font-size: clamp(1.1rem, 6vh, 2.6rem); font-weight: 800; touch-action: none;
+}
+.pad-btn.turn { background: rgba(0, 0, 0, 0.4); }
+.pad-btn.hit { background: #fff; color: #111; }
+.pad-btn.refused { border-style: dashed; }
+.pad.closed .pad-btn { opacity: 0.35; border-style: dashed; }   /* 받지 않는 시간 — 꺼진 모습(F-41) */
+.pad-note { margin: 0; min-height: 1.6em; text-align: center; font-weight: 700; font-size: clamp(0.9rem, 3vh, 1.3rem); }
+.pad-note.ok { color: #6fdc8c; }
+.pad-note.bad { color: #ffcf66; }
+.pad-failure {
+  position: absolute; inset: 30% 10%; display: flex; align-items: center; justify-content: center; text-align: center;
+  background: var(--bad); color: #fff; font-size: clamp(1.4rem, 8vh, 3.5rem); font-weight: 900; border-radius: 16px; z-index: 3;
+}
+
+/* 끊김(F-47) — 화면 전체를 덮는다 */
+.offline {
+  position: absolute; inset: 0; z-index: 4; display: flex; flex-direction: column; gap: 1rem; align-items: center; justify-content: center;
+  background: rgba(179, 38, 30, 0.96); color: #fff; text-align: center; padding: 1rem;
+}
+.offline strong { font-size: clamp(1.6rem, 9vh, 4rem); }
+.offline span { font-size: clamp(1rem, 4vh, 1.6rem); }
+
+/* 세로로 들면 돌리라는 안내(F-44) — 채점 화면만 */
+@media (orientation: portrait) {
+  .screen-pad .pad::after {
+    content: "가로로 돌려 주세요"; position: absolute; inset: 0; z-index: 5; display: flex; align-items: center; justify-content: center;
+    background: #111; color: #fff; font-size: 1.6rem; font-weight: 800;
+  }
+}
+
+/* 자리·대기·설정 */
+.seat-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.75rem; }
+.seat-choice { min-height: 5rem; font-size: 1.4rem; }
+.seat-choice.taken { text-decoration: line-through; }
+.wait .next-title { font-weight: 800; }
+.test-btn { min-width: 5rem; min-height: 3.5rem; }
+.test-result { font-weight: 700; min-height: 1.5em; }
+.settings {
+  position: absolute; inset: 0; z-index: 6; overflow-y: auto; background: var(--paper); color: var(--ink); padding: 1rem;
+  -webkit-user-select: none; user-select: none;
+}
+.settings h3 { margin: 1rem 0 0.5rem; }
+.key-row { display: grid; grid-template-columns: 1fr 8rem auto; gap: 0.5rem; align-items: center; padding: 0.25rem 0; }
+.key-row kbd { font-family: ui-monospace, monospace; border: 1px solid var(--line); border-radius: 4px; padding: 0.2rem 0.4rem; text-align: center; }

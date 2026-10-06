@@ -1,6 +1,6 @@
 // 대회 관리 API(계획 Task 12~14). worker.js 가 관리자 확인(currentAdmin)을 마친 요청만 넘긴다(N-40, C-92).
 // 응답의 PIN·전광판 키 원문은 발급·재발급 응답에만 있다. 오류 문구는 입력값을 되돌려 주지 않는다.
-import { kickCourt } from '../lib/court-calls.js';
+import { kickCourt, requeueCourts } from '../lib/court-calls.js';
 import { FORM_BODY_BYTES, HttpError, fail, json, readJson } from '../lib/http.js';
 import { pinSecretOk } from '../lib/pins.js';
 import * as presets from '../lib/preset-store.js';
@@ -33,7 +33,9 @@ async function addCourt({ request, env, actor, now, id }) {
 
 async function renameCourt({ request, env, actor, now, id }) {
   const { name } = await readJson(request, FORM_BODY_BYTES);
-  return found(await tournaments.renameCourt(env.DB, { courtId: id, name, actor, now }), 'court');
+  const court = await tournaments.renameCourt(env.DB, { courtId: id, name, actor, now });
+  if (court) await requeueCourts(env, [court.id]); // 전광판·부심 화면 머리의 코트 이름도 바꾼다
+  return found(court, 'court');
 }
 
 async function reissueCourt({ request, env, actor, now, id }) {

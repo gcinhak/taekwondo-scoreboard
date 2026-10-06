@@ -32,7 +32,7 @@ const CLOSE_UNAUTHORIZED = 4003;
 const DEVICE_KEY_CHARS = 16;
 
 const emptyRoom = () => ({
-  courtId: null, tournamentId: null, match: null, meta: null, queue: [], seq: 0, seats: {}, recentIds: [], resultSynced: true,
+  courtId: null, tournamentId: null, court: null, match: null, meta: null, queue: [], seq: 0, seats: {}, recentIds: [], resultSynced: true,
 });
 const send = (ws, message) => { try { ws.send(JSON.stringify(message)); } catch { /* 이미 닫힌 소켓 */ } };
 const errorOf = (code, message) => ({ error: { code, message } });
@@ -93,9 +93,13 @@ export class CourtRoom extends DurableObject {
     return new Response(null, { status: 101, webSocket: client });
   }
 
+  /** 처음 붙을 때 코트·대회 id 를 기억하고, 대기 목록·코트 이름을 읽는다(전광판·부심이 운영자보다 먼저 붙어도 보이게). */
   async bindCourt(request) {
-    if (this.room.courtId) return;
-    this.room = { ...this.room, courtId: request.headers.get('x-court-id'), tournamentId: request.headers.get('x-tournament-id') };
+    if (this.room.courtId && this.room.court) return;
+    if (!this.room.courtId) {
+      this.room = { ...this.room, courtId: request.headers.get('x-court-id'), tournamentId: request.headers.get('x-tournament-id') };
+    }
+    await this.refreshQueue();
     await this.save();
   }
 
@@ -378,11 +382,12 @@ export class CourtRoom extends DurableObject {
   }
 
   viewOf(att, now, cache = new Map()) {
-    const { match, meta, seats, queue } = this.room;
+    const { match, meta, seats, queue, court } = this.room;
     if (!cache.has('view')) cache.set('view', match ? view(match, now) : null);
     const seatsShown = Object.fromEntries(Object.entries(seats).map(([seat, s]) => [seat, { connected: s.connected, since: s.since }]));
     return viewFor(att.role, cache.get('view'), {
-      meta, seat: att.device ? seatOf(seats, att.device) : null, input: inputWindow(match, now), seats: seatsShown, queue,
+      meta, court: court ?? null, next: queue[0] ?? null,
+      seat: att.device ? seatOf(seats, att.device) : null, input: inputWindow(match, now), seats: seatsShown, queue,
     });
   }
 
@@ -411,12 +416,18 @@ export class CourtRoom extends DurableObject {
 
   // ── 경기 불러오기·결과 기록(D1) ───────────────────────────────────
 
+  /** 대기 목록(F-50)과 코트·대회 이름(화면 머리 — F-20, F-24)을 D1 에서 다시 읽는다. */
   async refreshQueue() {
-    const rows = await this.env.DB.prepare(
-      `SELECT id, number, division, chung_name, chung_team, hong_name, hong_team FROM matches
-       WHERE tournament_id = ? AND court_id = ? AND status = 'pending' ORDER BY position, rowid LIMIT ?`,
-    ).bind(this.room.tournamentId, this.room.courtId, QUEUE_LIMIT).all();
-    this.room = { ...this.room, queue: rows.results.map(metaOf) };
+    const [rows, court] = await this.env.DB.batch([
+      this.env.DB.prepare(
+        `SELECT id, number, division, chung_name, chung_team, hong_name, hong_team FROM matches
+         WHERE tournament_id = ? AND court_id = ? AND status = 'pending' ORDER BY position, rowid LIMIT ?`,
+      ).bind(this.room.tournamentId, this.room.courtId, QUEUE_LIMIT),
+      this.env.DB.prepare('SELECT c.name, t.name AS tournament FROM courts c JOIN tournaments t ON t.id = c.tournament_id WHERE c.id = ?')
+        .bind(this.room.courtId),
+    ]);
+    const info = court.results[0];
+    this.room = { ...this.room, queue: rows.results.map(metaOf), court: info ? { name: info.name, tournament: info.tournament } : null };
   }
 
   /** 경기 불러오기(F-50). 이 코트(또는 코트가 정해지지 않은) 경기만. 한 경기는 한 코트에서만(F-04, C-118). */

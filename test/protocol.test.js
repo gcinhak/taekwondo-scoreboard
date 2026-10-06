@@ -103,31 +103,37 @@ describe('역할별 보기 (D8, F-43, C-125)', () => {
   };
   const meta = { number: '101', division: '합성 부문', chung: { name: '합성선수 청1', team: '가상중' }, hong: { name: '합성선수 홍1', team: '가상고' } };
 
+  const court = { name: '1코트', tournament: '합성 대회' };
+  const next = { id: 'm2', number: '102', division: '합성 부문', chung: { name: '합성선수 청2', team: '가상중' }, hong: { name: '합성선수 홍2', team: '가상고' } };
+  const seats = { 1: { connected: true, since: 5 }, 3: { connected: false, since: 9 } };
+
   it('부심 보기에는 점수·감점·라운드 결과·제시가 없다', () => {
-    const v = viewFor('judge', view, { meta, seat: 2, input: { open: true, until: null } });
+    const v = viewFor('judge', view, { meta, court, next, seats, seat: 2, input: { open: true, until: null } });
 
     expect(v).toEqual({
-      match: meta, phase: 'round', round: 2, running: true, seat: 2, judges: 3, solo: false, input: { open: true, until: null },
+      match: meta, court, next, phase: 'round', round: 2, running: true, seat: 2,
+      seats: { 1: { connected: true }, 3: { connected: false } }, judges: 3, solo: false, input: { open: true, until: null },
     });
     expect(JSON.stringify(v)).not.toMatch(/score|penalt|wins|winner|suggestion/);
   });
 
-  it('전광판 보기에는 점수와 경기 정보가 있고 운영 정보(자리·대기 목록)는 없다', () => {
-    const v = viewFor('board', view, { meta, seats: { 1: {} }, queue: [{}] });
+  it('전광판 보기에는 점수·경기 정보·다음 경기가 있고 운영 정보(자리·대기 목록)는 없다', () => {
+    const v = viewFor('board', view, { meta, court, next, seats: { 1: {} }, queue: [{}] });
 
-    expect(v).toMatchObject({ match: meta, chung: { score: 7 }, hong: { score: 3 }, rounds: [{ winner: 'chung' }] });
+    expect(v).toMatchObject({ match: meta, court, next, chung: { score: 7 }, hong: { score: 3 }, rounds: [{ winner: 'chung' }] });
     expect(v).not.toHaveProperty('seats');
     expect(v).not.toHaveProperty('queue');
   });
 
   it('운영자 보기에는 자리와 대기 목록까지 있다', () => {
-    const v = viewFor('operator', view, { meta, seats: { 1: { connected: true } }, queue: [{ id: 'm2' }] });
+    const v = viewFor('operator', view, { meta, court, next, seats: { 1: { connected: true } }, queue: [{ id: 'm2' }] });
 
-    expect(v).toMatchObject({ chung: { score: 7 }, seats: { 1: { connected: true } }, queue: [{ id: 'm2' }] });
+    expect(v).toMatchObject({ court, chung: { score: 7 }, seats: { 1: { connected: true } }, queue: [{ id: 'm2' }] });
   });
 
-  it('경기가 없으면 경기 정보 없이 대기 상태만 보낸다', () => {
-    expect(viewFor('judge', null, { meta: null, seat: null })).toEqual({ match: null, phase: 'idle', seat: null });
-    expect(viewFor('board', null, { meta: null })).toEqual({ match: null, phase: 'idle' });
+  it('C-127 경기가 없으면 점수 없이 대기 상태와 다음 경기만 보낸다', () => {
+    expect(viewFor('judge', null, { meta: null, court, next, seats: {}, seat: null }))
+      .toEqual({ match: null, court, next, phase: 'idle', seat: null, seats: {} });
+    expect(viewFor('board', null, { meta: null })).toEqual({ match: null, court: null, next: null, phase: 'idle' });
   });
 });
