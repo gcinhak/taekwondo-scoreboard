@@ -27,7 +27,7 @@
     {
       "binding": "DB",
       "database_name": "tkd",
-      // 운영 D1 은 배포 때(M7) `wrangler d1 create tkd` 로 만들고 여기 id 를 바꾼다. 로컬 dev·시험은 이 id 의 로컬 사본을 쓴다.
+      // 운영 D1(2026-10-06 M7, APAC). 로컬 dev·시험은 이 id 의 로컬 사본을 쓴다(id 를 바꾸면 로컬 사본도 새로 — 이전을 다시 적용).
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }

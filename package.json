@@ -7,7 +7,10 @@
     "dev": "wrangler dev",
     "test": "vitest run",
     "test:cov": "vitest run --coverage",
-    "test:e2e": "playwright test"
+    "test:e2e": "playwright test",
+    "migrate:local": "wrangler d1 migrations apply tkd --local",
+    "migrate:remote": "wrangler d1 migrations apply tkd --remote",
+    "deploy": "wrangler deploy"
   },
   "devDependencies": {
     "@cloudflare/vitest-pool-workers": "^0.22.0",
