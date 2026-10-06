@@ -6,6 +6,7 @@
 
 ## 1. 지금 상태
 
+- **원격 저장소: github.com/gcinhak/gvcs-tkd-scoreboard-cf(비공개, 2026-10-06 만듦 — 형제 앱과 같은 계정).** 커밋 뒤 `git push` 로 올린다.
 - PRD `docs/PRD.md` **v0.3 승인(2026-10-06).** 구현 계획 `docs/plans/2026-10-06-tkd-m1-m7.md`.
 - **M1~M6 끝, 커밋됨(main).** 로컬 D1 에는 이전 `0002_metrics.sql` 까지 적용함(새로 만들면 `npx wrangler d1 migrations apply tkd --local`). **운영 배포됨(2026-10-06): `https://tkd.gvcs.site`, D1 `tkd`(APAC), 버전 `afbf604b`** — 배포 명령 `CLOUDFLARE_ACCOUNT_ID=<CLOUDFLARE_ACCOUNT_ID> npm run deploy`, 이전 `npm run migrate:remote`. 로컬 D1 은 id 가 바뀌어 새 사본이다 — `npm run migrate:local` 을 다시 한다(합성 시드도 다시). `npm test` 650건 통과, `npm run test:e2e` 6건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
   - M5 화면: `public/js/`(`home`·`judge*`·`operator*`·`board*`·`admin*`·`qr-node`·`conn`·`dom`·`tokens`), `public/style/`, `src/pages/*.html`. 화면 쪽 순수 로직은 `public/shared/`(`display.js`·`board-alerts.js`·`admin-view.js`·`qr.js` 등)에 두고 시험한다 — `public/js` 는 브라우저 확인.
