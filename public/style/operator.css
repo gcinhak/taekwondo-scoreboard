@@ -1,0 +1,98 @@
+/* 운영자 콘솔(F-50~F-66) — 노트북(1366×768 이상) 기준. 운영자는 화면보다 주심을 보므로 시계·시작/정지·감점은 크고 고정된 자리에 둔다. */
+body.page-operator { background: #f4f4f4; }
+.top-bar { display: flex; gap: 1rem; align-items: center; padding: 0.5rem 1rem; background: var(--ink); color: #fff; }
+.top-bar .match { flex: 1; }
+.top-bar .conn.open { color: #6fdc8c; }
+.top-bar button { min-height: 2.25rem; }
+.toast { margin: 0; padding: 0.5rem 1rem; font-weight: 700; background: #fff3cd; color: #5a3d00; }
+.toast.bad { background: #fde2e1; color: #7a1a14; }
+
+.console {
+  display: grid; gap: 0.75rem; padding: 0.75rem;
+  grid-template-columns: minmax(16rem, 1fr) minmax(28rem, 2.2fr) minmax(16rem, 1fr);
+  grid-template-areas: "left mid right" "bottom bottom bottom";
+}
+.console.locked { opacity: 0.55; pointer-events: none; }   /* 끊긴 동안 조작을 잠근다 — 쌓아 두지 않는다(D10) */
+.col-left { grid-area: left; display: grid; gap: 0.75rem; align-content: start; }
+.col-mid { grid-area: mid; display: grid; gap: 0.75rem; align-content: start; }
+.col-right { grid-area: right; display: grid; gap: 0.75rem; align-content: start; }
+.col-bottom { grid-area: bottom; }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem; }
+.panel h2 { margin: 0 0 0.5rem; font-size: 1rem; }
+.panel h3 { margin: 0.75rem 0 0.25rem; font-size: 0.9rem; color: var(--muted); }
+
+/* 시계 */
+.clock-panel { text-align: center; }
+.clock-panel .phase { margin: 0; font-weight: 700; }
+.clock-panel .clock { margin: 0.25rem 0; font-size: 4.5rem; font-weight: 900; line-height: 1; }
+.clock-panel.running .clock { color: var(--ok); }
+.clock-panel .clock.last-seconds { color: var(--bad); }
+.clock-panel .rest, .clock-panel .kyeshi { margin: 0; font-size: 1.6rem; font-weight: 800; color: var(--warn); }
+.clock-panel .rest::before { content: "휴식 "; font-size: 1rem; }
+.clock-panel .kyeshi::before { content: "계시 "; font-size: 1rem; }
+button.big { width: 100%; min-height: 4rem; font-size: 1.6rem; margin: 0.5rem 0; }
+button.big.start { background: var(--ok); border-color: var(--ok); color: #fff; }
+button.big.stop { background: var(--bad); border-color: var(--bad); color: #fff; }
+.clock-panel .row { justify-content: center; margin-top: 0.25rem; }
+
+/* 점수 */
+.correction-bar { display: flex; gap: 1rem; align-items: center; }
+.correction-bar select { width: auto; }
+label.inline { display: inline-flex; gap: 0.25rem; align-items: center; margin: 0; }
+.scores { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
+.score-panel { color: #fff; }
+.score-panel.chung { background: var(--chung); border-color: var(--chung); }
+.score-panel.hong { background: var(--hong); border-color: var(--hong); }
+.score-panel h3 { color: rgba(255, 255, 255, 0.85); }
+.score-panel .team { margin: 0; opacity: 0.9; min-height: 1.5em; }
+.score-panel .score { margin: 0; font-size: 4rem; font-weight: 900; line-height: 1.1; }
+.score-panel .sub { margin: 0 0 0.5rem; font-weight: 700; }
+.score-panel button { background: rgba(255, 255, 255, 0.95); }
+.score-panel button.penalty { background: #fff; font-size: 1.1rem; }
+.quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.25rem; }
+.quick-cell { display: grid; gap: 0.15rem; text-align: center; font-size: 0.8rem; }
+.quick-cell button { min-height: 2rem; padding: 0; }
+
+/* 진행·결정 */
+.decision { border-left: 4px solid var(--warn); padding-left: 0.5rem; margin-bottom: 0.75rem; }
+.decision p { margin: 0 0 0.35rem; font-weight: 700; }
+.decision button { margin: 0 0.25rem 0.25rem 0; }
+.decision .result { font-size: 1.3rem; }
+.settling { color: var(--warn); font-weight: 700; }
+
+/* 라운드 표 */
+.rounds-panel table { width: 100%; border-collapse: collapse; }
+.rounds-panel th, .rounds-panel td { border-bottom: 1px solid var(--line); padding: 0.3rem; text-align: left; }
+.rounds-panel tr.stale { background: #fff3cd; }
+
+/* 부심 자리 */
+.seats-panel ul, .queue-panel ol { list-style: none; margin: 0; padding: 0; }
+.seat-row { display: grid; grid-template-columns: 4rem 6rem 1fr auto; white-space: nowrap; gap: 0.35rem; align-items: center; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
+.seat-row .missing { grid-column: 1 / -1; color: var(--warn); font-size: 0.85rem; }
+.seat-row .missing:empty { display: none; }
+.seat-row .light { font-weight: 800; }
+.seat-row .light.on { background: #ffe082; border-radius: 4px; padding: 0 0.3rem; }
+.seat-row.empty .conn { color: var(--muted); }
+.seat-row button { min-height: 2rem; padding: 0 0.5rem; }
+
+/* 대기 목록 */
+.queue-panel li { display: grid; gap: 0.15rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
+.queue-panel li.next { background: #f0f7ff; }
+
+/* 이벤트 목록 */
+.events { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow-y: auto; }
+.event { display: grid; grid-template-columns: 2.5rem 5rem 1fr auto; gap: 0.5rem; align-items: center; padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
+.event.cancelled .text { text-decoration: line-through; color: var(--muted); }
+.event.unrecognized .text { color: var(--warn); }
+.event .actions button { min-height: 2rem; padding: 0 0.5rem; margin-left: 0.25rem; }
+
+/* 대화상자 */
+.op-dialog { border: none; border-radius: var(--radius); padding: 1rem 1.25rem; min-width: 22rem; }
+.op-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.op-dialog .row { margin-top: 1rem; }
+label.check { display: flex; gap: 0.5rem; align-items: center; font-weight: 600; }
+label.check input { width: auto; }
+
+@media (max-width: 1100px) {
+  .console { grid-template-columns: 1fr 1fr; grid-template-areas: "left right" "mid mid" "bottom bottom"; }
+}

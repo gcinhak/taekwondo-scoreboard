@@ -29,13 +29,13 @@ export function statusBar(view, status, onSettings) {
 }
 
 /** 참여 — 코트 이름 확인 → 부심 PIN(F-10). */
-export function joinView({ court, notice, onSubmit }) {
+export function joinView({ court, notice, onSubmit, label = '부심 PIN (숫자 6자리)' }) {
   const input = el('input', {
     attrs: { id: 'pin', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', pattern: '[0-9]*', 'aria-describedby': 'pin-error' },
   });
   const error = el('p', { className: 'error', attrs: { id: 'pin-error', role: 'alert' } });
   const submit = el('button', { className: 'primary', text: '참여', attrs: { type: 'submit' } });
-  const form = el('form', { className: 'card' }, [el('label', { text: '부심 PIN (숫자 6자리)', attrs: { for: 'pin' } }), input, error, submit]);
+  const form = el('form', { className: 'card' }, [el('label', { text: label, attrs: { for: 'pin' } }), input, error, submit]);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     submit.disabled = true;

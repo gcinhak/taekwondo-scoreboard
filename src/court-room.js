@@ -267,6 +267,7 @@ export class CourtRoom extends DurableObject {
     if (this.seen(key)) return send(ws, { type: 'ack', id: msg.id, ok: true, duplicate: true });
     const { at } = toServerTime(att.sync, msg.clientAt, now); // 믿을 수 없는 기기는 받은 시각(J-12)
     const command = { type: 'press', id: msg.id, seat, color: msg.color, button: msg.button, pressedAt: at, receivedAt: now };
+    this.toOperators({ type: 'pressed', seat, color: msg.color, button: msg.button, at: now }); // 자리 표시등(F-60, C-114)
     const r = await this.applyCommand(command, now, key);
     send(ws, { type: 'ack', id: msg.id, ok: !r.error, ...(r.error ? { error: r.error } : {}) }); // 전송 확인(F-42)
   }
@@ -274,10 +275,15 @@ export class CourtRoom extends DurableObject {
   /** 시험 입력(F-16) — 경기 상태를 거치지 않고 운영자 콘솔에만 보인다(C-117). */
   async onTestPress(ws, att, msg, now) {
     const seat = seatOf(this.room.seats, att.device);
-    for (const other of this.ctx.getWebSockets()) {
-      if (other.deserializeAttachment()?.role === 'operator') send(other, { type: 'test', seat, button: msg.button, at: now });
-    }
+    this.toOperators({ type: 'test', seat, button: msg.button, at: now });
     send(ws, { type: 'ack', id: msg.id, ok: true, test: true });
+  }
+
+  /** 운영자 콘솔에만 보내는 알림(시험 입력, 자리 표시등). 부심·전광판에는 가지 않는다(D8). */
+  toOperators(message) {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (ws.deserializeAttachment()?.role === 'operator') send(ws, message);
+    }
   }
 
   async onCmd(ws, att, msg, now) {
@@ -391,8 +397,10 @@ export class CourtRoom extends DurableObject {
     });
   }
 
+  /** 전체 상태(S-22). 운영자에게는 경기 이벤트 전체도 — 다시 붙어도 이벤트 목록·정정 대상을 잃지 않게(F-55). 그 뒤로는 patch.events 로 더한다. */
   welcome(ws, att, now) {
-    send(ws, { type: 'welcome', seq: this.room.seq, role: att.role, at: now, view: this.viewOf(att, now) });
+    const message = { type: 'welcome', seq: this.room.seq, role: att.role, at: now, view: this.viewOf(att, now) };
+    send(ws, att.role === 'operator' ? { ...message, events: this.room.match?.events ?? [] } : message);
     if (att.role !== 'board') send(ws, { type: 'ping', t0: att.pingAt ?? now });
   }
 

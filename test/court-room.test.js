@@ -329,6 +329,32 @@ describe('보존·한 경기 한 코트·기록 (C-46, C-118, F-70)', () => {
   });
 });
 
+describe('운영자 콘솔 자료 (계획 Task 17 — F-55, F-60)', () => {
+  it('F-55 운영자는 다시 붙을 때(welcome) 경기 이벤트 전체를 받고, 부심·전광판은 받지 않는다', async () => {
+    const { op, j1 } = await readyCourt();
+    await cmd(op, { type: 'penalty', color: 'hong' });
+
+    op.send({ type: 'resync' });
+    j1.send({ type: 'resync' });
+    const opWelcome = await op.take((m) => m.type === 'welcome');
+    const judgeWelcome = await j1.take((m) => m.type === 'welcome');
+
+    expect(opWelcome.events.map((e) => e.kind)).toContain('penalty');
+    expect(judgeWelcome).not.toHaveProperty('events');
+  });
+
+  it('C-114 부심이 누르면 운영자에게 그 자리가 무엇을 눌렀는지 알린다(부심에게는 알리지 않는다)', async () => {
+    const { op, j1, j2 } = await readyCourt();
+    await cmd(op, { type: 'start' });
+
+    await press(j1, 'hong', 'head');
+    const pressed = await op.take((m) => m.type === 'pressed');
+
+    expect(pressed).toMatchObject({ seat: 1, color: 'hong', button: 'head', at: expect.any(Number) });
+    expect(j2.all.some((m) => m.type === 'pressed')).toBe(false);
+  });
+});
+
 describe('C-127 경기 사이 대기 화면 (F-48, F-24)', () => {
   it('운영자보다 먼저 붙은 부심·전광판도 코트 이름과 다음 경기를 받는다', async () => {
     const court = await setupCourt();

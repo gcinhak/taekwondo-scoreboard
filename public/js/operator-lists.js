@@ -1,0 +1,107 @@
+// 운영자 콘솔의 목록들 — 부심 자리(F-60, C-114), 이벤트 목록(F-55, F-54 ①③), 라운드 표(C-116), 대기 목록(F-50).
+import { eventRows, roundReasonLabel } from '/shared/export.js';
+import { activeEvents } from '/shared/tally.js';
+import { button, el } from './dom.js';
+
+const LIGHT_MS = 1_200;     // 방금 누른 것을 보여 주는 시간(약 1초 — F-60)
+const TEST_MS = 5_000;
+const LABEL = Object.freeze({ head: '머리', body: '몸통', punch: '주먹', turn: '회전', chung: '청', hong: '홍' });
+const COL = Object.freeze({ seq: 1, time: 2, round: 3, kind: 4, code: 5, correction: 6, color: 7, detail: 8, judges: 9, reason: 10 });
+const CANCELLABLE = new Set(['score', 'turn', 'penalty']);
+const FREE_PHASES = new Set(['idle', 'ready', 'final']);   // 이때는 다른 경기를 불러올 수 있다(손대지 않은 경기는 서버가 바꿔 준다)
+
+/** 가장 최근에 인정된 부심 득점 — 거기에 빠진 연결 중인 자리를 표시한다(C-114). */
+function lastJudgedScore(events) {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    if (events[i].kind === 'score' && events[i].source === 'judges') return events[i];
+  }
+  return null;
+}
+
+/**
+ * 부심 자리 — 연결 상태, 방금 누른 것(표시등), 시험 입력, 마지막 인정 득점에서 빠졌는지, 자리 비우기.
+ * @param {{ view: object, events: object[], lights: object, tests: object, now: number, onFree: (seat:number) => void }} p
+ */
+export function seatsPanel({ view, events, lights, tests, now, onFree }) {
+  const judges = view.settings?.judges ?? 4;
+  const last = lastJudgedScore(events);
+  const rows = Array.from({ length: judges }, (_, i) => {
+    const n = i + 1;
+    const seat = view.seats?.[n];
+    const light = lights[n] && now - lights[n].at <= LIGHT_MS ? `${LABEL[lights[n].color]} ${LABEL[lights[n].button]}` : '';
+    const test = tests[n] && now - tests[n].at <= TEST_MS ? `시험 ${LABEL[tests[n].button]}` : '';
+    const missing = last && seat?.connected && !last.seats?.includes(n) ? '마지막 인정 득점에 빠짐' : '';
+    const state = seat ? (seat.connected ? 'open' : 'down') : 'empty';
+    return el('li', { className: `seat-row ${state}` }, [
+      el('strong', { text: `부심 ${n}` }),
+      el('span', { className: `conn ${state === 'open' ? 'open' : 'down'}`, text: seat ? (seat.connected ? '연결' : '끊김') : '비어 있음' }),
+      el('span', { className: `light ${light ? 'on' : ''}`, text: light || test || '' }),
+      el('span', { className: 'missing', text: missing }),
+      button('비우기', () => onFree(n), { ariaLabel: `부심 ${n} 자리 비우기`, disabled: !seat || view.running }),
+    ]);
+  });
+  return el('section', { className: 'panel seats-panel', attrs: { 'aria-label': '부심 자리' } }, [el('h2', { text: '부심 자리' }), el('ul', {}, rows)]);
+}
+
+/**
+ * 이벤트 목록(F-55) — 새것이 위. 유효한 득점·감점은 취소, 회전이 붙은 득점은 회전만 취소, 미인정 입력은 인정할 수 있다.
+ * @param {{ number: string, events: object[], onCancel: (id:string, part?:'turn') => void, onAccept: (id:string) => void, editable: boolean }} p
+ */
+export function eventList({ number, events, onCancel, onAccept, editable }) {
+  const active = new Set(activeEvents(events).map((e) => e.id));
+  const accepted = new Set(events.filter((e) => active.has(e.id) && e.from).map((e) => e.from));
+  const turned = new Set(events.filter((e) => e.kind === 'turn' && active.has(e.id)).map((e) => e.scoreId));
+  const rows = eventRows(number, events.map((event, i) => ({ seq: i + 1, event })));
+  const items = rows.map((r, i) => {
+    const e = events[i];
+    const actions = [];
+    if (editable && CANCELLABLE.has(e.kind) && active.has(e.id)) actions.push(button('취소', () => onCancel(e.id), { ariaLabel: `${r[COL.seq]}번 취소` }));
+    if (editable && e.kind === 'score' && turned.has(e.id)) actions.push(button('회전만 취소', () => onCancel(e.id, 'turn'), { ariaLabel: `${r[COL.seq]}번 회전만 취소` }));
+    if (editable && e.kind === 'unrecognized' && !accepted.has(e.id)) actions.push(button('인정', () => onAccept(e.id), { ariaLabel: `${r[COL.seq]}번 인정` }));
+    const text = [`R${r[COL.round]}`, r[COL.kind], r[COL.color], r[COL.code], r[COL.correction], r[COL.detail], r[COL.judges], r[COL.reason]].filter(Boolean).join(' · ');
+    return el('li', { className: `event ${e.kind} ${active.has(e.id) || !CANCELLABLE.has(e.kind) ? '' : 'cancelled'}` }, [
+      el('span', { className: 'num seq', text: String(r[COL.seq]) }),
+      el('span', { className: 'num time', text: String(r[COL.time]).slice(11, 19) }),
+      el('span', { className: 'text', text }),
+      el('span', { className: 'actions' }, actions),
+    ]);
+  }).reverse();
+  return el('section', { className: 'panel events-panel', attrs: { 'aria-label': '이벤트 목록' } }, [
+    el('h2', { text: `이벤트 (${events.length})` }), el('ol', { className: 'events', attrs: { reversed: '' } }, items),
+  ]);
+}
+
+/** 라운드 표(C-116) — 라운드별 점수·감점·승자·사유, 다시 확정이 필요한 라운드 표시(C-112). */
+export function roundsTable(view) {
+  const confirmed = new Map((view.rounds ?? []).map((r) => [r.round, r]));
+  const body = (view.tallies ?? []).map((t) => {
+    const r = confirmed.get(t.round);
+    const winner = r ? (r.winner ? LABEL[r.winner] : '없음') : '';
+    return el('tr', { className: r?.stale ? 'stale' : '' }, [
+      el('th', { text: `${t.round}R`, attrs: { scope: 'row' } }),
+      el('td', { className: 'num', text: `${t.chung.score} (${t.chung.penalties})` }),
+      el('td', { className: 'num', text: `${t.hong.score} (${t.hong.penalties})` }),
+      el('td', { text: winner }),
+      el('td', { text: r ? `${roundReasonLabel(r.reason)}${r.stale ? ' — 다시 확정 필요' : ''}` : '' }),
+    ]);
+  });
+  const head = el('tr', {}, ['라운드', '청 점수(감점)', '홍 점수(감점)', '승자', '사유'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
+  return el('section', { className: 'panel rounds-panel', attrs: { 'aria-label': '라운드 표' } }, [
+    el('h2', { text: '라운드' }), el('table', {}, [el('thead', {}, [head]), el('tbody', {}, body)]),
+  ]);
+}
+
+/** 대기 목록(F-50) — 다음 경기를 맨 위에 제시하고, 다른 경기를 골라 불러올 수 있다. */
+export function queuePanel({ view, onLoad }) {
+  const busy = Boolean(view.match) && !FREE_PHASES.has(view.phase);
+  const items = (view.queue ?? []).map((m, i) => el('li', { className: i === 0 ? 'next' : '' }, [
+    el('span', { className: 'num', text: `제${m.number}경기` }),
+    el('span', { text: `${m.division || ''} 청 ${m.chung.name || '(미정)'} · 홍 ${m.hong.name || '(미정)'}` }),
+    button(i === 0 ? '불러오기' : '이 경기로', () => onLoad(m), { ariaLabel: `제${m.number}경기 불러오기`, className: i === 0 ? 'primary' : '', disabled: busy }),
+  ]));
+  return el('section', { className: 'panel queue-panel', attrs: { 'aria-label': '대기 목록' } }, [
+    el('h2', { text: '다음 경기' }),
+    ...(busy ? [el('p', { className: 'hint', text: '진행 중인 경기를 확정한 뒤 불러올 수 있습니다.' })] : []),
+    items.length ? el('ol', {}, items) : el('p', { className: 'hint', text: '남은 경기가 없습니다.' }),
+  ]);
+}

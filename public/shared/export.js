@@ -17,8 +17,10 @@ const RESULT_NAME = Object.freeze({
 });
 const ROUND_REASON = Object.freeze({
   points: '점수', gap: '점수차', penalty: '감점 한도', 'tiebreak-turn': '동점 1단계', 'tiebreak-technique': '동점 2단계',
-  superiority: '우세 판정', 'both-penalty': '양측 감점 한도',
+  superiority: '우세 판정', 'both-penalty': '양측 감점 한도', declared: '주심 선언',
 });
+export const roundReasonLabel = (reason) => ROUND_REASON[reason] ?? reason ?? '';
+export const resultName = (type) => RESULT_NAME[type] ?? '';
 const KIND = Object.freeze({
   score: '득점', turn: '회전 가산', penalty: '감점', cancel: '취소', unrecognized: '미인정 입력',
   clock: '시계', round: '라운드 확정', match: '경기 확정', settings: '설정',

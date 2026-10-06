@@ -857,3 +857,14 @@ describe('알람과 불변성', () => {
     expect(bout().try({ type: 'dance' }).error.code).toBe('invalid');
   });
 });
+
+describe('보기의 라운드별 점수 (계획 Task 17 — C-116, F-22, F-23)', () => {
+  it('tallies 에 1라운드부터 지금 라운드까지 청·홍 점수·감점이 있다(화면은 계산하지 않는다 — D11)', () => {
+    const d = bout();
+    d.do({ type: 'penalty', color: 'hong' });
+
+    expect(d.view().tallies).toEqual([
+      { round: 1, chung: { score: 1, penalties: 0 }, hong: { score: 0, penalties: 1 } },
+    ]);
+  });
+});

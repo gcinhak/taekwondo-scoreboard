@@ -228,13 +228,14 @@ function quick(state, cmd, now) {
     const base = { round, color: cmd.color, tech: cmd.tech, source: 'manual', reason: cmd.reason };
     return record(state, scoreFields(base, turn), now, { undoable: true });
   }
-  const target = latestScore(state, round, cmd.color, cmd.tech, turn);
+  const target = latestScore(state.events, round, cmd.color, cmd.tech, turn);
   if (!target) return fail(state, 'nothing_to_cancel', '취소할 득점이 없습니다.');
   return record(state, [{ kind: 'cancel', round, targetId: target.id, reason: cmd.reason }], now, { undoable: true });
 }
 
-function latestScore(state, round, color, tech, turn) {
-  const active = activeEvents(state.events);
+/** 그 라운드·색·기술(회전 여부까지)의 가장 최근 유효 득점. 없으면 null — 운영자 콘솔도 이것으로 '−'를 켜고 끈다(C-111). */
+export function latestScore(events, round, color, tech, turn) {
+  const active = activeEvents(events);
   const turnedIds = new Set(active.filter((e) => e.kind === 'turn').map((e) => e.scoreId));
   const matches = active.filter((e) => e.kind === 'score' && e.round === round && e.color === color && e.tech === tech
     && (e.turn || turnedIds.has(e.id)) === turn);
@@ -525,6 +526,17 @@ function suggestionOf(state) {
   return null;
 }
 
+/** 1라운드부터 지금 라운드까지의 점수·감점(라운드 표 C-116, 전광판 휴식·종료 화면 F-22·F-23). */
+function roundTallies(state) {
+  return Array.from({ length: state.round }, (_, i) => {
+    const t = tallyOf(state, i + 1);
+    return {
+      round: i + 1,
+      chung: { score: t.chung.score, penalties: t.chung.penalties }, hong: { score: t.hong.score, penalties: t.hong.penalties },
+    };
+  });
+}
+
 /** 화면에 보낼 값(점수는 여기서 계산해 보낸다 — 화면은 계산하지 않는다, D11). */
 export function view(state, now) {
   const t = tallyOf(state);
@@ -540,6 +552,7 @@ export function view(state, now) {
     passiveAllowed: (state.phase === 'round' || state.phase === 'round-end') && canUsePassive(state.preset, remainingMs),
     chung: { score: t.chung.score, penalties: t.chung.penalties, wins: wins('chung') },
     hong: { score: t.hong.score, penalties: t.hong.penalties, wins: wins('hong') },
+    tallies: roundTallies(state),
     rounds: [...state.rounds].sort((a, b) => a.round - b.round).map((r) => {
       const { basis, ...shown } = r;
       return { ...shown, stale: isStale(state, r), suggestion: roundSuggestion(state, r.round, r.endedBy) };
