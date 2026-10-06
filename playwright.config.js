@@ -3,7 +3,7 @@
 // 비밀은 .dev.vars(합성 값)를 쓴다. 실행: npm run test:e2e
 import { defineConfig } from '@playwright/test';
 
-const PORT = 8789;
+export const PORT = 8789;   // scripts/e2e/helpers.js 도 이 값을 쓴다
 const STATE_DIR = '.wrangler/e2e';
 
 export default defineConfig({

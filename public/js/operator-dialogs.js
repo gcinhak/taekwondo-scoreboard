@@ -12,7 +12,10 @@ const CLOCK_RE = /^(\d{1,2}):([0-5]\d)(?:\.(\d))?$/;
 const MAX_CLOCK_MS = 600_000;
 const MS = Object.freeze({ minute: 60_000, second: 1_000, tenth: 100 });
 
-/** 닫으면 브라우저가 초점을 연 단추(보정… 등)로 되돌린다 — 그대로면 Space 가 시계 대신 그 단추를 다시 누른다(C-110). */
+/**
+ * 확인으로 닫은 뒤 — 브라우저가 초점을 연 단추(보정… 등)로 되돌리면 Space 가 시계 대신 그 단추를 다시 누른다(C-110).
+ * 그래서 확인 때만 초점을 푼다. 취소·Esc 는 연 단추로 돌아가 키보드로 이어서 움직일 수 있게 둔다.
+ */
 function releaseFocus() {
   if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
 }
@@ -21,16 +24,16 @@ function releaseFocus() {
 function openDialog(title, fields, onOk) {
   const error = el('p', { className: 'error', attrs: { role: 'alert' } });
   const ok = el('button', { className: 'primary', text: '확인', attrs: { type: 'submit' } });
-  const close = () => { dialog.close(); releaseFocus(); };
-  const form = el('form', { attrs: { method: 'dialog' } }, [el('h2', { text: title }), ...fields, error, el('div', { className: 'row' }, [ok, button('취소', close)])]);
+  const form = el('form', { attrs: { method: 'dialog' } }, [el('h2', { text: title }), ...fields, error, el('div', { className: 'row' }, [ok, button('취소', () => dialog.close())])]);
   const dialog = el('dialog', { className: 'op-dialog' }, [form]);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const problem = onOk();
     if (problem) { error.textContent = problem; return; }
-    close();
+    dialog.close();
+    releaseFocus();
   });
-  dialog.addEventListener('close', () => { dialog.remove(); releaseFocus(); });   // Esc 로 닫은 때도
+  dialog.addEventListener('close', () => dialog.remove());
   document.body.append(dialog);
   dialog.showModal();
   return dialog;

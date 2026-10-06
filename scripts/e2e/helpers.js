@@ -2,9 +2,10 @@
 // 브라우저 콘솔 오류 모으기. 기기마다 브라우저 문맥을 따로 둔다(localStorage 의 기기 토큰이 섞이지 않게 — 실제 기기처럼).
 import { readFileSync } from 'node:fs';
 import { expect } from '@playwright/test';
+import { PORT } from '../../playwright.config.js';
 import { signSession } from '../../src/lib/session.js';
 
-export const BASE = 'http://127.0.0.1:8789';   // playwright.config.js 의 PORT
+export const BASE = `http://127.0.0.1:${PORT}`;
 const ADMIN_EMAIL = 'boot@gvcs-mg.org';
 const SESSION_TTL_SEC = 3_600;
 const VIEWPORT = Object.freeze({
@@ -14,8 +15,11 @@ const VIEWPORT = Object.freeze({
 const IGNORED_CONSOLE = [/accounts\.google\.com/, /\[GSI_LOGGER\]/, /Cross-Origin-Opener-Policy/];
 
 async function sessionValue() {
-  const secret = /^SESSION_SECRET=(.+)$/m.exec(readFileSync(new URL('../../.dev.vars', import.meta.url), 'utf8'))?.[1]?.trim();
+  const vars = readFileSync(new URL('../../.dev.vars', import.meta.url), 'utf8');
+  const secret = /^SESSION_SECRET=(.+)$/m.exec(vars)?.[1]?.trim();
+  const admins = /^ADMIN_EMAILS=(.+)$/m.exec(vars)?.[1] ?? '';
   if (!secret) throw new Error('.dev.vars 에 SESSION_SECRET 이 없습니다(HANDOFF 2절 로컬 확인 방법).');
+  if (!admins.split(',').map((e) => e.trim()).includes(ADMIN_EMAIL)) throw new Error(`.dev.vars 의 ADMIN_EMAILS 에 ${ADMIN_EMAIL} 을 넣어 주십시오.`);
   return signSession(ADMIN_EMAIL, secret, SESSION_TTL_SEC);
 }
 
@@ -73,23 +77,27 @@ export async function openOperator(browser, court, errors, label = '운영자') 
   return page;
 }
 
-/** 부심 — PIN 으로 참여하고 자리를 고른다. */
-export async function openJudge(browser, court, seat, errors) {
+/** 부심 — PIN 으로 참여하고 자리를 고른다. prepare(page)는 페이지를 열기 전에 부른다(WebSocket 가로채기 등). */
+export async function openJudge(browser, court, seat, errors, { prepare } = {}) {
   const page = await openPage(browser, 'judge', `부심 ${seat}`, errors);
+  await prepare?.(page);
   await joinWithPin(page, `/c/${court.code}`, court.judgePin);
   await page.getByRole('button', { name: new RegExp(`^부심 ${seat} — `) }).click();
   await expect(page.locator('.seat-badge')).toHaveText(`부심 ${seat}`);
   return page;
 }
 
-/** 전광판 — 링크만으로 열리고(로그인 없음, C-123) '시작'으로 소리를 켠다. */
-export async function openBoard(browser, court, errors, label = '전광판') {
+/** 전광판 — 링크만으로 열리고(로그인 없음, C-123) '시작'으로 소리를 켠다. 운영자 콘솔 목록의 이름(C-70)도 돌려준다. */
+export async function openNamedBoard(browser, court, errors, label = '전광판') {
   const page = await openPage(browser, 'board', label, errors);
   await page.goto(`/b/${court.boardKey}`);
+  const name = (await page.locator('.board-name').textContent()).split(' — ')[0];
   await page.getByRole('button', { name: '시작' }).click();
   await expect(page.locator('.start')).toHaveCount(0);
-  return page;
+  return { page, name };
 }
+
+export const openBoard = async (browser, court, errors, label) => (await openNamedBoard(browser, court, errors, label)).page;
 
 /**
  * 대회 관리 화면 — 합성 관리자 세션 쿠키를 넣고 연다. Chrome 프로토콜은 http 주소에 `__Host-` 쿠키를 넣지 못하게 해서,

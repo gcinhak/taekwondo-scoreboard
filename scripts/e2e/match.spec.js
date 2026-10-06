@@ -62,6 +62,14 @@ test('E C-123 C-95 C-68 C-77 C-110 C-69 C-129 C-104 경기 하나를 처음부�
   await expect(hong.locator('.foot')).toContainText('감점 1');
   await expect(chung.locator('.score')).toHaveText('3');
 
+  // C-110 — Q 로 청 감점(홍 +1), Ctrl+Z 로 되돌리기
+  await op.locator('body').press('KeyQ');
+  await expect(chung.locator('.foot')).toContainText('감점 1');
+  await expect(hong.locator('.score')).toHaveText('2');
+  await op.locator('body').press('Control+KeyZ');
+  await expect(chung.locator('.foot')).toContainText('감점 0');
+  await expect(hong.locator('.score')).toHaveText('1');
+
   // 라운드 끝 — Space 정지, 보정으로 1초 남기고 다시 시작 → 끝나면 제시 승자를 Enter 로 확정(C-110)
   await op.locator('body').press('Space');
   await expect(board.locator('.centre .clock')).toHaveClass(/stopped/);
@@ -94,8 +102,11 @@ test('E C-123 C-95 C-68 C-77 C-110 C-69 C-129 C-104 경기 하나를 처음부�
   await expect(admin.getByRole('button', { name: `제${m1.number}경기 결과 고치기` })).toBeVisible();
 
   // C-104 — 확정 뒤 다음 경기 불러오기는 한 번 더 확인한다(앞 경기 확정을 더는 되돌릴 수 없다). 거절하면 그대로
-  op.once('dialog', (d) => d.dismiss());
+  const asked = [];
+  op.once('dialog', (d) => { asked.push(d.message()); return d.dismiss(); });
   await op.getByRole('button', { name: `제${m2.number}경기 불러오기` }).click();
+  await expect.poll(() => asked).toEqual([expect.stringContaining('확정을 더는 되돌릴 수 없습니다')]);
+  await op.waitForTimeout(500);   // 거절했으니 아무 명령도 가지 않았다 — 잠시 뒤에도 종료 화면 그대로
   await expect(board.locator('.overlay.final')).toBeVisible();
   op.once('dialog', (d) => d.accept());
   await op.getByRole('button', { name: `제${m2.number}경기 불러오기` }).click();
