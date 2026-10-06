@@ -2,14 +2,14 @@
 // 한 번 들어온 기기는 토큰으로 PIN 없이 같은 자리에 돌아온다(F-13). 재발급·대회 종료면 토큰을 지우고 PIN 을 다시 받는다.
 import { DEFAULT_KEYS, normalizeKeys, remapKey } from '/shared/judge-input.js';
 import { CLOSE, connect } from './conn.js';
-import { $, api, el, replace } from './dom.js';
+import { $, announce, el, replace } from './dom.js';
 import { createPad } from './judge-pad.js';
-import { joinView, seatView, settingsView, statusBar, waitView } from './judge-views.js';
-import { forgetToken, loadSetting, loadToken, saveSetting, saveToken } from './tokens.js';
+import { showJoin as showJoinFlow } from './join-flow.js';
+import { seatView, settingsView, statusBar, waitView } from './judge-views.js';
+import { forgetToken, loadSetting, loadToken, saveSetting } from './tokens.js';
 
 const courtCode = decodeURIComponent(location.pathname.split('/')[2] ?? '');
 const app = $('app');
-const PIN_RE = /^\d{6}$/;
 const SCORING_PHASES = new Set(['ready', 'round', 'round-end', 'rest', 'match-end']);
 const SEAT_ERRORS = Object.freeze({
   seat_taken: '다른 기기가 쓰고 있는 자리입니다.',
@@ -114,6 +114,7 @@ function onMessage(msg) {
     const sentAt = tests.get(msg.id);
     tests.delete(msg.id);
     state.testResult = sentAt === undefined ? '전송됨' : `전송됨 — 왕복 ${Math.round(performance.now() - sentAt)}ms`;
+    announce(state.testResult);
     return render();
   }
   if (msg.type === 'ack') return pad.onAck(msg);
@@ -155,29 +156,8 @@ function start() {
   });
 }
 
-async function join(pin) {
-  if (!PIN_RE.test(pin)) throw new Error('PIN 은 숫자 6자리입니다.');
-  try {
-    const r = await api('POST', '/api/join', { code: courtCode, role: 'judge', pin });
-    state.token = r.token;
-    saveToken('judge', courtCode, r.token);
-    start();
-  } catch (err) {
-    throw new Error(err.message ?? '참여하지 못했습니다.');
-  }
-}
-
-async function showJoin(notice) {
-  try {
-    const court = await api('GET', `/api/court/${encodeURIComponent(courtCode)}`);
-    replace(app, joinView({ court, notice, onSubmit: join }));
-  } catch (err) {
-    replace(app, el('main', { className: 'narrow' }, [
-      el('h1', { text: err.status === 404 ? '코트를 찾을 수 없습니다' : '코트를 확인하지 못했습니다' }),
-      el('p', { text: err.status === 404 ? '코트 코드를 확인하거나 대회 관리자에게 물어보세요.' : err.message }),
-      el('a', { text: '처음으로', attrs: { href: '/' } }),
-    ]));
-  }
+function showJoin(notice) {
+  return showJoinFlow({ app, courtCode, role: 'judge', notice, onJoined: (token) => { state.token = token; start(); } });
 }
 
 // 오조작 방지(F-44) — 화면 꺼짐 방지, 확대·뒤로가기 막기(당겨서 새로고침·스크롤은 CSS 의 touch-action·overscroll-behavior 가 막는다).

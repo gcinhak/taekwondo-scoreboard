@@ -1,14 +1,14 @@
 // 코트 WebSocket 연결(PRD §7.4). 부심·운영자·전광판 화면이 함께 쓴다. 판단 규칙은 /shared/conn-policy.js(시험됨).
 // - 열리면 hello(기기 토큰)를 보내고, 2초마다 beat — 3초 동안 아무것도 못 받으면 스스로 끊김으로 보고 다시 붙는다(S-20).
+//   '연결 정상'은 소켓이 열린 때가 아니라 서버가 전체 상태(welcome)를 보낸 때다(말없이 끊긴 연결·인증 실패를 정상으로 보이지 않게).
 // - 끊기면 즉시 → 0.5 → 1 → 2 → 5초 간격으로 포기하지 않고 다시 붙고, 네트워크가 돌아오면 바로 붙는다(S-21).
 // - 다시 붙으면 전체 상태(welcome)로 맞춘다. 순번이 건너뛰면 resync 를 청한다(S-22, C-56).
 // - 서버가 '다른 창에서 열림'(4000)·'재발급·대회 종료'(4001)·'권한 없음'(4003)으로 닫으면 다시 붙지 않는다.
-import { HEARTBEAT_MS, STALE_MS, retryDelay, seqAction } from '/shared/conn-policy.js';
+import { CLOSE, closeAction, retryDelay, seqAction, tickAction } from '/shared/conn-policy.js';
 
-export const CLOSE = Object.freeze({ replaced: 4000, reissued: 4001, unauthorized: 4003 });
-const FINAL_CODES = new Set(Object.values(CLOSE));
+export { CLOSE };
 const CHECK_MS = 500;
-const CONNECT_TIMEOUT_MS = 4_000;   // 연결 중(CONNECTING)에 이보다 오래 멈추면 버리고 다시 붙는다(응답 없는 공유기 — S-21)
+const SOCKET_STATE = Object.freeze({ [WebSocket.CONNECTING]: 'connecting', [WebSocket.OPEN]: 'open' });
 
 /**
  * 받은 뒤 흐른 시간을 재는 시계 — 기기 시계를 맞추거나(NTP) 사람이 바꿔도 흔들리지 않는다(D11).
@@ -58,8 +58,17 @@ export function connect({ path, hello = () => null, onView, onMessage = () => {}
     return onView(msg.view, { seq: msg.seq, at: msg.at, receivedAt: clientNow(), full, msg });
   }
 
+  let heard = false;   // 이 소켓으로 서버의 전체 상태(welcome)를 받았는지
+
   function handle(msg) {
     lastHeard = clientNow();
+    if (!heard && msg.type === 'welcome') {
+      heard = true;
+      attempt = 0;        // 서버가 답했을 때만 재접속 간격을 처음으로 — 말없는 연결이면 간격이 늘어난다(S-21)
+      onStatus('open');
+    } else if (!heard && msg.type !== 'error') {
+      askResync();        // 서버는 말하는데 전체 상태를 못 받았다(welcome 이 사라짐) — 다시 청해 연결 중에 멈추지 않게
+    }
     if (msg.type === 'welcome' || msg.type === 'patch') return handleView(msg);
     if (msg.type === 'ping') return send({ type: 'pong', t0: msg.t0, clientAt: Date.now() });
     return onMessage(msg);
@@ -76,7 +85,7 @@ export function connect({ path, hello = () => null, onView, onMessage = () => {}
     if (ws !== socket) return;
     ws = null;
     try { socket.close(); } catch { /* 이미 닫힘 */ }
-    if (FINAL_CODES.has(code)) {
+    if (closeAction(code) === 'final') {
       stop();
       onStatus('final', { code });
       return;
@@ -91,15 +100,14 @@ export function connect({ path, hello = () => null, onView, onMessage = () => {}
     onStatus('connecting');
     lastSeq = null;
     resyncAsked = false;
+    heard = false;
     const socket = new WebSocket(url());
     ws = socket;
     openedAt = clientNow();
     socket.addEventListener('open', () => {
-      attempt = 0;
       lastHeard = clientNow();
       const first = hello();
       if (first) send(first);
-      onStatus('open');
     });
     socket.addEventListener('message', (e) => {
       let msg;
@@ -115,25 +123,19 @@ export function connect({ path, hello = () => null, onView, onMessage = () => {}
     socket.addEventListener('close', (e) => drop(socket, e.code));
   }
 
-  // 하트비트와 끊김 판단(S-20) — 끊김은 0.5초마다 보고(3초 기준을 늦지 않게), beat 는 2초마다 보낸다.
+  // 하트비트와 끊김 판단(S-20) — 0.5초마다 본다(3초 기준을 늦지 않게). 판단은 conn-policy.js 의 tickAction(시험됨).
   let lastBeat = 0;
   const beat = setInterval(() => {
-    if (!ws) return;
     const now = clientNow();
-    if (ws.readyState === WebSocket.CONNECTING) {
-      if (now - openedAt > CONNECT_TIMEOUT_MS) drop(ws);
-      return;
-    }
-    if (ws.readyState !== WebSocket.OPEN) return;
-    if (now - lastHeard > STALE_MS) { drop(ws); return; }
-    if (now - lastBeat < HEARTBEAT_MS) return;
-    lastBeat = now;
-    send({ type: 'beat' });
+    const socket = ws ? SOCKET_STATE[ws.readyState] ?? 'closing' : null;
+    const action = tickAction({ socket, now, openedAt, lastHeard, lastBeat });
+    if (action === 'drop') drop(ws);
+    if (action === 'beat') { lastBeat = now; send({ type: 'beat' }); }
   }, CHECK_MS);
 
   const onOnline = () => {
     if (stopped) return;
-    if (ws?.readyState === WebSocket.OPEN) return;
+    if (ws?.readyState === WebSocket.OPEN && heard) return;
     if (ws) drop(ws);   // 연결 중에 멈춘 소켓은 버리고 바로 다시
     clearTimeout(retryTimer);
     retryTimer = null;

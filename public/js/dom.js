@@ -40,6 +40,12 @@ export function setText(node, text) {
   node.hidden = !text;
 }
 
+/** 화면 읽기 프로그램에 알릴 문구 — #app 밖의 고정 알림 칸(#announce, aria-live)에 넣는다. #app 은 통째로 다시 그려져 그 안의 status 는 읽히지 않을 수 있다. */
+export function announce(text) {
+  const node = document.getElementById('announce');
+  if (node) node.textContent = text;
+}
+
 /** JSON API 부르기 — 오류는 { error: { code, message } } 를 그대로 던진다(문구는 서버가 정한 한국어). */
 export async function api(method, path, body) {
   const init = { method, headers: {} };

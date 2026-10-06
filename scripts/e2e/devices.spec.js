@@ -1,6 +1,6 @@
 // 화면 종단 시험 E — 기기별 동작(PRD §13 C-119, C-124, C-126, C-67, C-115, C-131). 합성 이름만 쓴다(N-45).
 import { expect, test } from '@playwright/test';
-import { boardSide, createTournament, openBoard, openJudge, openNamedBoard, openOperator } from './helpers.js';
+import { boardSide, createTournament, openBoard, openJudge, openNamedBoard, openOperator, openPage } from './helpers.js';
 
 const PAIR = { chungName: '합성 청', chungTeam: '가상중', hongName: '합성 홍', hongTeam: '가상고' };
 
@@ -12,13 +12,19 @@ async function startMatch(op, match) {
   await expect(op.getByRole('region', { name: '시계' })).toContainText('진행');
 }
 
-/** 부심 창의 WebSocket 을 가운데서 이어 주다가, 켜면 서버의 확인(ack)만 버린다(C-124 — 서버 응답을 막는다). */
-function ackBlocker() {
-  const state = { drop: false };
+/**
+ * 부심 창의 WebSocket 을 가운데서 이어 준다. drop 을 켜면 서버의 확인(ack)만 버리고(C-124 — 서버 응답을 막는다),
+ * silent 를 켜면 서버에서 오는 것을 모두 버린다(S-20 — 말없이 끊긴 연결).
+ */
+function relay() {
+  const state = { drop: false, silent: false };
   const prepare = (page) => page.routeWebSocket(/\/ws\/court\//, (ws) => {
     const server = ws.connectToServer();
     ws.onMessage((m) => server.send(m));
-    server.onMessage((m) => { if (!(state.drop && JSON.parse(m).type === 'ack')) ws.send(m); });
+    server.onMessage((m) => {
+      if (state.silent || (state.drop && JSON.parse(m).type === 'ack')) return;
+      ws.send(m);
+    });
   });
   return { state, prepare };
 }
@@ -28,7 +34,7 @@ test('E C-124 C-126 C-119 부심 — 전송 확인·전송 실패, 좌우 바꾸
   const { court, matches } = await createTournament([PAIR]);
   const op = await openOperator(browser, court, errors);
   const board = await openBoard(browser, court, errors);
-  const blocker = ackBlocker();
+  const blocker = relay();
   const j1 = await openJudge(browser, court, 1, errors, { prepare: blocker.prepare });
   const j2 = await openJudge(browser, court, 2, errors);
   await startMatch(op, matches[0]);
@@ -121,4 +127,43 @@ test('E C-131 진단 — 자리별 왕복 지연과 이 경기의 측정값', as
   await expect(diag.locator('.diag-lines dt').first()).toBeVisible();
   expect(await diag.locator('.diag-lines dd').count()).toBeGreaterThan(0);
   expect(errors).toEqual([]);
+});
+
+test('E S-20 S-21 말없이 끊긴 연결 — 3초 뒤 끊김으로 보고 입력을 막고, 다시 이어지면 스스로 붙는다', async ({ browser }) => {
+  const errors = [];
+  const { court } = await createTournament([PAIR]);
+  const link = relay();
+  const judge = await openJudge(browser, court, 1, errors, { prepare: link.prepare });
+
+  link.state.silent = true;
+  await expect(judge.getByRole('alert').filter({ hasText: '연결이 끊겼습니다' })).toBeVisible({ timeout: 6_000 });
+  await judge.waitForTimeout(4_000);   // 다시 붙어도(소켓은 열려도) 서버가 말이 없으면 정상으로 돌아가지 않는다
+  await expect(judge.locator('.status-bar .conn')).not.toHaveText('연결 정상');
+  link.state.silent = false;
+
+  await expect(judge.locator('.status-bar .conn')).toHaveText('연결 정상', { timeout: 10_000 });
+  await expect(judge.locator('.seat-badge')).toHaveText('부심 1');   // 같은 자리로 돌아온다(F-13)
+  expect(errors).toEqual([]);
+});
+
+test('E C-123 F-13 참여 흐름 — 틀린 PIN 은 알리고, 맞으면 들어가며, 나가면 PIN 화면으로', async ({ browser }) => {
+  const errors = [];
+  const { court } = await createTournament([PAIR]);
+  const op = await openPage(browser, 'operator', '운영자', errors);
+  await op.goto(`/op/${court.code}`);
+  await expect(op.getByRole('heading', { name: '1코트' })).toBeVisible();
+
+  await op.locator('#pin').fill(court.judgePin);   // 부심 PIN 으로는 운영자가 될 수 없다
+  await op.getByRole('button', { name: '참여' }).click();
+  await expect(op.locator('#pin-error')).toHaveText('PIN이 맞지 않습니다.');
+  await op.locator('#pin').fill(court.operatorPin);
+  await op.getByRole('button', { name: '참여' }).click();
+  await expect(op.getByRole('region', { name: '시계' })).toBeVisible();
+
+  await op.reload();   // 토큰으로 PIN 없이 돌아온다(F-13)
+  await expect(op.getByRole('region', { name: '시계' })).toBeVisible();
+  op.once('dialog', (d) => d.accept());
+  await op.getByRole('button', { name: '이 기기에서 나가기' }).click();
+  await expect(op.locator('#pin')).toBeVisible();
+  expect(errors.filter((e) => !e.includes('403'))).toEqual([]);   // 틀린 PIN 의 403 응답은 브라우저가 콘솔에 남긴다
 });

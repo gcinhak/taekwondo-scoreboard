@@ -538,6 +538,28 @@ describe('C-76 운영자의 경기 정보 수정·번외 경기 (F-50 — 자기
     expect(patch.view.queue[0]).toMatchObject({ id: row.id, extra: true });
   });
 
+  it('프리셋을 고르지 않고 이름만 고치면 지금 프리셋(기본이 아니어도)을 그대로 둔다', async () => {
+    const { court, op } = await readyCourt();
+    const presetId = await shortPreset(court);
+    await env.DB.prepare('UPDATE matches SET preset_id = ? WHERE id = ?').bind(presetId, court.m2).run();
+
+    expect((await cmd(op, { type: 'edit-match', matchId: court.m2, chungName: '합성선수 청나' })).ok).toBe(true);
+
+    expect(await rowOf(court.m2)).toMatchObject({ chung_name: '합성선수 청나', chung_team: '가상중', preset_id: presetId });
+  });
+
+  it('C-53 같은 번호의 번외 경기 명령을 두 번 보내도 경기는 하나만 생긴다', async () => {
+    const { court, op } = await readyCourt();
+
+    op.send({ type: 'cmd', id: 'extra-1', command: { type: 'extra-match', division: '합성 시범' } });
+    op.send({ type: 'cmd', id: 'extra-1', command: { type: 'extra-match', division: '합성 시범' } });
+
+    expect(await op.take((m) => m.type === 'ack' && m.id === 'extra-1')).toMatchObject({ ok: true });
+    expect(await op.take((m) => m.type === 'ack' && m.id === 'extra-1')).toMatchObject({ ok: true, duplicate: true });
+    const { n } = await env.DB.prepare("SELECT COUNT(*) AS n FROM matches WHERE court_id = ? AND division = '합성 시범'").bind(court.c).first();
+    expect(n).toBe(1);
+  });
+
   it('칸이 너무 길면 거부한다', async () => {
     const { op } = await readyCourt();
 

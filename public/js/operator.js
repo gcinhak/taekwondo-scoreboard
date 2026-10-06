@@ -5,16 +5,15 @@ import { boardAlertKeys, boardAlerts, hasNewKey, mergeBoards } from '/shared/boa
 import { clockAt } from '/shared/display.js';
 import { clockLabel } from '/shared/timer.js';
 import { CLOSE, clientNow, connect } from './conn.js';
-import { $, api, button, el, replace } from './dom.js';
-import { joinView } from './judge-views.js';
+import { $, announce, button, el, replace } from './dom.js';
+import { showJoin as showJoinFlow } from './join-flow.js';
 import { adjustDialog, matchInfoDialog, resultDialog, settingsDialog } from './operator-dialogs.js';
 import { boardsPanel, diagPanel, eventList, queuePanel, roundsTable, seatsPanel } from './operator-lists.js';
 import { clockPanel, phasePanel, scorePanel } from './operator-panels.js';
-import { forgetToken, loadToken, saveToken } from './tokens.js';
+import { forgetToken, loadToken } from './tokens.js';
 
 const courtCode = decodeURIComponent(location.pathname.split('/')[2] ?? '');
 const app = $('app');
-const PIN_RE = /^\d{6}$/;
 const TICK_MS = 100;
 const LIGHT_REFRESH_MS = 250;
 const TOAST_MS = 4_000;
@@ -35,6 +34,7 @@ let cmdCounter = 0;
 
 function toast(text, tone = 'bad') {
   state.toast = text;
+  announce(text);
   state.toastTone = tone;
   render();
   clearTimeout(toast.timer);
@@ -100,6 +100,7 @@ function header(view) {
       disabled: !m || view.phase !== 'ready' || state.events.length > 0,
     }),
     button('부심 설정…', () => settingsDialog({ settings: view.settings, act }), { disabled: !view?.match || view.running }),
+    button('이 기기에서 나가기', leave, { className: 'danger' }),
   ]);
 }
 
@@ -251,27 +252,18 @@ function start() {
   });
 }
 
-async function join(pin) {
-  if (!PIN_RE.test(pin)) throw new Error('PIN 은 숫자 6자리입니다.');
-  try {
-    const r = await api('POST', '/api/join', { code: courtCode, role: 'operator', pin });
-    state.token = r.token;
-    saveToken('operator', courtCode, r.token);
-    start();
-  } catch (err) {
-    throw new Error(err.message ?? '들어가지 못했습니다.');
-  }
+function showJoin(notice) {
+  return showJoinFlow({
+    app, courtCode, role: 'operator', label: '운영자 PIN (숫자 6자리)', notice, onJoined: (token) => { state.token = token; start(); },
+  });
 }
 
-async function showJoin(notice) {
-  try {
-    const court = await api('GET', `/api/court/${encodeURIComponent(courtCode)}`);
-    replace(app, joinView({ court, notice, onSubmit: join, label: '운영자 PIN (숫자 6자리)' }));
-  } catch (err) {
-    replace(app, el('main', { className: 'narrow' }, [
-      el('h1', { text: err.status === 404 ? '코트를 찾을 수 없습니다' : '코트를 확인하지 못했습니다' }), el('a', { text: '처음으로', attrs: { href: '/' } }),
-    ]));
-  }
+/** 이 기기에서 나가기 — 기기 토큰을 지우고 PIN 화면으로(예비 기기를 정리할 때). 경기는 서버에 그대로 있다. */
+function leave() {
+  if (!window.confirm('이 기기에서 나가면 운영자 PIN 을 다시 넣어야 합니다. 나갈까요? (경기는 그대로 이어집니다)')) return;
+  forgetToken('operator', courtCode);
+  conn?.close();
+  location.reload();
 }
 
 if (state.token) start();

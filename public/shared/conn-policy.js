@@ -20,3 +20,25 @@ export function seqAction(lastSeq, seq) {
   if (seq <= lastSeq) return 'stale';
   return seq === lastSeq + 1 ? 'apply' : 'resync';
 }
+
+export const CONNECT_TIMEOUT_MS = 4_000;   // 연결 중(CONNECTING)에 이보다 오래 멈추면 버리고 다시 붙는다(응답 없는 공유기 — S-21)
+
+/** 서버가 이 코드로 닫으면 다시 붙지 않는다 — 다른 창에서 열림·재발급(대회 종료)·권한 없음. */
+export const CLOSE = Object.freeze({ replaced: 4000, reissued: 4001, unauthorized: 4003 });
+const FINAL_CODES = new Set(Object.values(CLOSE));
+
+/**
+ * 0.5초마다의 하트비트 판단(S-20, S-21). 연결 중에 오래 멈췄거나 열린 뒤 3초 넘게 소식이 없으면 버리고(drop),
+ * 마지막 beat 뒤 간격이 지났으면 beat 를 보낸다. 소켓이 없거나 닫히는 중이면 닫힘 처리에 맡긴다.
+ * @param {{ socket: 'connecting'|'open'|'closing'|null, now: number, openedAt: number, lastHeard: number, lastBeat: number }} s
+ * @returns {'drop'|'beat'|'none'}
+ */
+export function tickAction({ socket, now, openedAt, lastHeard, lastBeat }) {
+  if (socket === 'connecting') return now - openedAt > CONNECT_TIMEOUT_MS ? 'drop' : 'none';
+  if (socket !== 'open') return 'none';
+  if (now - lastHeard > STALE_MS) return 'drop';
+  return now - lastBeat >= HEARTBEAT_MS ? 'beat' : 'none';
+}
+
+/** 닫혔을 때 — 최종 코드면 다시 붙지 않고(final), 그 밖이면 다시 붙는다(retry — S-21). */
+export const closeAction = (code) => (FINAL_CODES.has(code) ? 'final' : 'retry');
