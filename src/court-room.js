@@ -6,7 +6,8 @@
 // - 하트비트가 3초 끊기면 서버도 그 기기를 끊긴 것으로 본다(S-20).
 // 경기 규칙·판정은 public/shared/match.js 가 하고, 여기서는 저장·알람·방송·자리·D1 기록만 한다.
 import { DurableObject } from 'cloudflare:workers';
-import { addSample, createSync, toServerTime } from '../public/shared/clock-sync.js';
+import { addSample, createSync, isReliable, toServerTime } from '../public/shared/clock-sync.js';
+import { createMetrics, observeLink, observeOutcome, observePress, report, toStored } from '../public/shared/metrics.js';
 import { apply, createMatch, nextAlarm, tick, view } from '../public/shared/match.js';
 import { WT_2026_06, validatePreset } from '../public/shared/preset.js';
 import { parseClientMessage, viewFor } from '../public/shared/protocol.js';
@@ -186,8 +187,26 @@ export class CourtRoom extends DurableObject {
   async revive(device, now) {
     const seat = device ? seatOf(this.room.seats, device) : null;
     if (seat === null || this.room.seats[seat].connected) return;
-    this.room = { ...this.room, seats: markConnected(this.room.seats, device, now) };
+    this.room = { ...this.room, seats: markConnected(this.room.seats, device, now), metrics: this.linkMetrics(this.room.metrics, seat, true, now) };
     await this.publish([], now);
+  }
+
+  /** 자리 연결 변화를 이 경기의 측정에 더한다 — 불러온 경기가 있을 때만(F-74). */
+  linkMetrics(metrics, seat, connected, now) {
+    return this.room.match ? observeLink(metrics ?? createMetrics(), { seat, connected, now }) : metrics;
+  }
+
+  /** 운영자 진단 자료(F-64, F-60, J-12) — 자리별 왕복 지연(가장 짧은 표본)·시각 보정 신뢰 여부와 이 경기의 측정 보고. */
+  diag() {
+    const seats = {};
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment();
+      const seat = att?.device ? seatOf(this.room.seats, att.device) : null;
+      if (seat === null) continue;
+      const rtts = (att.sync?.samples ?? []).map((s) => s.rtt);
+      seats[seat] = { rtt: rtts.length ? Math.min(...rtts) : null, reliable: att.sync ? isReliable(att.sync) : false };
+    }
+    return { seats, match: report(this.room.metrics ?? createMetrics()) };
   }
 
   webSocketClose(ws) { return this.serial(() => this.sweep(Date.now(), ws)); }
@@ -205,11 +224,12 @@ export class CourtRoom extends DurableObject {
       if (!att?.authed && now - (att?.openedAt ?? now) > HELLO_TIMEOUT_MS) ws.close(CLOSE_UNAUTHORIZED, 'no hello');
       if (ws !== closing && att?.device && now - att.lastSeen <= STALE_MS) live.add(att.device);
     }
-    const stale = Object.values(this.room.seats).filter((s) => s.connected && !live.has(s.device)).map((s) => s.device);
-    const seats = stale.reduce((acc, device) => markDisconnected(acc, device, now), this.room.seats);
+    const staleSeats = Object.entries(this.room.seats).filter(([, s]) => s.connected && !live.has(s.device));
+    const seats = staleSeats.reduce((acc, [, s]) => markDisconnected(acc, s.device, now), this.room.seats);
     const boardsSeen = boardsKey(this.boards(now, closing));
-    if (stale.length === 0 && boardsSeen === this.room.boardsSeen) return;
-    this.room = { ...this.room, seats, boardsSeen };   // 전광판이 끊기거나 소리가 바뀌어도 운영자에게 알린다(C-130)
+    if (staleSeats.length === 0 && boardsSeen === this.room.boardsSeen) return;
+    const metrics = staleSeats.reduce((m, [n]) => this.linkMetrics(m, Number(n), false, now), this.room.metrics);   // 끊김 횟수·시간(F-74)
+    this.room = { ...this.room, seats, boardsSeen, metrics };   // 전광판이 끊기거나 소리가 바뀌어도 운영자에게 알린다(C-130)
     await this.publish([], now, closing);
   }
 
@@ -387,7 +407,7 @@ export class CourtRoom extends DurableObject {
     const ctx = { connectedJudges: connectedJudges(this.room.seats, match.settings.judges) };
     const r = apply(match, command, now, ctx);
     if (r.error) return { error: r.error };
-    await this.commit({ match: r.state }, r.out, now, key);
+    await this.commit({ match: r.state }, r.out, now, key, command.type === 'press' ? command : null);
     return {};
   }
 
@@ -414,11 +434,14 @@ export class CourtRoom extends DurableObject {
   }
 
   /** 상태를 바꾸고 저장·알람·방송한 뒤, 경기 결과를 D1 에 맞춘다(실패하면 알람으로 다시). */
-  async commit(changes, out, now, key) {
+  /** pressed — 이 변경을 낸 부심 누름(있으면). 누름·이벤트·알림을 이 경기의 측정에 더한다(F-74). */
+  async commit(changes, out, now, key, pressed = null) {
     const finalNow = changes.match.phase === 'final';
     const synced = this.room.resultSynced && (this.room.match?.phase === 'final') === finalNow;
     const recentIds = key ? this.remember(key) : this.room.recentIds;
-    this.room = { ...this.room, ...changes, recentIds, resultSynced: synced };
+    const base = changes.metrics ?? this.room.metrics ?? createMetrics();
+    const metrics = observeOutcome(pressed ? observePress(base, pressed) : base, { out, pressedAt: pressed?.pressedAt, now });
+    this.room = { ...this.room, ...changes, metrics, recentIds, resultSynced: synced };
     await this.publish(out, now);
     await this.scheduleAlarm(now);
     await this.syncResult(now);
@@ -465,10 +488,11 @@ export class CourtRoom extends DurableObject {
     if (!cache.has('view')) cache.set('view', match ? view(match, now) : null);
     const seatsShown = Object.fromEntries(Object.entries(seats).map(([seat, s]) => [seat, { connected: s.connected, since: s.since }]));
     if (att.role === 'operator' && !cache.has('boards')) cache.set('boards', this.boards(now));
+    if (att.role === 'operator' && !cache.has('diag')) cache.set('diag', this.diag());
     return viewFor(att.role, cache.get('view'), {
       meta, court: court ?? null, next: queue[0] ?? null,
       seat: att.device ? seatOf(seats, att.device) : null, input: inputWindow(match, now), seats: seatsShown, queue,
-      boards: cache.get('boards'), flipped: this.room.boards[att.boardId]?.flipped === true, presets: this.room.presets ?? [],
+      boards: cache.get('boards'), flipped: this.room.boards[att.boardId]?.flipped === true, presets: this.room.presets ?? [], diag: cache.get('diag'),
     });
   }
 
@@ -541,7 +565,7 @@ export class CourtRoom extends DurableObject {
     }
     await this.refreshQueue();
     const match = createMatch({ id: row.id, preset: presetOf(row.rules) });
-    await this.commit({ match, meta: metaOf(row) }, [], now, key);
+    await this.commit({ match, meta: metaOf(row), metrics: createMetrics() }, [], now, key);   // 측정은 경기마다 새로
     return {};
   }
 
@@ -549,7 +573,8 @@ export class CourtRoom extends DurableObject {
   async persistResult(match, now) {
     const db = this.env.DB;
     await db.batch([
-      db.prepare(`UPDATE matches SET status = 'done', result = ?, ended_at = ? WHERE id = ?`).bind(JSON.stringify(resultOf(match)), now, match.id),
+      db.prepare(`UPDATE matches SET status = 'done', result = ?, ended_at = ?, metrics = ? WHERE id = ?`)
+        .bind(JSON.stringify(resultOf(match)), now, JSON.stringify(toStored(this.room.metrics ?? createMetrics())), match.id),
       db.prepare('DELETE FROM match_events WHERE match_id = ?').bind(match.id),
       ...match.events.map((e, i) => db.prepare('INSERT INTO match_events (match_id, seq, event) VALUES (?, ?, ?)').bind(match.id, i + 1, JSON.stringify(e))),
     ]);

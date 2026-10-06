@@ -97,6 +97,11 @@ export function report(m) {
   };
 }
 
+/** D1 에 남길 모양 — 개수와 표본만(진행 중 상태 — 최근 누름·끊긴 자리 — 는 버린다). mergeMetrics 가 다시 읽는다. */
+export const toStored = (m) => ({
+  ...Object.fromEntries(COUNT_KEYS.map((k) => [k, m[k]])), ...Object.fromEntries(SAMPLE_KEYS.map((k) => [k, m[k]])),
+});
+
 /** 여러 경기의 기록을 합친다(대회 단위). 진행 중 상태(최근 누름·끊긴 자리)는 버린다. */
 export function mergeMetrics(list) {
   return list.reduce((acc, m) => ({

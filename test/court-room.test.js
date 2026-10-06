@@ -252,6 +252,44 @@ describe('경기 진행 (C-29, C-54, C-125)', () => {
   });
 });
 
+describe('F-74 측정 기록과 F-64 진단 (계획 Task 20 — C-83, C-117, C-131)', () => {
+  it('부심 누름과 정족수 인정이 이 경기의 측정에 잡히고, 운영자 진단 자료에 자리별 왕복·신뢰 여부가 있다', async () => {
+    const { op, j1, j2 } = await readyCourt();
+    await cmd(op, { type: 'start' });
+
+    await press(j1, 'chung', 'body');
+    await press(j2, 'chung', 'body');
+    op.send({ type: 'resync' });
+
+    const { diag } = (await op.take((m) => m.type === 'welcome')).view;
+    expect(diag.match).toMatchObject({ presses: 2, recognized: 1, pressLatency: { count: 2 }, quorumDelay: { count: 1 } });
+    expect(diag.seats['1']).toEqual({ rtt: null, reliable: false });   // 시험 기기는 ping 에 답하지 않는다 — 표본 없음
+  });
+
+  it('C-117 시험 입력은 측정에도 잡히지 않는다', async () => {
+    const { op, j1 } = await readyCourt();
+
+    j1.send({ type: 'test-press', id: 'tp-m', button: 'head' });
+    await op.take((m) => m.type === 'test');
+    op.send({ type: 'resync' });
+
+    expect((await op.take((m) => m.type === 'welcome')).view.diag.match.presses).toBe(0);
+  });
+
+  it('C-83 경기를 확정하면 측정 기록이 결과와 함께 D1 에 남고, 이름·PIN·키는 들어 있지 않다', async () => {
+    const { court, op, j1, j2 } = await readyCourt();
+    await cmd(op, { type: 'start' });
+    await press(j1, 'chung', 'head');
+    await press(j2, 'chung', 'head');
+
+    await cmd(op, { type: 'confirm-match', resultType: 'RSC', winner: 'chung' });
+
+    const { metrics } = await env.DB.prepare('SELECT metrics FROM matches WHERE id = ?').bind(court.m1).first();
+    expect(JSON.parse(metrics)).toMatchObject({ presses: 2, recognized: 1 });
+    expect(metrics).not.toMatch(/합성선수|가상|111111|222222/);
+  });
+});
+
 describe('알람과 재접속 (T-03, C-34)', () => {
   it('T-03 시계 만료는 서버 알람이 판정하고 전광판에 버저 신호를 보낸다', async () => {
     const { court, op } = await readyCourt();

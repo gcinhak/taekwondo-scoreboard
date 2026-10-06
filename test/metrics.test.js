@@ -1,7 +1,7 @@
 // 측정 기록(public/shared/metrics.js) — 계획 Task 20, PRD F-74, §7.2, §12, C-83, C-117.
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_SAMPLES, createMetrics, mergeMetrics, observeLink, observeOutcome, observePress, report, summarize,
+  MAX_SAMPLES, createMetrics, mergeMetrics, observeLink, observeOutcome, observePress, report, summarize, toStored,
 } from '../public/shared/metrics.js';
 
 const T = 1_000_000;
@@ -90,6 +90,15 @@ describe('C-83 대회 단위로 합치기, 이름 없음', () => {
     expect(r.presses).toBe(3);
     expect(r.pressLatency.count).toBe(3);
     expect(r.repress.count).toBe(1);
+  });
+
+  it('D1 에 남기는 모양은 개수와 표본만이고, 다시 합칠 수 있다', () => {
+    const m = observeLink(observePress(createMetrics(), press(1, T)), { seat: 2, connected: false, now: T });
+    const stored = toStored(m);
+
+    expect(Object.keys(stored)).not.toContain('recent');
+    expect(Object.keys(stored)).not.toContain('downSince');
+    expect(report(mergeMetrics([JSON.parse(JSON.stringify(stored))]))).toMatchObject({ presses: 1, disconnects: 1 });
   });
 
   it('보고에는 숫자만 있다 — 선수 이름·PIN·키·토큰이 들어갈 칸이 없다', () => {

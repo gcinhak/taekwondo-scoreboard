@@ -131,9 +131,9 @@ const seatsForJudge = (seats = {}) => Object.fromEntries(Object.entries(seats).m
  * 모든 역할에 코트·대회 이름(court)과 다음 경기(next — 대기 화면, F-24·F-48)를 준다.
  * @param {'operator'|'judge'|'board'} role
  * @param {object|null} view match.view() 결과(경기가 없으면 null)
- * 전광판에는 그 전광판의 좌우(flipped), 운영자에게는 전광판 목록(boards — F-66)과 프리셋 이름(presets — 경기 정보 고치기, F-50)을 더한다.
+ * 전광판에는 그 전광판의 좌우(flipped), 운영자에게는 전광판 목록(boards — F-66), 프리셋 이름(presets — F-50), 진단 자료(diag — F-64)를 더한다.
  * @param {{meta:object|null, court?:object|null, next?:object|null, seat?:number|null, input?:object, seats?:object, queue?:object[],
- *   flipped?:boolean, boards?:object[], presets?:{id:string,name:string}[]}} ctx
+ *   flipped?:boolean, boards?:object[], presets?:{id:string,name:string}[], diag?:object}} ctx
  */
 export function viewFor(role, view, ctx) {
   const shared = { match: ctx.meta ?? null, court: ctx.court ?? null, next: ctx.next ?? null };
@@ -144,6 +144,8 @@ export function viewFor(role, view, ctx) {
     return { ...shared, phase, round, running, ...mine, judges: settings.judges, solo: settings.solo, input: ctx.input };
   }
   const base = view ? { ...shared, ...view } : { ...shared, phase: 'idle' };
-  if (role === 'operator') return { ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [], boards: ctx.boards ?? [], presets: ctx.presets ?? [] };
+  if (role === 'operator') {
+    return { ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [], boards: ctx.boards ?? [], presets: ctx.presets ?? [], diag: ctx.diag ?? null };
+  }
   return { ...base, flipped: ctx.flipped === true };
 }
