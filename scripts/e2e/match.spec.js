@@ -48,7 +48,9 @@ test('E C-123 C-95 C-68 C-77 C-110 C-69 C-129 C-104 경기 하나를 처음부�
   await expect(chung.locator('.score')).toHaveText('3');
 
   // C-77 — 사유를 골라 홍 주먹 추가 → 전광판에 곧바로, 이벤트 목록에 사유
-  await op.getByRole('combobox', { name: '정정 사유' }).selectOption('오입력');
+  const reasons = op.getByRole('radiogroup', { name: '정정 사유' });
+  await reasons.getByText('오입력', { exact: true }).click();   // 배지(라디오) — 글자 알약을 누른다
+  await expect(reasons.getByRole('radio', { name: '오입력' })).toBeChecked();
   await op.getByRole('button', { name: '홍 주먹 추가' }).click();
   await expect(hong.locator('.score')).toHaveText('1');
   const events = op.getByRole('region', { name: '경기 기록' });

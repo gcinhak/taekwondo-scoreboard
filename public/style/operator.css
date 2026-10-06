@@ -1,118 +1,243 @@
-/* 운영자 콘솔(F-50~F-66) — 노트북(1366×768 이상) 기준. 운영자는 화면보다 주심을 보므로 시계·시작/정지·감점은 크고 고정된 자리에 둔다. */
-body.page-operator { background: #f4f4f4; }
-.top-bar { display: flex; gap: 1rem; align-items: center; padding: 0.5rem 1rem; background: var(--ink); color: #fff; }
-.top-bar .match { flex: 1; }
-.top-bar .conn.open { color: #6fdc8c; }
-.top-bar .guide { color: #9ec5ff; font-size: 0.85rem; }
-.top-bar button { min-height: 2.25rem; }
-.toast { margin: 0; padding: 0.5rem 1rem; font-weight: 700; background: #fff3cd; color: #5a3d00; }
-.toast.bad { background: #fde2e1; color: #7a1a14; }
+/* 기록원 화면(F-50~F-66) — 노트북(1366×768 이상) 기준. 기록원은 화면보다 주심을 보므로 시계·시작/정지·감점은 크고 늘 같은 자리에 둔다.
+   세 칸이 화면 높이를 꽉 채우고(페이지 스크롤 없음) 칸마다 넘치면 그 칸 안에서만 스크롤한다 — 경기 기록도 가운데 칸 안에 있다.
+   색 묶음(--bg·--panel·--line …)은 관리 화면·첫 화면과 함께 base.css 에 있다. 현장 기기 화면(부심·전광판)처럼 머리 줄만 어둡다. */
+html, body.page-operator { height: 100%; }
+.page-operator .app { height: 100dvh; display: flex; flex-direction: column; overflow-y: auto; }
+.page-operator .loading { margin: auto; }
 
-.console {
-  display: grid; gap: 0.75rem; padding: 0.75rem;
-  grid-template-columns: minmax(16rem, 1fr) minmax(28rem, 2.2fr) minmax(16rem, 1fr);
-  grid-template-areas: "left mid right" "bottom bottom bottom";
+/* 조작 요소 — base.css 보다 가볍게(관리 화면과 같은 모양). 단축키는 kbd 꼬리표로. */
+.page-operator button {
+  min-height: 2.4rem; padding: 0.4rem 0.9rem; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: var(--panel); color: var(--ink); font-weight: 600;   /* 전환 효과 없음 — 보기가 올 때마다 DOM 을 새로 만들어 전환이 깜박임이 된다 */
 }
-.console.locked { opacity: 0.55; pointer-events: none; }   /* 끊긴 동안 조작을 잠근다 — 쌓아 두지 않는다(D10) */
-.col-left { grid-area: left; display: grid; gap: 0.75rem; align-content: start; }
-.col-mid { grid-area: mid; display: grid; gap: 0.75rem; align-content: start; }
-.col-right { grid-area: right; display: grid; gap: 0.75rem; align-content: start; }
-.col-bottom { grid-area: bottom; }
-.panel { background: #fff; border: 1px solid var(--line); border-radius: var(--radius); padding: 0.75rem; }
-.panel h2 { margin: 0 0 0.5rem; font-size: 1rem; }
-.panel h3 { margin: 0.75rem 0 0.25rem; font-size: 0.9rem; color: var(--muted); }
+.page-operator button:hover:not(:disabled) { background: var(--panel-2); border-color: #9aa1ad; }
+.page-operator button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+.page-operator button.primary:hover:not(:disabled) { background: #2a303c; border-color: #2a303c; }
+.page-operator button.danger { background: var(--panel); border-color: var(--bad-ink); color: var(--bad-ink); }
+.page-operator button.danger:hover:not(:disabled) { background: var(--bad-bg); }
+.page-operator button kbd {
+  font: inherit; font-size: 0.72em; font-weight: 600; margin-left: 0.4em; padding: 0.08em 0.45em; border-radius: 5px;
+  background: rgba(21, 25, 34, 0.08); color: inherit; vertical-align: 0.08em; white-space: nowrap;
+}
+.page-operator button.primary kbd, .page-operator button.big kbd { background: rgba(255, 255, 255, 0.22); }
+.page-operator input, .page-operator select, .page-operator textarea { padding: 0.5rem 0.65rem; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; }
+.page-operator input:focus-visible, .page-operator select:focus-visible, .page-operator textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--focus); }
 
-/* 시계 */
-.clock-panel { text-align: center; }
-.clock-panel .phase { margin: 0; font-weight: 700; }
-.clock-panel .clock { margin: 0.25rem 0; font-size: 4.5rem; font-weight: 900; line-height: 1; }
+/* 머리 줄 — 코트·경기, 안내, 연결 상태, 경기 설정 */
+.top-bar { flex: none; display: flex; gap: 0.75rem; align-items: center; padding: 0.5rem 1rem; background: var(--ink); color: #fff; }
+.top-bar > strong { padding: 0.15rem 0.6rem; border-radius: 6px; background: rgba(255, 255, 255, 0.14); font-size: 0.95rem; white-space: nowrap; }
+.top-bar .match { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.top-bar .guide { color: rgba(255, 255, 255, 0.7); font-size: 0.85rem; white-space: nowrap; }
+.top-bar .guide:hover { color: #fff; }
+.top-bar .conn { font-size: 0.88rem; padding: 0.15rem 0.65rem 0.15rem 0.5rem; border-radius: 999px; background: rgba(255, 255, 255, 0.1); white-space: nowrap; }
+.top-bar .conn.open { color: #7fe39a; }
+.top-bar .conn.connecting { color: #ffd166; }
+.top-bar .conn.down, .top-bar .conn.final { color: #ff9b94; }
+.top-bar button { min-height: 2.1rem; padding: 0.25rem 0.75rem; font-size: 0.9rem; background: rgba(255, 255, 255, 0.1); border-color: rgba(255, 255, 255, 0.28); color: #fff; white-space: nowrap; }
+.top-bar button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.2); border-color: rgba(255, 255, 255, 0.45); }
+.top-bar button.danger { background: transparent; border-color: rgba(255, 155, 148, 0.55); color: #ff9b94; }
+.top-bar button.danger:hover:not(:disabled) { background: rgba(255, 155, 148, 0.15); }
+
+/* 경고 띠(F-63)와 알림 — 띠는 머리 아래 한 줄씩, 알림은 오른쪽 위에 떠 있다가 사라진다 */
+.page-operator .alert-band { flex: none; margin: 0; padding: 0.4rem 1rem; font-size: 0.95rem; }
+.page-operator .alert-band + .alert-band { border-top: 1px solid rgba(255, 255, 255, 0.3); }
+.toast {
+  position: fixed; top: 3.5rem; right: 1rem; z-index: 20; margin: 0; padding: 0.6rem 1rem; border-radius: 10px; font-weight: 600;
+  background: var(--warn-ink); color: #fff; box-shadow: var(--shadow); max-width: min(32rem, calc(100vw - 2rem));
+}
+.toast.bad { background: var(--bad-ink); }
+
+/* 세 칸 — 왼쪽 시계·진행·라운드 표, 가운데 점수·경기 기록, 오른쪽 부심·다음 경기·전광판·연결 점검 */
+.console {
+  flex: 1; min-height: 0; display: grid; gap: 0.75rem; padding: 0.75rem;
+  grid-template-columns: minmax(18rem, 1.15fr) minmax(28rem, 2.1fr) minmax(17rem, 1.1fr);
+  grid-template-areas: "left mid right";
+}
+/* 끊긴 동안 조작을 잠근다 — 쌓아 두지 않는다(D10). 칸의 스크롤은 살려 두어 잠긴 채로도 기록·전광판을 볼 수 있다 */
+.console.locked { opacity: 0.55; filter: grayscale(0.6); }
+.console.locked :is(button, select, input, textarea, summary, a) { pointer-events: none; }
+.col-left, .col-mid, .col-right { display: flex; flex-direction: column; gap: 0.75rem; min-height: 0; overflow-y: auto; padding: 2px; }
+.col-left { grid-area: left; }
+.col-mid { grid-area: mid; }
+.col-right { grid-area: right; }
+.col-left > *, .col-mid > *, .col-right > * { flex: none; }
+/* 시계 판은 왼쪽 칸 위에 붙어 진행·라운드 표가 길어져도 늘 보인다. ::after 는 판 아래 틈을 바탕색으로 가린다. */
+.col-left > .clock-panel { position: sticky; top: 0; z-index: 1; }
+.col-left > .clock-panel::after { content: ""; position: absolute; left: -2px; right: -2px; top: 100%; height: 0.75rem; background: var(--bg); }
+.col-mid > .events-panel { flex: 1 1 14rem; min-height: 14rem; display: flex; flex-direction: column; }
+.panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 0.85rem 1rem; box-shadow: 0 1px 2px rgba(16, 20, 28, 0.04); }
+.panel h2 { margin: 0 0 0.6rem; font-size: 0.95rem; }
+.panel h3 { margin: 0.8rem 0 0.3rem; font-size: 0.8rem; color: var(--muted); }
+.panel .row { gap: 0.4rem; }
+
+/* 시계(F-52) — 단계 알약은 색으로도 구분(N-06): 진행 초록, 휴식 파랑, 확정 필요 노랑, 경기 확정 먹 */
+.clock-panel { text-align: center; padding-top: 0.75rem; }
+.clock-panel .phase { display: inline-flex; margin: 0; padding: 0.15rem 0.75rem; border-radius: 999px; background: var(--panel-2); color: var(--muted); font-weight: 700; font-size: 0.9rem; }
+.clock-panel.running .phase { background: var(--ok-bg); color: var(--ok-ink); }
+.clock-panel.phase-rest .phase { background: var(--info-bg); color: var(--info-ink); }
+.clock-panel.phase-round-end .phase, .clock-panel.phase-match-end .phase { background: var(--warn-bg); color: var(--warn-ink); }
+.clock-panel.phase-final .phase { background: var(--ink); color: #fff; }
+.clock-panel .clock { margin: 0.3rem 0 0.2rem; font-size: 5.25rem; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--ink); }
 .clock-panel.running .clock { color: var(--ok); }
 .clock-panel .clock.last-seconds { color: var(--bad); }
-.clock-panel .rest, .clock-panel .kyeshi { margin: 0; font-size: 1.6rem; font-weight: 800; color: var(--warn); }
-.clock-panel .rest::before { content: "휴식 "; font-size: 1rem; }
-.clock-panel .kyeshi::before { content: "계시 "; font-size: 1rem; }
-button.big { width: 100%; min-height: 4rem; font-size: 1.6rem; margin: 0.5rem 0; }
+.clock-panel .rest, .clock-panel .kyeshi { margin: 0 0 0.25rem; font-size: 1.5rem; font-weight: 800; color: var(--warn-ink); font-variant-numeric: tabular-nums; }
+.clock-panel .rest::before { content: "휴식 "; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.clock-panel .kyeshi::before { content: "계시 "; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+button.big { width: 100%; min-height: 4.25rem; font-size: 1.5rem; font-weight: 800; margin: 0.6rem 0 0.5rem; border-radius: 12px; }
 button.big.start { background: var(--ok); border-color: var(--ok); color: #fff; }
+button.big.start:hover:not(:disabled) { background: #116a31; border-color: #116a31; }
 button.big.stop { background: var(--bad); border-color: var(--bad); color: #fff; }
-.clock-panel .row { justify-content: center; margin-top: 0.25rem; }
+button.big.stop:hover:not(:disabled) { background: #961f18; border-color: #961f18; }
+.clock-panel .row { justify-content: center; margin-top: 0.4rem; }
+.clock-panel .row button { font-size: 0.9rem; min-height: 2.25rem; padding: 0.3rem 0.75rem; }
+.clock-tools { flex-wrap: wrap; }
+.clock-tools .sep { width: 1px; height: 1.4rem; background: var(--line-strong); margin: 0 0.2rem; }
 
-/* 점수 */
-.correction-bar { display: flex; gap: 1rem; align-items: center; }
-.correction-bar select { width: auto; }
-label.inline { display: inline-flex; gap: 0.25rem; align-items: center; margin: 0; }
+/* 점수(F-53, F-54) — 청·홍 바탕 위의 조작은 반투명 흰색, 감점만 흰 단추 */
+.correction-bar { display: flex; gap: 0.4rem 1.25rem; align-items: center; flex-wrap: wrap; padding: 0 0.25rem; }
+/* 정정 사유·휴식 중 감점 — 배지(라디오). 고른 것은 먹색, 나머지는 테두리. 입력칸은 숨기고 글자 알약이 받는다(초점 테두리는 알약에). */
+.choice-group { display: inline-flex; align-items: center; flex-wrap: wrap; gap: 0.3rem; }
+.group-label { margin-right: 0.2rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.chip { position: relative; display: inline-flex; margin: 0; font-weight: 600; }
+.chip input { position: absolute; opacity: 0; width: 0; height: 0; margin: 0; pointer-events: none; }
+.chip span { display: inline-flex; align-items: center; min-height: 1.9rem; padding: 0.1rem 0.7rem; border: 1px solid var(--line-strong); border-radius: 999px; background: var(--panel); font-size: 0.85rem; cursor: pointer; }
+.chip:hover span { border-color: #9aa1ad; background: var(--panel-2); }
+.chip input:checked + span { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chip input:focus-visible + span { outline: 2px solid var(--focus); outline-offset: 2px; }
 .scores { display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; }
-.score-panel { color: #fff; }
-.score-panel.chung { background: var(--chung); border-color: var(--chung); }
-.score-panel.hong { background: var(--hong); border-color: var(--hong); }
-.score-panel h3 { color: rgba(255, 255, 255, 0.85); }
-.score-panel .team { margin: 0; opacity: 0.9; min-height: 1.5em; }
-.score-panel .score { margin: 0; font-size: 4rem; font-weight: 900; line-height: 1.1; }
-.score-panel .sub { margin: 0 0 0.5rem; font-weight: 700; }
-.score-panel button { background: rgba(255, 255, 255, 0.95); }
-.score-panel button.penalty { background: #fff; font-size: 1.1rem; }
-.quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.25rem; }
-.quick-cell { display: grid; gap: 0.15rem; text-align: center; font-size: 0.8rem; }
-.quick-cell button { min-height: 2rem; padding: 0; }
+.score-panel { color: #fff; border: none; padding: 0.9rem 1rem 1rem; }
+.score-panel.chung { background: var(--chung); }
+.score-panel.hong { background: var(--hong); }
+.score-panel h2 { margin: 0; font-size: 1.05rem; }
+.score-panel h3 { color: rgba(255, 255, 255, 0.75); }
+.score-panel .team { margin: 0.1rem 0 0; opacity: 0.85; min-height: 1.4em; font-size: 0.9rem; }
+.score-panel .score { margin: 0.25rem 0 0; font-size: 4.5rem; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.score-panel .sub { display: flex; flex-wrap: wrap; gap: 0.4rem; margin: 0.6rem 0 0.7rem; font-size: 0.85rem; font-weight: 700; }
+.score-panel .sub span { padding: 0.1rem 0.55rem; border-radius: 999px; background: rgba(255, 255, 255, 0.16); }
+.score-panel .row { gap: 0.5rem; }
+.score-panel button { background: rgba(255, 255, 255, 0.16); border-color: rgba(255, 255, 255, 0.35); color: #fff; }
+.score-panel button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.26); border-color: rgba(255, 255, 255, 0.5); }
+.score-panel button kbd { background: rgba(255, 255, 255, 0.2); }
+.score-panel button.penalty { background: #fff; border-color: #fff; color: var(--ink); font-size: 1.05rem; min-height: 2.75rem; padding: 0.4rem 1.1rem; }
+.score-panel button.penalty:hover:not(:disabled) { background: #eef1f5; border-color: #eef1f5; }
+.score-panel button.penalty kbd { background: rgba(21, 25, 34, 0.1); }
+.quick { display: grid; grid-template-columns: repeat(5, 1fr); gap: 0.3rem; }
+.quick-cell { display: grid; gap: 0.2rem; text-align: center; font-size: 0.78rem; font-weight: 600; }
+.quick-cell button { min-height: 2rem; padding: 0; font-size: 1rem; }
 
-/* 진행·결정 */
-.decision { border-left: 4px solid var(--warn); padding-left: 0.5rem; margin-bottom: 0.75rem; }
-.decision p { margin: 0 0 0.35rem; font-weight: 700; }
-.decision button { margin: 0 0.25rem 0.25rem 0; }
-.decision .result { font-size: 1.3rem; }
-.settling { color: var(--warn); font-weight: 700; }
+/* 진행·결정(F-56, F-57) — 결정이 필요한 것은 노란 판, 확정된 결과는 초록 판 */
+.phase-panel > p { margin: 0 0 0.5rem; color: var(--muted); }
+.phase-panel > .row { margin-top: 0.5rem; }
+.decision { padding: 0.75rem 0.85rem; border-radius: 10px; background: var(--warn-bg); border: 1px solid #efdca0; margin-bottom: 0.6rem; }
+.decision p { margin: 0 0 0.5rem; font-weight: 700; color: var(--warn-ink); }
+.decision p.hint { font-weight: 400; color: var(--muted); }
+.decision button { margin: 0 0.3rem 0.3rem 0; }
+.decision .result { font-size: 1.25rem; color: var(--ink); }
+.phase-panel.phase-final .decision { background: var(--ok-bg); border-color: #bfe3c9; }
+.phase-panel.phase-final .decision p { color: var(--ok-ink); }
+.phase-panel.phase-final .decision .result { color: var(--ink); }
+.settling { color: var(--warn-ink); font-weight: 700; }
 
-/* 라운드 표 */
-.rounds-panel table { width: 100%; border-collapse: collapse; }
-.rounds-panel th, .rounds-panel td { border-bottom: 1px solid var(--line); padding: 0.3rem; text-align: left; }
-.rounds-panel tr.stale { background: #fff3cd; }
+/* 라운드 표(C-116) */
+.rounds-panel table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.rounds-panel th, .rounds-panel td { padding: 0.3rem 0.35rem; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; }
+.rounds-panel thead th { font-size: 0.78rem; font-weight: 600; color: var(--muted); background: var(--panel-2); }
+.rounds-panel tbody th { font-weight: 700; }
+.rounds-panel tr.stale { background: var(--warn-bg); }
 
-/* 부심 자리 */
-.seats-panel ul, .queue-panel ol { list-style: none; margin: 0; padding: 0; }
-.seat-row { display: grid; grid-template-columns: 4rem 6rem 1fr auto; white-space: nowrap; gap: 0.35rem; align-items: center; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
-.seat-row .missing { grid-column: 1 / -1; color: var(--warn); font-size: 0.85rem; }
-.seat-row .missing:empty { display: none; }
-.seat-row .light { font-weight: 800; }
-.seat-row .light.on { background: #ffe082; border-radius: 4px; padding: 0 0.3rem; }
+/* 부심 자리(F-60) */
+.seats-panel ul, .queue-panel ol, .boards-panel ul, .events { list-style: none; margin: 0; padding: 0; }
+.seat-row { display: grid; grid-template-columns: 4rem 5.5rem 1fr auto; gap: 0.4rem; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+.seat-row:last-child { border-bottom: none; }
+.seat-row .conn { font-size: 0.85rem; }
 .seat-row.empty .conn { color: var(--muted); }
-.seat-row button { min-height: 2rem; padding: 0 0.5rem; }
+.seat-row .light { font-size: 0.85rem; font-weight: 700; min-height: 1.4em; }
+.seat-row .light.on { justify-self: start; padding: 0.05rem 0.5rem; border-radius: 6px; background: var(--warn-bg); color: var(--warn-ink); }
+.seat-row .missing { grid-column: 1 / -1; color: var(--warn-ink); font-size: 0.82rem; }
+.seat-row .missing:empty { display: none; }
+.seat-row button, .board-row button, .event .actions button { min-height: 1.9rem; padding: 0.1rem 0.6rem; font-size: 0.85rem; }
 
-/* 진단(F-64) */
-.diag-panel summary { cursor: pointer; font-weight: 700; }
-.diag-seats { list-style: none; margin: 0.5rem 0; padding: 0; }
-.diag-seats li { display: grid; grid-template-columns: 4rem 6rem 1fr; gap: 0.35rem; padding: 0.2rem 0; border-bottom: 1px solid var(--line); }
-.diag-seats .warn { color: var(--warn); font-weight: 700; }
-.diag-lines { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; margin: 0.5rem 0 0; font-size: 0.9rem; }
+/* 다음 경기(F-50) — 맨 위가 다음 경기 */
+.queue-panel .row.between { justify-content: space-between; align-items: center; margin-bottom: 0.25rem; }
+.queue-panel .row.between h2 { margin: 0; }
+.queue-panel .row.between button { min-height: 2rem; padding: 0.2rem 0.7rem; font-size: 0.85rem; }
+.queue-panel li { display: grid; gap: 0.2rem; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--line); }
+.queue-panel li:last-child { border-bottom: none; }
+.queue-panel li .num { font-weight: 700; }
+.queue-panel li.next { border-radius: 8px; border: 1px solid #cdd8ee; background: var(--info-bg); }
+.queue-panel li .row { margin-top: 0.25rem; }
+.queue-panel li .row button { min-height: 2.1rem; font-size: 0.9rem; }
+/* 4경기 뒤는 접어 둔다(대기 경기가 많아도 아래 전광판·연결 점검이 멀리 밀리지 않게) */
+.queue-panel details { margin-top: 0.25rem; }
+.queue-panel summary { cursor: pointer; padding: 0.35rem 0.6rem; font-size: 0.85rem; font-weight: 600; color: var(--muted); }
+.queue-panel summary:hover { color: var(--ink); }
+
+/* 전광판(F-66) */
+.board-row { display: grid; grid-template-columns: 6rem 3.2rem 1fr auto; gap: 0.4rem; align-items: center; padding: 0.4rem 0; border-bottom: 1px solid var(--line); white-space: nowrap; font-size: 0.9rem; }
+.board-row:last-child { border-bottom: none; }
+.board-row .conn { font-size: 0.85rem; }
+.board-row .warn { color: var(--bad-ink); font-weight: 700; }
+.board-row .actions { grid-column: 1 / -1; display: flex; gap: 0.35rem; }
+
+/* 연결 점검(F-64) — 접어 둔다 */
+.diag-panel summary { cursor: pointer; font-weight: 700; font-size: 0.95rem; }
+.diag-panel .hint { margin: 0.5rem 0 0; font-size: 0.82rem; }
+.diag-seats { margin: 0.5rem 0; padding: 0; list-style: none; }
+.diag-seats li { display: grid; grid-template-columns: 4rem 5.5rem 1fr; gap: 0.35rem; padding: 0.25rem 0; border-bottom: 1px solid var(--line); font-size: 0.88rem; }
+.diag-seats .warn { color: var(--warn-ink); font-weight: 700; }
+.diag-lines { display: grid; grid-template-columns: auto 1fr; gap: 0.2rem 0.75rem; margin: 0.5rem 0 0; font-size: 0.85rem; }
 .diag-lines dt { color: var(--muted); }
 .diag-lines dd { margin: 0; }
 
-/* 전광판(F-66) */
-.boards-panel ul { list-style: none; margin: 0; padding: 0; }
-.board-row { display: grid; grid-template-columns: 6.5rem 3rem 1fr auto; white-space: nowrap; gap: 0.35rem; align-items: center; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }
-.board-row .warn { color: var(--bad); font-weight: 700; }
-.board-row .actions { grid-column: 1 / -1; display: flex; gap: 0.35rem; }
-.board-row button { min-height: 2rem; padding: 0 0.5rem; }
-
-/* 대기 목록 */
-.queue-panel li { display: grid; gap: 0.15rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
-.queue-panel li.next { background: #f0f7ff; }
-.queue-panel .row.between { justify-content: space-between; }
-.queue-panel .row.between h2 { margin: 0; }
-.queue-panel li .row button { min-height: 2.25rem; }
-
-/* 이벤트 목록 */
-.events { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow-y: auto; }
-.event { display: grid; grid-template-columns: 2.5rem 5rem 1fr auto; gap: 0.5rem; align-items: center; padding: 0.25rem 0; border-bottom: 1px solid var(--line); }
+/* 경기 기록(F-55) — 새것이 위, 칸 안에서 스크롤 */
+.events-panel .events { flex: 1; min-height: 0; overflow-y: auto; }
+.events-panel .hint { margin: 0; }
+.event { display: grid; grid-template-columns: 2.25rem 4.5rem 1fr auto; gap: 0.5rem; align-items: center; padding: 0.3rem 0; border-bottom: 1px solid var(--line); font-size: 0.9rem; }
+.event .seq, .event .time { color: var(--muted); }
 .event.cancelled .text { text-decoration: line-through; color: var(--muted); }
-.event.unrecognized .text { color: var(--warn); }
-.event .actions button { min-height: 2rem; padding: 0 0.5rem; margin-left: 0.25rem; }
+.event.unrecognized .text { color: var(--warn-ink); }
+.event .actions { display: flex; gap: 0.3rem; }
 
-/* 대화상자 */
-.op-dialog { border: none; border-radius: var(--radius); padding: 1rem 1.25rem; min-width: 22rem; }
-.op-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
-.op-dialog .row { margin-top: 1rem; }
+/* 대화상자 — 관리 화면과 같은 모양 */
+.op-dialog { border: 1px solid var(--line); border-radius: 14px; padding: 1.5rem 1.6rem; width: min(28rem, 92vw); box-shadow: var(--shadow); color: var(--ink); }
+.op-dialog::backdrop { background: rgba(16, 20, 28, 0.5); }
+.op-dialog h2 { margin: 0 0 0.5rem; font-size: 1.25rem; }
+.op-dialog label { margin-top: 0.85rem; font-size: 0.9rem; }
+.op-dialog .hint { margin: 0.5rem 0 0; }
+.op-dialog .row { margin-top: 1.25rem; justify-content: flex-end; }
 label.check { display: flex; gap: 0.5rem; align-items: center; font-weight: 600; }
 label.check input { width: auto; }
 
+/* PIN 참여 화면(F-11)과 안내 화면(코트 없음·다른 창) — 첫 화면과 같은 판 */
+.page-operator main.narrow { max-width: 24rem; width: 100%; margin: 10vh auto 2rem; padding: 0 1rem; text-align: center; }
+.page-operator main.narrow h1 { margin: 0 0 0.25rem; font-size: 1.6rem; letter-spacing: -0.01em; }
+.page-operator main.join > .hint { margin: 0 0 1.25rem; }
+.page-operator main.join .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 1.5rem; box-shadow: var(--shadow); text-align: left; }
+.page-operator main.join .card label { margin: 0 0 0.45rem; font-size: 0.95rem; text-align: center; }
+.page-operator main.join #pin { font-size: 1.75rem; font-weight: 600; letter-spacing: 0.35em; text-indent: 0.35em; text-align: center; font-variant-numeric: tabular-nums; padding: 0.5rem; border-radius: 10px; }
+.page-operator main.join .card .error { margin: 0.6rem 0 0; padding: 0.55rem 0.75rem; border-radius: 8px; background: var(--bad-bg); color: var(--bad-ink); font-size: 0.9rem; }
+.page-operator main.join .card .error:empty { display: none; }
+.page-operator main.join .card button { width: 100%; margin-top: 0.9rem; min-height: 2.9rem; font-size: 1.05rem; }
+.page-operator main.join > .error { padding: 0.6rem 0.8rem; border-radius: 8px; background: var(--warn-bg); color: var(--warn-ink); }
+.page-operator main.join > .hint:last-child { margin: 1rem 0 0; }
+.page-operator main.join > .hint:last-child a { color: var(--ink); text-underline-offset: 3px; }
+
+/* 낮은 화면(1280×720 노트북) — 글자·여백을 조금 줄여 가운데 칸이 덜 넘치게 */
+@media (max-height: 760px) {
+  .panel { padding: 0.65rem 0.85rem; }
+  .clock-panel .clock { font-size: 4.25rem; }
+  button.big { min-height: 3.5rem; font-size: 1.3rem; margin: 0.4rem 0; }
+  .score-panel .score { font-size: 3.75rem; }
+  .score-panel .sub { margin: 0.45rem 0 0.55rem; }
+  .col-mid > .events-panel { min-height: 12rem; }
+  .page-operator .alert-band { padding: 0.3rem 1rem; font-size: 0.9rem; }
+}
+
 @media (max-width: 1100px) {
-  .console { grid-template-columns: 1fr 1fr; grid-template-areas: "left right" "mid mid" "bottom bottom"; }
+  .page-operator .app { height: auto; min-height: 100dvh; }
+  .console { flex: none; grid-template-columns: 1fr 1fr; grid-template-areas: "left right" "mid mid"; }
+  .col-left, .col-mid, .col-right { overflow: visible; }
+  .col-left > .clock-panel { position: static; }
+  .col-mid > .events-panel { flex: none; min-height: 0; }
+  .events-panel .events { max-height: 18rem; }
 }

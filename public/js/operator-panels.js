@@ -11,6 +11,13 @@ const QUICK = Object.freeze([['punch', false, '주먹'], ['body', false, '몸통
 const SCORING = new Set(['round', 'round-end', 'rest', 'match-end']);
 const STARTABLE = new Set(['ready', 'round', 'rest']);
 const KYESHI_ADD_MS = 60_000;
+
+/** 단축키가 있는 단추 — 글자는 그대로('정지  [Space]')이고 꼬리표만 kbd 로 보인다(접근성 이름·종단 시험은 그대로). */
+function keyButton(label, key, onClick, opts) {
+  const node = button(`${label}  `, onClick, opts);
+  node.append(el('kbd', { text: `[${key}]` }));
+  return node;
+}
 const PHASE = Object.freeze({
   idle: '경기 없음', ready: '시작 전', round: '라운드', 'round-end': '라운드 끝', rest: '휴식', 'match-end': '경기 끝', final: '경기 확정',
 });
@@ -30,19 +37,20 @@ export function clockPanel({ view, act, openAdjust }) {
       button('1분 연장', () => act({ type: 'kyeshi', action: 'add', ms: KYESHI_ADD_MS })),
       button('계시 끝', () => act({ type: 'kyeshi', action: 'end' })),
     ];
-  return el('section', { className: `panel clock-panel ${view.running ? 'running' : 'stopped'}`, attrs: { 'aria-label': '시계' } }, [
+  return el('section', { className: `panel clock-panel phase-${view.phase} ${view.running ? 'running' : 'stopped'}`, attrs: { 'aria-label': '시계' } }, [
     el('p', { className: 'phase', text: `${view.round ? `${view.round}라운드 · ` : ''}${phaseLabel(view)}` }),
     el('p', { className: 'clock num', attrs: { 'data-clock': 'round' } }),
     ...(view.phase === 'rest' ? [el('p', { className: 'rest num', attrs: { 'data-clock': 'rest' } })] : []),
     ...(k !== null && k !== undefined ? [el('p', { className: 'kyeshi num', attrs: { 'data-clock': 'kyeshi' } })] : []),
     view.running
-      ? button('정지  [Space]', () => act({ type: 'stop' }), { className: 'big stop' })
-      : button('시작  [Space]', () => act({ type: 'start' }), { className: 'big start', disabled: !STARTABLE.has(view.phase) }),
-    el('div', { className: 'row' }, [
+      ? keyButton('정지', 'Space', () => act({ type: 'stop' }), { className: 'big stop' })
+      : keyButton('시작', 'Space', () => act({ type: 'start' }), { className: 'big start', disabled: !STARTABLE.has(view.phase) }),
+    el('div', { className: 'row clock-tools' }, [   // 한 줄: 시간 조작 | 계시 — 단추가 늘면(휴식·계시 중) 접힌다
       button('시간 수정…', openAdjust, { disabled: view.running || !SCORING.has(view.phase) }),
       ...(view.phase === 'rest' ? [button('휴식 건너뛰기', () => act({ type: 'skip-rest' }))] : []),
+      el('span', { className: 'sep', attrs: { 'aria-hidden': 'true' } }),
+      ...kyeshi,
     ]),
-    el('div', { className: 'row kyeshi-row' }, kyeshi),
   ]);
 }
 
@@ -77,9 +85,9 @@ export function scorePanel({ view, color, events, act, reason, penaltyRound }) {
     el('h2', { text: `${COLOR[color]} ${who.name || ''}` }),
     el('p', { className: 'team', text: who.team || '' }),
     el('p', { className: 'score num', text: String(side.score) }),
-    el('p', { className: 'sub num', text: `감점 ${side.penalties} · 이긴 라운드 ${side.wins}` }),
+    el('p', { className: 'sub num' }, [el('span', { text: `감점 ${side.penalties}` }), el('span', { text: `이긴 라운드 ${side.wins}` })]),
     el('div', { className: 'row' }, [
-      button(`감점  [${KEY[color]}]`, () => act({ type: 'penalty', color, ...penaltyRoundOf(view, penaltyRound()) }), { className: 'penalty', disabled: !penaltyOk }),
+      keyButton('감점', KEY[color], () => act({ type: 'penalty', color, ...penaltyRoundOf(view, penaltyRound()) }), { className: 'penalty', disabled: !penaltyOk }),
       ...(view.passiveAllowed ? [button('소극 감점(+2)', () => act({ type: 'penalty', color, passive: true }), { className: 'penalty' })] : []),
     ]),
     el('h3', { text: '점수 정정' }),
@@ -94,7 +102,7 @@ function roundChoice({ view, round, suggestion, act }) {
     const w = suggestion.winner;
     return el('div', { className: 'decision' }, [
       el('p', { text: `${label} 제시: ${COLOR[w]} 승 — ${roundReasonLabel(suggestion.reason)}` }),
-      button('확정  [Enter]', () => act({ type: 'confirm-round', round }), { className: 'primary' }),
+      keyButton('확정', 'Enter', () => act({ type: 'confirm-round', round }), { className: 'primary' }),
       button(`${COLOR[OTHER[w]]} 승으로 고쳐 확정`, () => act({ type: 'confirm-round', round, winner: OTHER[w] })),
     ]);
   }
@@ -139,8 +147,8 @@ export function phasePanel({ view, act, openResult }) {
   if (view.phase === 'match-end') parts.push(matchChoice({ view, act, openResult }));
   if (view.phase === 'final') parts.push(finalSummary(view));
   const anyTime = view.match && view.phase !== 'final' && view.phase !== 'match-end' ? [button('다른 결과 입력…', openResult)] : [];
-  return el('section', { className: 'panel phase-panel', attrs: { 'aria-label': '진행' } }, [
+  return el('section', { className: `panel phase-panel phase-${view.phase}`, attrs: { 'aria-label': '진행' } }, [
     el('h2', { text: '진행' }), ...parts,
-    el('div', { className: 'row' }, [...anyTime, button('되돌리기  [Ctrl+Z]', () => act({ type: 'undo' }), { disabled: !view.match })]),
+    el('div', { className: 'row' }, [...anyTime, keyButton('되돌리기', 'Ctrl+Z', () => act({ type: 'undo' }), { disabled: !view.match })]),
   ]);
 }

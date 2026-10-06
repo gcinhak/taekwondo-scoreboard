@@ -27,6 +27,7 @@ const state = {
   lights: {}, tests: {}, toast: '', toastTone: '', reason: REASONS[0], penaltyRound: 'auto', alertKeys: [],
   seenBoards: {},   // 이번 세션에 본 전광판(id → 마지막 항목) — 사라지면 끊김으로 알린다(C-130)
   diagOpen: false,  // 진단 패널을 펼쳤는지(다시 그려도 그대로)
+  queueOpen: false, // 대기 목록의 '나머지 N경기'를 펼쳤는지(다시 그려도 그대로)
 };
 const boardsNow = () => mergeBoards(state.view?.boards ?? [], state.seenBoards);
 let conn = null;
@@ -105,19 +106,25 @@ function header(view) {
   ]);
 }
 
+/** 배지 묶음(라디오) — 한 번 누름으로 바뀌고 지금 값이 늘 보인다. 고른 뒤 초점을 풀어 Space 가 바로 시계로 가게 한다(C-110). */
+function chipGroup({ label, name, options, value, onChange }) {
+  const chips = options.map(([v, text]) => {
+    const input = el('input', { attrs: { type: 'radio', name, value: v } });
+    input.checked = v === value;
+    input.addEventListener('change', () => { onChange(v); input.blur(); });
+    return el('label', { className: 'chip' }, [input, el('span', { text })]);
+  });
+  return el('div', { className: 'choice-group', attrs: { role: 'radiogroup', 'aria-label': label } }, [el('span', { className: 'group-label', text: label }), ...chips]);
+}
+
+/** 정정 사유(F-54)와, 휴식 중에만 보이는 감점의 라운드(R-24). 고른 값은 state 에 남아 다음 정정에도 쓰인다. */
 function correctionBar(view) {
-  const reason = el('select', { attrs: { 'aria-label': '정정 사유' } }, REASONS.map((r) => el('option', { text: r, attrs: { value: r } })));
-  reason.value = state.reason;
-  reason.addEventListener('change', () => { state.reason = reason.value; });
-  const parts = [el('label', { className: 'inline', text: '정정 사유 ' }, [reason])];
+  const parts = [chipGroup({ label: '정정 사유', name: 'reason', options: REASONS.map((r) => [r, r]), value: state.reason, onChange: (v) => { state.reason = v; } })];
   if (view.phase === 'rest') {
-    const round = el('select', { attrs: { 'aria-label': '휴식 중 감점의 라운드' } }, [
-      el('option', { text: '자동(5초 기준)', attrs: { value: 'auto' } }), el('option', { text: `직전 ${view.round}라운드`, attrs: { value: 'prev' } }),
-      el('option', { text: `다음 ${view.round + 1}라운드`, attrs: { value: 'next' } }),
-    ]);
-    round.value = state.penaltyRound;
-    round.addEventListener('change', () => { state.penaltyRound = round.value; });
-    parts.push(el('label', { className: 'inline', text: ' 휴식 중 감점 ' }, [round]));
+    parts.push(chipGroup({
+      label: '휴식 중 감점', name: 'penalty-round', value: state.penaltyRound, onChange: (v) => { state.penaltyRound = v; },
+      options: [['auto', '자동(5초 기준)'], ['prev', `직전 ${view.round}라운드`], ['next', `다음 ${view.round + 1}라운드`]],
+    }));
   }
   return el('div', { className: 'correction-bar' }, parts);
 }
@@ -129,6 +136,21 @@ function loadMatch(view, match) {
   act({ type: 'load', matchId: match.id });
 }
 
+// 칸 안에서만 스크롤하므로(operator.css) 다시 그릴 때 각 칸의 스크롤 자리를 지킨다 — 전광판·오래된 기록을 보던 중에 보기가 와도 튀지 않게.
+// 경기 기록은 새것이 위에 붙으므로 아래쪽에서 잰 거리를 지킨다 — 보던 줄이 한 줄 밀려 옆 줄을 취소하지 않게(맨 위를 보고 있었으면 그대로 맨 위).
+const SCROLLERS = Object.freeze(['.col-left', '.col-mid', '.col-right', '.events']);
+function keepingScroll(draw) {
+  const saved = SCROLLERS.map((sel) => {
+    const node = app.querySelector(sel);
+    return [sel, node?.scrollTop ?? 0, node ? node.scrollHeight - node.scrollTop : 0];
+  });
+  draw();
+  for (const [sel, top, fromBottom] of saved) {
+    const node = app.querySelector(sel);
+    if (node && top) node.scrollTop = sel === '.events' ? node.scrollHeight - fromBottom : top;
+  }
+}
+
 const seatsSection = (view) => seatsPanel({ view, events: state.events, lights: state.lights, tests: state.tests, now: Date.now(), onFree: (seat) => act({ type: 'free-seat', seat }) });
 
 function render() {
@@ -137,15 +159,19 @@ function render() {
   const common = { view, act, events: state.events, reason: () => state.reason, penaltyRound: () => state.penaltyRound };
   const openResult = () => resultDialog({ act });
   const openAdjust = () => adjustDialog({ currentMs: clockAt({ ms: view.remainingMs, running: view.running, receivedAt: state.meta.receivedAt }, clientNow()) ?? 0, act });
-  replace(app,
+  keepingScroll(() => replace(app,
     header(view), ...alerts(view),
     ...(state.toast ? [el('p', { className: `toast ${state.toastTone}`, text: state.toast, attrs: { role: 'status' } })] : []),
     el('main', { className: `console ${state.status === 'open' ? '' : 'locked'}` }, [
-      el('div', { className: 'col-left' }, [clockPanel({ view, act, openAdjust }), phasePanel({ view, act, openResult })]),
+      el('div', { className: 'col-left' }, [clockPanel({ view, act, openAdjust }), phasePanel({ view, act, openResult }), roundsTable(view)]),
       el('div', { className: 'col-mid' }, [
         correctionBar(view),
         el('div', { className: 'scores' }, [scorePanel({ ...common, color: 'chung' }), scorePanel({ ...common, color: 'hong' })]),
-        roundsTable(view),
+        eventList({
+          number: view.match?.number ?? '', events: state.events, editable: Boolean(view.match),
+          onCancel: (eventId, part) => act({ type: 'cancel', eventId, ...(part ? { part } : {}), reason: state.reason }),
+          onAccept: (eventId) => act({ type: 'accept', eventId, reason: state.reason }),
+        }),
       ]),
       el('div', { className: 'col-right' }, [
         el('div', { attrs: { id: 'seats-slot' } }, [seatsSection(view)]),
@@ -153,21 +179,17 @@ function render() {
           view, onLoad: (m) => loadMatch(view, m),
           onEdit: (m) => matchInfoDialog({ match: m, presets: view.presets ?? [], act }),
           onExtra: () => matchInfoDialog({ presets: view.presets ?? [], act }),
+          moreOpen: state.queueOpen, onToggleMore: (open) => { state.queueOpen = open; },
         }),
-        diagPanel({ diag: view.diag, open: state.diagOpen, onToggle: (open) => { state.diagOpen = open; } }),
         boardsPanel({
           boards: boardsNow(),
           onFlip: (b) => act({ type: 'board-flip', board: b.id, flipped: !b.flipped }),
           onBuzz: (b) => act({ type: 'board-buzz', board: b.id }),
           onForget: (b) => { state.seenBoards = Object.fromEntries(Object.entries(state.seenBoards).filter(([id]) => id !== b.id)); render(); },
         }),
+        diagPanel({ diag: view.diag, open: state.diagOpen, onToggle: (open) => { state.diagOpen = open; } }),
       ]),
-      el('div', { className: 'col-bottom' }, [eventList({
-        number: view.match?.number ?? '', events: state.events, editable: Boolean(view.match),
-        onCancel: (eventId, part) => act({ type: 'cancel', eventId, ...(part ? { part } : {}), reason: state.reason }),
-        onAccept: (eventId) => act({ type: 'accept', eventId, reason: state.reason }),
-      })]),
-    ]));
+    ])));
   tick();
 }
 

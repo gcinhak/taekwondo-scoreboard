@@ -64,8 +64,8 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .alert-band { background: var(--bad); color: #fff; font-weight: 700; padding: 0.5rem 1rem; text-align: center; }
 .alert-band.warn { background: var(--warn); }
 
-/* 밝은 판 화면(대회 관리·첫 화면) — 옅은 회색 바탕 위에 흰 판(panel)으로 내용을 묶는다. 조작 색은 먹(ink) 하나. */
-.page-admin, .page-home {
+/* 밝은 판 화면(대회 관리·첫 화면·기록원 화면) — 옅은 회색 바탕 위에 흰 판(panel)으로 내용을 묶는다. 조작 색은 먹(ink) 하나. */
+.page-admin, .page-home, .page-operator {
   --bg: #f3f4f7;
   --panel: #fff;
   --panel-2: #f7f8fa;

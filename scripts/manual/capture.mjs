@@ -192,7 +192,9 @@ async function runCourt(browser, court) {
   await board.locator('.overlay.final').waitFor();
   await shot(board, 'b06-final');
   await op.getByText('연결 점검', { exact: true }).click();
-  await shot(op, 'o07-final', { fullPage: true });
+  await op.setViewportSize({ width: 1366, height: 1400 });   // 세 칸이 화면 높이에 맞춰지므로 펼친 연결 점검까지 다 보이게 키운다
+  await shot(op, 'o07-final');
+  await op.setViewportSize(VIEWPORT.operator);
   return { op, board, judges };
 }
 

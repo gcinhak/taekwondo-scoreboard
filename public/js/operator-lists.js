@@ -74,7 +74,9 @@ export function eventList({ number, events, onCancel, onAccept, editable }) {
     ]);
   }).reverse();
   return el('section', { className: 'panel events-panel', attrs: { 'aria-label': '경기 기록' } }, [
-    el('h2', { text: `경기 기록 (${events.length})` }), el('ol', { className: 'events', attrs: { reversed: '' } }, items),
+    el('h2', { text: `경기 기록 (${events.length})` }),
+    ...(items.length ? [] : [el('p', { className: 'hint', text: '득점·감점·시계 조작이 여기에 쌓입니다. 새것이 위에 옵니다.' })]),
+    el('ol', { className: 'events', attrs: { reversed: '' } }, items),
   ]);
 }
 
@@ -150,7 +152,9 @@ export function boardsPanel({ boards, onFlip, onBuzz, onForget }) {
  * 대기 목록(F-50) — 다음 경기를 맨 위에 제시하고, 다른 경기를 골라 불러올 수 있다. 시작 전 경기의 정보를 고치고(onEdit),
  * 번외 경기를 만든다(onExtra — C-76).
  */
-export function queuePanel({ view, onLoad, onEdit, onExtra }) {
+const QUEUE_SHOWN = 4;   // 바로 보이는 다음 경기 수 — 나머지는 펼쳐서 본다
+
+export function queuePanel({ view, onLoad, onEdit, onExtra, moreOpen = false, onToggleMore }) {
   const busy = Boolean(view.match) && !FREE_PHASES.has(view.phase);
   const items = (view.queue ?? []).map((m, i) => el('li', { className: i === 0 ? 'next' : '' }, [
     el('span', { className: 'num', text: `제${m.number}경기${m.extra ? ' · 번외' : ''}` }),
@@ -163,6 +167,15 @@ export function queuePanel({ view, onLoad, onEdit, onExtra }) {
   return el('section', { className: 'panel queue-panel', attrs: { 'aria-label': '대기 목록' } }, [
     el('div', { className: 'row between' }, [el('h2', { text: '다음 경기' }), button('번외 경기…', onExtra)]),
     ...(busy ? [el('p', { className: 'hint', text: '진행 중인 경기를 확정한 뒤 불러올 수 있습니다.' })] : []),
-    items.length ? el('ol', {}, items) : el('p', { className: 'hint', text: '남은 경기가 없습니다.' }),
+    items.length ? el('ol', {}, items.slice(0, QUEUE_SHOWN)) : el('p', { className: 'hint', text: '남은 경기가 없습니다.' }),
+    ...(items.length > QUEUE_SHOWN ? [moreQueue(items.slice(QUEUE_SHOWN), moreOpen, onToggleMore)] : []),
   ]);
+}
+
+/** 4경기 뒤의 대기 경기 — 접어 두고, 펼친 상태는 다시 그려도 지킨다(operator.js state.queueOpen). */
+function moreQueue(rest, open, onToggle) {
+  const details = el('details', { className: 'queue-more' }, [el('summary', { text: `나머지 ${rest.length}경기` }), el('ol', { attrs: { start: String(QUEUE_SHOWN + 1) } }, rest)]);
+  details.open = open;
+  details.addEventListener('toggle', () => onToggle?.(details.open));
+  return details;
 }

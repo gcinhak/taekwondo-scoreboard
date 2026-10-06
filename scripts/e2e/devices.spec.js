@@ -167,3 +167,30 @@ test('E C-123 F-13 참여 흐름 — 틀린 PIN 은 알리고, 맞으면 들어�
   await expect(op.locator('#pin')).toBeVisible();
   expect(errors.filter((e) => !e.includes('403'))).toEqual([]);   // 틀린 PIN 의 403 응답은 브라우저가 콘솔에 남긴다
 });
+
+test('E 기록원 화면은 한 화면에 맞고(문서 스크롤 없음), 다시 그려도 칸의 스크롤 자리와 펼친 대기 목록을 지킨다', async ({ browser }) => {
+  const errors = [];
+  const { court, matches } = await createTournament(Array.from({ length: 7 }, (_, i) => ({ chungName: `합성 청${i + 1}`, hongName: `합성 홍${i + 1}` })));
+  const op = await openOperator(browser, court, errors, '기록원');
+  await op.getByRole('button', { name: `제${matches[0].number}경기 불러오기` }).click();
+  await expect(op.locator('.top-bar .match')).toContainText(`제${matches[0].number}경기`);
+
+  // 세 칸이 화면 높이에 맞춰져 페이지는 스크롤되지 않고, 다음 경기는 4경기까지만 바로 보인다(나머지 2경기는 접혀 있다)
+  expect(await op.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeLessThanOrEqual(0);
+  const queue = op.getByRole('region', { name: '대기 목록' });
+  await expect(queue.getByRole('button', { name: /경기 불러오기$/ })).toHaveCount(4);
+  await queue.getByText('나머지 2경기').click();
+  await expect(queue.getByRole('button', { name: `제${matches[6].number}경기 불러오기` })).toBeVisible();
+
+  // 오른쪽 칸을 내려 둔 채 설정을 바꾸면(서버 보기 → 다시 그림) 스크롤 자리와 펼침이 그대로다
+  await op.locator('.col-right').evaluate((n) => { n.scrollTop = 120; });
+  await op.getByRole('button', { name: '부심 설정…' }).click();
+  const dialog = op.getByRole('dialog');
+  await dialog.locator('select').first().selectOption('2');
+  await dialog.locator('select').nth(1).selectOption('2');
+  await dialog.getByRole('button', { name: '확인' }).click();
+  await expect(op.getByRole('region', { name: '부심 자리' }).locator('.seat-row')).toHaveCount(2);
+  expect(await op.locator('.col-right').evaluate((n) => n.scrollTop)).toBe(120);
+  await expect(queue.locator('details')).toHaveJSProperty('open', true);
+  expect(errors).toEqual([]);
+});
