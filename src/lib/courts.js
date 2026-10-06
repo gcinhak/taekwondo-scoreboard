@@ -15,6 +15,15 @@ export async function findCourtByCode(db, code) {
   ).bind(code).first();
 }
 
+/** 참여 화면의 코트 확인(F-10) — 코트·대회 이름만(PIN·키 없음). 없거나 닫힌 대회면 null. */
+export async function findCourtInfo(db, code) {
+  if (!isCourtCode(code)) return null;
+  return db.prepare(
+    `SELECT c.name, t.name AS tournament FROM courts c JOIN tournaments t ON t.id = c.tournament_id
+     WHERE c.code = ? AND t.closed_at IS NULL`,
+  ).bind(code).first();
+}
+
 /** 전광판 키는 주소에 들어가므로 D1 에는 해시만 둔다. */
 export async function findCourtByBoardKey(db, key) {
   if (!isBoardKey(key)) return null;

@@ -12,6 +12,8 @@
   "preview_urls": false,
   "dev": { "host": "localhost" },
   "assets": { "directory": "./public" },
+  // 화면 HTML(src/pages)은 Worker 가 글자로 가져와 요청마다 CSP nonce 를 넣는다(K20)
+  "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
   // 대회 관리자(PRD D1, Q16) — 학교 Google 계정 + 허용 명단. 명단은 쉼표 목록, 바꾸면 다음 요청부터 반영된다.
   "vars": {
     "ALLOWED_DOMAIN": "gvcs-mg.org",

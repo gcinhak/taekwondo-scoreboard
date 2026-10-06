@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>태권도 전광판</title>
+<link rel="stylesheet" href="/style/base.css">
+</head>
+<body class="page-home">
+<main class="narrow">
+  <h1>태권도 전광판</h1>
+  <form id="code-form" class="card" novalidate>
+    <label for="code">코트 코드</label>
+    <input id="code" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12" inputmode="text" required>
+    <p id="code-error" class="error" role="alert" hidden></p>
+    <div class="row">
+      <button type="submit" data-role="judge" class="primary">부심으로 참여</button>
+      <button type="submit" data-role="operator">운영자로 참여</button>
+    </div>
+  </form>
+  <p class="hint">QR 을 찍었다면 이 화면을 거치지 않고 바로 코트 화면이 열립니다. 대회 관리자는 <a href="/admin">대회 관리</a>로 갑니다.</p>
+</main>
+<script type="module" nonce="__NONCE__" src="/js/home.js"></script>
+</body>
+</html>
