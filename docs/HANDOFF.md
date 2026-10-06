@@ -1,13 +1,13 @@
-# 세션 인계 — 2026-10-06(세 번째 구현 세션)
+# 세션 인계 — 2026-10-06(세 번째 구현 세션 끝)
 
-새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(M5 절 — Task 17의 '남은 것', 끝의 '구현 결정' K1~K19) 순서로 읽고 시작합니다.
-**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 0번(운영자의 경기 정보 수정·번외 경기)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
+새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(M6·M7 절, 끝의 '구현 결정' K1~K21) 순서로 읽고 시작합니다.
+**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 0번(M6 — Task 나누기부터)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
 **사용자 요청(2026-10-06):** 대화가 80% 이상 차면 새 세션에서 이어 갈 수 있게 정리(커밋·이 문서 갱신)하고 알린다.
 
 ## 1. 지금 상태
 
 - PRD `docs/PRD.md` **v0.3 승인(2026-10-06).** 구현 계획 `docs/plans/2026-10-06-tkd-m1-m7.md`.
-- **M1~M4 끝, M5 Task 15~19 끝(리뷰 반영까지), 커밋됨(main).** 배포 전(운영 D1·DO·도메인 없음). `npm test` 570건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
+- **M1~M5 끝(M5 리뷰 반영까지), 커밋됨(main).** 배포 전(운영 D1·DO·도메인 없음). `npm test` 575건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
   - M5 화면: `public/js/`(`home`·`judge*`·`operator*`·`board*`·`admin*`·`qr-node`·`conn`·`dom`·`tokens`), `public/style/`, `src/pages/*.html`. 화면 쪽 순수 로직은 `public/shared/`(`display.js`·`board-alerts.js`·`admin-view.js`·`qr.js` 등)에 두고 시험한다 — `public/js` 는 브라우저 확인.
   - 대회 관리 화면(`/admin`)의 구조는 계획서 Task 19 줄. 로컬 확인은 아래 '로컬 확인 방법'의 합성 관리자 세션으로.
   - M1 판정 핵심 `public/shared/`: `preset.js`, `timer.js`, `tally.js`, `judging.js`, `clock-sync.js`. M2 `public/shared/match.js`(경기 진행 리듀서).
@@ -17,18 +17,15 @@
 
 ## 2. 다음 세션이 할 일(순서대로)
 
-0. **M5 진행 상황(2026-10-06):** Task 15~19 끝(화면 골격·참여·부심·운영자 콘솔·전광판·대회 관리 화면). 남은 일을 이 순서로:
-   1. **운영자의 경기 정보 수정·번외 경기**(F-50 일부, C-76, PRD §3 권한 표 '자기 코트의 시작 전 경기 정보 수정, 번외 경기 추가만'). 서버 명령부터 — 코트 DO 의 운영자 명령으로 시작 전 경기의 선수 이름·소속·프리셋을 고치고(불러온 경기면 DO 의 경기 정보도 함께), 번외 경기를 만든다(D1 `matches.extra = 1`, 결과 파일에서 구분 — F-70). 시험을 먼저 쓰고(RED), 운영자 콘솔(`operator-dialogs.js`·`operator-lists.js` 대기 목록)에 화면을 더한다.
-   2. M5 끝나면 독립 코드 리뷰(`ecc:code-reviewer`) → 반영 → 커밋 → M6.
+0. **M6(측정·보안·부하·종단)을 시작한다.** M5는 끝(리뷰 반영까지). 계획서 M6 절은 한 줄뿐이므로 먼저 M4처럼 Task 로 나눠 계획서에 적는다(예: Task 20 진단 화면·측정 F-64·F-74, Task 21 보안 점검 스크립트 S — C-66·C-92~C-95, Task 22 부하 시험 P — C-57·C-91, Task 23 화면 종단 시험 E — 도구 K6 결정(Playwright 개발 의존성 vs Chrome 헤드리스 스크립트), Task 24 커버리지). 각 Task 는 PRD §13 의 TC·C 를 시험으로 먼저 옮긴다.
+   - **M5 리뷰에서 남긴 LOW(M6 에서 함께):** 부심·운영자 `#app` 의 `aria-live` 가 patch 마다 화면 전체를 다시 읽게 함(화면 전체 다시 그리기 — 대회 관리 화면은 뺐다), `judge.js`·`operator.js` 의 참여 흐름·표 중복, 운영자 '이 기기에서 나가기'(토큰 폐기 — F-13 요구는 아님), `conn.js` 재접속·ack 로직을 순수 모듈로 떼어 시험(L8), C-76 시험에 프리셋 유지·중복 id 사례.
    - **관리 화면 로컬 확인:** 클라이언트 ID가 없으므로 `node --input-type=module -e "import { signSession } from './src/lib/session.js'; console.log(await signSession('boot@gvcs-mg.org', '<.dev.vars 의 SESSION_SECRET>', 7200));"`로 합성 세션 값을 만들어 `/admin` 페이지에서 `document.cookie = '__Host-tkd_session=<값>; Path=/; Secure; SameSite=Lax'` 로 넣고 새로 고친다(127.0.0.1 에서도 붙는다). 모듈은 캐시되므로 코드를 고친 뒤에는 캐시를 무시하고 새로 고친다.
    - **로컬 확인 방법:** `.dev.vars`(합성 비밀 — gitignore, 없으면 만든다: `PIN_SECRET`·`SESSION_SECRET` 32자 이상, `ADMIN_EMAILS=boot@gvcs-mg.org`, 세션 비밀은 `scripts/dev/seed.mjs` 안의 값과 같게) → `npx wrangler d1 migrations apply tkd --local` → `npx wrangler dev --port 8787 --ip 127.0.0.1`(백그라운드) → `node scripts/dev/seed.mjs`(합성 대회·경기, 코드·PIN 출력) → `node scripts/dev/op.mjs '[{"type":"load","matchId":"101"},{"type":"start"}]' 30`(운영자 흉내, 끝나도 프로세스가 남으면 `pkill -f op.mjs`). 화면은 Chrome DevTools MCP 로 연다(부심 844×390, 운영자 1366×768, 전광판 1280×720). 정족수 2를 채우려면 부심 화면을 두 개(`isolatedContext` 를 달리) 연다.
-1. **M5 화면** — 계획서 M5 절. 전광판(F-20~F-29), 부심(F-40~F-48), 운영자 콘솔(F-50~F-66), 참여(F-10·F-11), **대회 관리 화면**(M4 API를 쓰는 화면: 대회 만들기·코트·프리셋 편집·발급과 인쇄용 한 장(QR — 형제 앱 `public/shared/qr.js` 복사)·CSV 가져오기 미리보기(`decodeCsv`→`parseCsv`→`/matches/import` `dryRun`)·현황(5초 간격)·결과 수정·내보내기·종료·삭제(두 번 확인 + 대회 이름)). HTML은 `src/pages/*.html`(요청별 CSP nonce — 형제 앱 `page()`), DOM은 `createElement`·`textContent`만(N-46).
-   - 먼저 확인 시나리오(E 시험 대상 C 항목)를 적고 하나씩 통과시킨다. 시험 도구는 K6(M6에서 정함) — M5는 Chrome 헤드리스 스크린샷과 수동 점검.
-2. 그다음 M6(측정·보안·부하·종단) → M7(배포·현장). 계획서 각 절 참고.
+1. 그다음 M7(배포·현장 — 사용자 수작업 포함). 계획서 M7 절 참고.
 
 ## 3. 사용자에게 받을 것·확인 대기
 
-- **구현 결정 K1~K19**(계획서 끝) 확인 — 이번 세션에 K17(내장 프리셋 보호·코드 글자·두 PIN 다르게), K18(경기 목록 CSV 규칙), K19(결과 수정·수기 입력·종료·삭제, 알려진 한계 하나)를 더했다. 답이 없으면 그대로 진행.
+- **구현 결정 K1~K21**(계획서 끝) 확인 — K17(내장 프리셋 보호·코드 글자·두 PIN 다르게), K18(경기 목록 CSV 규칙), K19(결과 수정·수기 입력·종료·삭제, 알려진 한계 하나), K20(화면 주소 — 목록에 빠져 있던 것을 적음), K21(운영자의 경기 정보 수정·번외 경기 — 번외는 대기 목록 맨 앞, 프리셋을 바꾸면 부심 설정도 새 값으로). 답이 없으면 그대로 진행.
 - **Google OAuth 클라이언트 ID** — `wrangler.jsonc`의 `GOOGLE_CLIENT_ID`가 빈 값이라 운영에서는 로그인이 500으로 닫힌다. 형제 앱처럼 GCP GVCSMG official에 새 웹 클라이언트(승인 원본 `https://tkd.gvcs.site`·`http://localhost:8787`)를 만들어 받는다. 사용자 수작업. M5 대회 관리 화면을 실제로 띄워 보려면 필요(시험은 합성 서명 토큰으로 진행 가능).
 - PRD §14.2(대회 준비 때 정할 4건)·§14.3(현장 실측)은 구현을 막지 않는다.
 
