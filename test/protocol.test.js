@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_MESSAGE_CHARS, parseClientMessage } from '../public/shared/protocol.js';
+import { MAX_MESSAGE_CHARS, parseClientMessage, viewFor } from '../public/shared/protocol.js';
 
 const TOKEN = 'A'.repeat(43); // 32바이트 base64url 길이의 합성 토큰
 const parse = (obj, role) => parseClientMessage(typeof obj === 'string' ? obj : JSON.stringify(obj), role);
@@ -80,5 +80,54 @@ describe('기기 → 서버 메시지 검사 (계획 Task 9, N-40)', () => {
 
   it('모르는 역할이면 거부한다', () => {
     expect(parse({ type: 'resync' }, 'admin')).toEqual({ ok: false, code: 'forbidden' });
+  });
+});
+
+describe('하트비트와 코트 명령', () => {
+  it('beat 는 모든 역할이 보낸다 (S-20)', () => {
+    for (const role of ['operator', 'judge', 'board']) expect(parse({ type: 'beat' }, role).ok).toBe(true);
+  });
+
+  it('운영자는 경기 불러오기와 자리 비우기를 보낸다 (F-50, F-60)', () => {
+    expect(parse({ type: 'cmd', id: 'c1', command: { type: 'load', matchId: 'm-1' } }, 'operator').ok).toBe(true);
+    expect(parse({ type: 'cmd', id: 'c2', command: { type: 'free-seat', seat: 2 } }, 'operator').ok).toBe(true);
+    expect(parse({ type: 'cmd', id: 'c3', command: { type: 'free-seat', seat: 9 } }, 'operator').ok).toBe(false);
+  });
+});
+
+describe('역할별 보기 (D8, F-43, C-125)', () => {
+  const view = {
+    id: 'm1', phase: 'round', round: 2, running: true, remainingMs: 60_000, settings: { solo: false, judges: 3, quorum: 2 },
+    chung: { score: 7, penalties: 1, wins: 1 }, hong: { score: 3, penalties: 0, wins: 0 },
+    suggestion: null, rounds: [{ round: 1, winner: 'chung' }], result: null,
+  };
+  const meta = { number: '101', division: '합성 부문', chung: { name: '합성선수 청1', team: '가상중' }, hong: { name: '합성선수 홍1', team: '가상고' } };
+
+  it('부심 보기에는 점수·감점·라운드 결과·제시가 없다', () => {
+    const v = viewFor('judge', view, { meta, seat: 2, input: { open: true, until: null } });
+
+    expect(v).toEqual({
+      match: meta, phase: 'round', round: 2, running: true, seat: 2, judges: 3, solo: false, input: { open: true, until: null },
+    });
+    expect(JSON.stringify(v)).not.toMatch(/score|penalt|wins|winner|suggestion/);
+  });
+
+  it('전광판 보기에는 점수와 경기 정보가 있고 운영 정보(자리·대기 목록)는 없다', () => {
+    const v = viewFor('board', view, { meta, seats: { 1: {} }, queue: [{}] });
+
+    expect(v).toMatchObject({ match: meta, chung: { score: 7 }, hong: { score: 3 }, rounds: [{ winner: 'chung' }] });
+    expect(v).not.toHaveProperty('seats');
+    expect(v).not.toHaveProperty('queue');
+  });
+
+  it('운영자 보기에는 자리와 대기 목록까지 있다', () => {
+    const v = viewFor('operator', view, { meta, seats: { 1: { connected: true } }, queue: [{ id: 'm2' }] });
+
+    expect(v).toMatchObject({ chung: { score: 7 }, seats: { 1: { connected: true } }, queue: [{ id: 'm2' }] });
+  });
+
+  it('경기가 없으면 경기 정보 없이 대기 상태만 보낸다', () => {
+    expect(viewFor('judge', null, { meta: null, seat: null })).toEqual({ match: null, phase: 'idle', seat: null });
+    expect(viewFor('board', null, { meta: null })).toEqual({ match: null, phase: 'idle' });
   });
 });

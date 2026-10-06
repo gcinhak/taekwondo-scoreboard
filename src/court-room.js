@@ -1,0 +1,478 @@
+// 코트 하나의 Durable Object(계획 Task 10, PRD §7). 코트의 서버 상태는 이것 하나다(S-01).
+// - 상태를 바꾸는 처리는 하나씩 줄을 세워(serial) 받은 순서대로 적용하고, 모든 방송에 새 순번을 붙인다(S-02).
+//   같은 id 의 명령·누름은 한 번만(S-03).
+// - 저장(S-05) → 알람 → 방송을 먼저 하고, 경기 결과의 D1 기록은 그 뒤에 한다. 실패하면 알람으로 다시 시도한다.
+// - 기기는 WebSocket(Hibernation)으로 붙고, hello + 기기 토큰으로 역할을 정한다. 전광판은 주소의 키로 들어온다.
+// - 하트비트가 3초 끊기면 서버도 그 기기를 끊긴 것으로 본다(S-20).
+// 경기 규칙·판정은 public/shared/match.js 가 하고, 여기서는 저장·알람·방송·자리·D1 기록만 한다.
+import { DurableObject } from 'cloudflare:workers';
+import { addSample, createSync, toServerTime } from '../public/shared/clock-sync.js';
+import { apply, createMatch, nextAlarm, tick, view } from '../public/shared/match.js';
+import { WT_2026_06, validatePreset } from '../public/shared/preset.js';
+import { parseClientMessage, viewFor } from '../public/shared/protocol.js';
+import { tallyRound } from '../public/shared/tally.js';
+import { isRunning } from '../public/shared/timer.js';
+import { findDevice, hashToken } from './lib/devices.js';
+import { fail } from './lib/http.js';
+import { verifyJoin } from './routes/join.js';
+import { claimSeat, connectedJudges, freeSeat, markConnected, markDisconnected, seatOf } from './lib/seats.js';
+
+const ROOM_KEY = 'room';
+const RECENT_IDS = 500;           // 중복 확인에 남기는 최근 명령·누름 id 수(S-03)
+const QUEUE_LIMIT = 20;           // 운영자에게 보이는 다음 경기 수(F-50)
+const MAX_EVENTS = 3_000;         // 한 경기의 이벤트 상한 — 저장 값이 한없이 커지지 않게
+const STALE_MS = 3_000;           // 하트비트가 이만큼 없으면 끊김(S-20)
+const HELLO_TIMEOUT_MS = 5_000;   // 연결만 열고 hello 를 보내지 않는 소켓을 닫는다
+const RESULT_RETRY_MS = 5_000;    // 결과 D1 기록을 다시 시도하는 간격
+const BUCKET = Object.freeze({ size: 20, perSecond: 10 }); // 기기별 쓰기 메시지 빈도 제한
+const RATE_LIMITED_TYPES = new Set(['press', 'test-press', 'claim', 'cmd']);
+const CLOSE_REPLACED = 4000;      // 같은 기기가 새 창에서 들어옴(F-13)
+const CLOSE_REISSUED = 4001;      // PIN·전광판 키 재발급, 대회 종료·삭제(C-62)
+const CLOSE_UNAUTHORIZED = 4003;
+const DEVICE_KEY_CHARS = 16;
+
+const emptyRoom = () => ({
+  courtId: null, tournamentId: null, match: null, meta: null, queue: [], seq: 0, seats: {}, recentIds: [], resultSynced: true,
+});
+const send = (ws, message) => { try { ws.send(JSON.stringify(message)); } catch { /* 이미 닫힌 소켓 */ } };
+const errorOf = (code, message) => ({ error: { code, message } });
+const SERVER_ERROR = errorOf('server_error', '일시적인 오류가 발생했습니다. 다시 보내 주십시오.');
+
+/** 부심 입력을 받는 구간(J-07, F-41) — 시계가 가는 동안과 멈춘 직후 유예. until 은 유예가 끝나는 서버 시각. */
+function inputWindow(match, now) {
+  const closed = { open: false, until: null };
+  if (!match || match.settings.solo || (match.phase !== 'round' && match.phase !== 'round-end')) return closed;
+  const last = match.runs[match.runs.length - 1];
+  if (!last) return closed;
+  if (last.end === null) return { open: true, until: null };
+  const until = last.end + match.preset.windowMs;
+  return now <= until ? { open: true, until } : closed;
+}
+
+/** 기기별 빈도 제한(토큰 버킷). 새 버킷과 통과 여부를 돌려준다. */
+function takeToken(bucket, now) {
+  const b = bucket ?? { tokens: BUCKET.size, at: now };
+  const tokens = Math.min(BUCKET.size, b.tokens + ((now - b.at) / 1_000) * BUCKET.perSecond);
+  return tokens >= 1 ? { ok: true, bucket: { tokens: tokens - 1, at: now } } : { ok: false, bucket: { tokens, at: now } };
+}
+
+export class CourtRoom extends DurableObject {
+  constructor(ctx, env) {
+    super(ctx, env);
+    this.room = emptyRoom();
+    this.chain = Promise.resolve();
+    ctx.blockConcurrencyWhile(async () => {
+      this.room = { ...emptyRoom(), ...((await ctx.storage.get(ROOM_KEY)) ?? {}) };
+    });
+  }
+
+  /** 상태를 바꾸는 처리를 하나씩 줄 세운다 — D1 을 기다리는 동안 다른 메시지가 끼어들지 않게. */
+  serial(fn) {
+    const run = this.chain.then(fn, fn);
+    this.chain = run.catch(() => {});
+    return run;
+  }
+
+  // ── 연결 ──────────────────────────────────────────────────────────
+
+  async fetch(request) {
+    const { pathname, searchParams } = new URL(request.url);
+    if (pathname === '/kick') return this.serial(() => this.kick(searchParams.get('boards') === '1'));
+    if (pathname === '/wipe') return this.serial(() => this.wipe());
+    if (pathname === '/join') return this.serial(() => this.join(request));
+    if (request.headers.get('upgrade') !== 'websocket') return new Response(null, { status: 426 });
+    await this.serial(() => this.bindCourt(request));
+    const [client, server] = Object.values(new WebSocketPair());
+    const board = request.headers.get('x-board') === '1';
+    const now = Date.now();
+    this.ctx.acceptWebSocket(server);
+    server.serializeAttachment(board ? { authed: true, role: 'board', lastSeen: now } : { authed: false, openedAt: now });
+    if (board) this.welcome(server, server.deserializeAttachment(), now);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async bindCourt(request) {
+    if (this.room.courtId) return;
+    this.room = { ...this.room, courtId: request.headers.get('x-court-id'), tournamentId: request.headers.get('x-tournament-id') };
+    await this.save();
+  }
+
+  /** PIN 재발급·대회 종료(C-62) — 운영자·부심 연결을 끊고 자리를 비운다. 전광판 키 재발급이면 전광판도. */
+  async kick(boards) {
+    for (const ws of this.ctx.getWebSockets()) {
+      if (boards || ws.deserializeAttachment()?.role !== 'board') ws.close(CLOSE_REISSUED, 'reissued');
+    }
+    this.room = { ...this.room, seats: {} };
+    await this.save();
+    return new Response(null, { status: 204 });
+  }
+
+  /** 참여 확인(F-15) — 이 코트의 참여를 하나씩 처리해 잠금 계산이 동시 요청에 흔들리지 않게 한다. */
+  async join(request) {
+    try {
+      return await verifyJoin(this.env, await request.json(), Date.now());
+    } catch (err) {
+      console.error('join_error', err instanceof Error ? err.name : 'unknown');
+      return fail('server_error');
+    }
+  }
+
+  /** 대회 삭제(D14) — 모든 연결을 끊고 저장소(선수 이름 포함)를 비운다. */
+  async wipe() {
+    for (const ws of this.ctx.getWebSockets()) ws.close(CLOSE_REISSUED, 'deleted');
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+    this.room = emptyRoom();
+    return new Response(null, { status: 204 });
+  }
+
+  webSocketMessage(ws, raw) {
+    return this.serial(async () => {
+      try {
+        await this.handle(ws, raw, Date.now());
+      } catch (err) {
+        console.error('court_room_error', err instanceof Error ? err.name : 'unknown'); // 입력값·이름은 남기지 않는다(N-41)
+        send(ws, { type: 'error', code: 'server_error' });
+      }
+    });
+  }
+
+  async handle(ws, raw, now) {
+    const att = ws.deserializeAttachment() ?? { authed: false };
+    if (typeof raw !== 'string') return send(ws, { type: 'error', code: 'invalid' });
+    if (!att.authed) return this.hello(ws, raw, now);
+    const parsed = parseClientMessage(raw, att.role);
+    if (!parsed.ok) return send(ws, { type: 'error', code: parsed.code });
+    const limited = RATE_LIMITED_TYPES.has(parsed.msg.type) ? takeToken(att.bucket, now) : { ok: true, bucket: att.bucket };
+    const seen = { ...att, lastSeen: now, bucket: limited.bucket };
+    ws.serializeAttachment(seen);
+    if (!limited.ok) return send(ws, { type: 'error', code: 'rate_limited' });
+    await this.revive(seen.device, now);
+    return this[HANDLERS[parsed.msg.type]](ws, seen, parsed.msg, now);
+  }
+
+  /** 끊김으로 표시된 자리의 기기가 다시 말을 걸면 연결됨으로 되돌린다. */
+  async revive(device, now) {
+    const seat = device ? seatOf(this.room.seats, device) : null;
+    if (seat === null || this.room.seats[seat].connected) return;
+    this.room = { ...this.room, seats: markConnected(this.room.seats, device, now) };
+    await this.publish([], now);
+  }
+
+  webSocketClose(ws) { return this.serial(() => this.sweep(Date.now(), ws)); }
+
+  webSocketError(ws) { return this.serial(() => this.sweep(Date.now(), ws)); }
+
+  /**
+   * 끊긴 기기 정리(S-20): 하트비트가 3초 없는 소켓과 닫힌 소켓의 자리를 끊김으로 표시하고,
+   * hello 없이 5초가 지난 소켓은 닫는다. 바뀐 것이 있으면 알린다.
+   */
+  async sweep(now, closing = null) {
+    const live = new Set();
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment();
+      if (!att?.authed && now - (att?.openedAt ?? now) > HELLO_TIMEOUT_MS) ws.close(CLOSE_UNAUTHORIZED, 'no hello');
+      if (ws !== closing && att?.device && now - att.lastSeen <= STALE_MS) live.add(att.device);
+    }
+    const stale = Object.values(this.room.seats).filter((s) => s.connected && !live.has(s.device)).map((s) => s.device);
+    if (stale.length === 0) return;
+    const seats = stale.reduce((acc, device) => markDisconnected(acc, device, now), this.room.seats);
+    this.room = { ...this.room, seats };
+    await this.publish([], now);
+  }
+
+  /** 첫 메시지는 hello + 기기 토큰이어야 한다. 이 코트의 기기가 아니면 끊는다. */
+  async hello(ws, raw, now) {
+    const parsed = parseClientMessage(raw, 'judge');
+    const device = parsed.ok && parsed.msg.type === 'hello' ? await findDevice(this.env.DB, parsed.msg.token, now) : null;
+    if (!device || device.courtId !== this.room.courtId) {
+      send(ws, { type: 'error', code: 'unauthorized' });
+      return ws.close(CLOSE_UNAUTHORIZED, 'unauthorized');
+    }
+    const key = (await hashToken(parsed.msg.token)).slice(0, DEVICE_KEY_CHARS);
+    for (const other of this.ctx.getWebSockets()) {
+      if (other !== ws && other.deserializeAttachment()?.device === key) {
+        send(other, { type: 'notify', reason: 'replaced' }); // 같은 기기의 나중 창이 자리를 갖는다(F-13)
+        other.serializeAttachment({ ...other.deserializeAttachment(), device: null });
+        other.close(CLOSE_REPLACED, 'replaced');
+      }
+    }
+    const att = { authed: true, role: device.role, device: key, sync: createSync(), lastSeen: now, pingAt: now };
+    ws.serializeAttachment(att);
+    if (seatOf(this.room.seats, key) !== null) this.room = { ...this.room, seats: markConnected(this.room.seats, key, now) };
+    if (device.role === 'operator') await this.refreshQueue();
+    this.welcome(ws, att, now);
+    await this.publish([], now);
+  }
+
+  // ── 메시지 처리 ───────────────────────────────────────────────────
+
+  async onBeat(ws, att, msg, now) {
+    ws.serializeAttachment({ ...att, pingAt: now });
+    send(ws, { type: 'ping', t0: now });
+    await this.sweep(now);
+  }
+
+  /** 서버가 보낸 핑에 대한 답만 시각 보정 표본으로 쓴다(J-12). 전광판은 화면 쪽에서만 보정한다. */
+  async onPong(ws, att, msg, now) {
+    if (!att.sync || msg.t0 !== att.pingAt) return;
+    ws.serializeAttachment({ ...att, sync: addSample(att.sync, { serverSent: msg.t0, clientAt: msg.clientAt, serverReceived: now }) });
+  }
+
+  async onResync(ws, att, msg, now) { this.welcome(ws, att, now); }
+
+  async onHelloAgain(ws) { send(ws, { type: 'error', code: 'invalid' }); }
+
+  async onClaim(ws, att, msg, now) {
+    await this.sweep(now);
+    const r = claimSeat(this.room.seats, msg.seat, att.device, now);
+    if (!r.ok) return send(ws, { type: 'error', code: r.reason });
+    this.room = { ...this.room, seats: r.seats };
+    send(ws, { type: 'seat', seat: msg.seat });
+    await this.publish([], now);
+  }
+
+  async onPress(ws, att, msg, now) {
+    const seat = seatOf(this.room.seats, att.device);
+    const key = `${att.device}:${msg.id}`;
+    if (seat === null) return send(ws, { type: 'ack', id: msg.id, ok: false, error: { code: 'no_seat' } });
+    if (this.seen(key)) return send(ws, { type: 'ack', id: msg.id, ok: true, duplicate: true });
+    const { at } = toServerTime(att.sync, msg.clientAt, now); // 믿을 수 없는 기기는 받은 시각(J-12)
+    const command = { type: 'press', id: msg.id, seat, color: msg.color, button: msg.button, pressedAt: at, receivedAt: now };
+    const r = await this.applyCommand(command, now, key);
+    send(ws, { type: 'ack', id: msg.id, ok: !r.error, ...(r.error ? { error: r.error } : {}) }); // 전송 확인(F-42)
+  }
+
+  /** 시험 입력(F-16) — 경기 상태를 거치지 않고 운영자 콘솔에만 보인다(C-117). */
+  async onTestPress(ws, att, msg, now) {
+    const seat = seatOf(this.room.seats, att.device);
+    for (const other of this.ctx.getWebSockets()) {
+      if (other.deserializeAttachment()?.role === 'operator') send(other, { type: 'test', seat, button: msg.button, at: now });
+    }
+    send(ws, { type: 'ack', id: msg.id, ok: true, test: true });
+  }
+
+  async onCmd(ws, att, msg, now) {
+    const key = `op:${msg.id}`;
+    if (this.seen(key)) return send(ws, { type: 'ack', id: msg.id, ok: true, duplicate: true });
+    let r;
+    try {
+      r = await this.runCommand(msg.command, now, key);
+    } catch (err) {
+      console.error('court_command_error', err instanceof Error ? err.name : 'unknown');
+      r = SERVER_ERROR; // id 를 기억하지 않았으므로 다시 보내면 다시 처리된다
+    }
+    send(ws, { type: 'ack', id: msg.id, ok: !r.error, ...(r.error ? { error: r.error } : {}) });
+  }
+
+  runCommand(command, now, key) {
+    if (command.type === 'load') return this.load(command.matchId, now, key);
+    if (command.type === 'free-seat') return this.freeSeatCommand(command.seat, now, key);
+    return this.applyCommand(command, now, key);
+  }
+
+  seen(key) { return this.room.recentIds.includes(key); }
+
+  remember(key) { return [...this.room.recentIds, key].slice(-RECENT_IDS); }
+
+  async applyCommand(command, now, key) {
+    const { match } = this.room;
+    if (!match) return errorOf('no_match', '불러온 경기가 없습니다.');
+    if (match.events.length >= MAX_EVENTS) return errorOf('too_many_events', '이 경기의 기록이 너무 많습니다.');
+    if (command.type === 'start') await this.sweep(now); // 끊긴 부심을 정족수에 세지 않게(S-26)
+    const ctx = { connectedJudges: connectedJudges(this.room.seats, match.settings.judges) };
+    const r = apply(match, command, now, ctx);
+    if (r.error) return { error: r.error };
+    await this.commit({ match: r.state }, r.out, now, key);
+    return {};
+  }
+
+  /** 자리 비우기(F-60) — 시계가 멈춘 동안에만. */
+  async freeSeatCommand(seat, now, key) {
+    if (this.room.match && isRunning(this.room.match.clock)) return errorOf('clock_running', '시계를 멈춘 뒤에 자리를 비울 수 있습니다.');
+    this.room = { ...this.room, seats: freeSeat(this.room.seats, seat), recentIds: this.remember(key) };
+    await this.publish([], now);
+    return {};
+  }
+
+  // ── 상태 저장·방송·알람 ───────────────────────────────────────────
+
+  async save() { await this.ctx.storage.put(ROOM_KEY, this.room); }
+
+  /** 순번을 올려 저장하고 모든 기기에 알린다. */
+  async publish(out, now) {
+    this.room = { ...this.room, seq: this.room.seq + 1 };
+    await this.save();
+    this.broadcast(out, now);
+  }
+
+  /** 상태를 바꾸고 저장·알람·방송한 뒤, 경기 결과를 D1 에 맞춘다(실패하면 알람으로 다시). */
+  async commit(changes, out, now, key) {
+    const finalNow = changes.match.phase === 'final';
+    const synced = this.room.resultSynced && (this.room.match?.phase === 'final') === finalNow;
+    const recentIds = key ? this.remember(key) : this.room.recentIds;
+    this.room = { ...this.room, ...changes, recentIds, resultSynced: synced };
+    await this.publish(out, now);
+    await this.scheduleAlarm(now);
+    await this.syncResult(now);
+  }
+
+  async scheduleAlarm(now) {
+    const { match, resultSynced } = this.room;
+    const times = [match ? nextAlarm(match) : null, resultSynced ? null : now + RESULT_RETRY_MS].filter((t) => t !== null);
+    if (times.length === 0) await this.ctx.storage.deleteAlarm();
+    else await this.ctx.storage.setAlarm(Math.max(Math.min(...times), now));
+  }
+
+  alarm() {
+    return this.serial(async () => {
+      const now = Date.now();
+      const { match } = this.room;
+      if (match && match.phase !== 'final' && nextAlarm(match) !== null && nextAlarm(match) <= now) {
+        const r = tick(match, now);
+        await this.commit({ match: r.state }, r.out, now, null);
+        return;
+      }
+      await this.syncResult(now);
+      await this.scheduleAlarm(now);
+    });
+  }
+
+  /** 경기 결과를 D1 에 맞춘다 — 끝난 경기는 기록하고, 확정을 되돌린 경기는 지운다. 멱등. */
+  async syncResult(now) {
+    const { match, resultSynced } = this.room;
+    if (resultSynced || !match) return;
+    try {
+      if (match.phase === 'final') await this.persistResult(match, now);
+      else await this.revertResult(match);
+      this.room = { ...this.room, resultSynced: true };
+      await this.save();
+    } catch (err) {
+      console.error('result_sync_failed', err instanceof Error ? err.name : 'unknown');
+      await this.scheduleAlarm(now);
+    }
+  }
+
+  viewOf(att, now, cache = new Map()) {
+    const { match, meta, seats, queue } = this.room;
+    if (!cache.has('view')) cache.set('view', match ? view(match, now) : null);
+    const seatsShown = Object.fromEntries(Object.entries(seats).map(([seat, s]) => [seat, { connected: s.connected, since: s.since }]));
+    return viewFor(att.role, cache.get('view'), {
+      meta, seat: att.device ? seatOf(seats, att.device) : null, input: inputWindow(match, now), seats: seatsShown, queue,
+    });
+  }
+
+  welcome(ws, att, now) {
+    send(ws, { type: 'welcome', seq: this.room.seq, role: att.role, at: now, view: this.viewOf(att, now) });
+    if (att.role !== 'board') send(ws, { type: 'ping', t0: att.pingAt ?? now });
+  }
+
+  /** 역할별 보기를 모든 기기에 보낸다. 운영자는 새 이벤트(F-55), 전광판은 소리(F-25), 부심은 자기 알림만. */
+  broadcast(out, now) {
+    const events = out.filter((o) => o.type === 'event').map((o) => o.event);
+    const sounds = out.filter((o) => o.type === 'sound').map((o) => o.sound);
+    const notices = out.filter((o) => o.type === 'notify');
+    const cache = new Map();
+    for (const ws of this.ctx.getWebSockets()) {
+      const att = ws.deserializeAttachment();
+      if (!att?.authed) continue;
+      const patch = { type: 'patch', seq: this.room.seq, at: now, view: this.viewOf(att, now, cache) };
+      if (att.role === 'operator' && events.length > 0) patch.events = events;
+      if (att.role === 'board' && sounds.length > 0) patch.sounds = sounds;
+      send(ws, patch);
+      const seat = att.role === 'judge' ? seatOf(this.room.seats, att.device) : null;
+      for (const n of notices) if (n.seat === seat) send(ws, { type: 'notify', reason: n.reason, pressId: n.pressId });
+    }
+  }
+
+  // ── 경기 불러오기·결과 기록(D1) ───────────────────────────────────
+
+  async refreshQueue() {
+    const rows = await this.env.DB.prepare(
+      `SELECT id, number, division, chung_name, chung_team, hong_name, hong_team FROM matches
+       WHERE tournament_id = ? AND court_id = ? AND status = 'pending' ORDER BY position LIMIT ?`,
+    ).bind(this.room.tournamentId, this.room.courtId, QUEUE_LIMIT).all();
+    this.room = { ...this.room, queue: rows.results.map(metaOf) };
+  }
+
+  /** 경기 불러오기(F-50). 이 코트(또는 코트가 정해지지 않은) 경기만. 한 경기는 한 코트에서만(F-04, C-118). */
+  async load(matchId, now, key) {
+    const current = this.room.match;
+    const untouched = current && current.phase === 'ready' && current.events.length === 0;
+    if (current && current.phase !== 'final' && !untouched) return errorOf('match_in_progress', '진행 중인 경기를 먼저 끝내야 합니다.');
+    if (current && !this.room.resultSynced) return errorOf('result_pending', '앞 경기 결과를 기록하는 중입니다. 잠시 뒤 다시 시도하세요.');
+    const row = await this.env.DB.prepare(
+      `SELECT m.*, p.rules FROM matches m LEFT JOIN presets p ON p.id = m.preset_id
+       WHERE m.id = ? AND m.tournament_id = ? AND (m.court_id = ? OR m.court_id IS NULL)`,
+    ).bind(matchId, this.room.tournamentId, this.room.courtId).first();
+    if (!row) return errorOf('not_found', '이 코트의 경기를 찾을 수 없습니다.');
+    const claimed = await this.env.DB.prepare(
+      `UPDATE matches SET status = 'live', court_id = ?, started_at = ?
+       WHERE id = ? AND (status = 'pending' OR (status = 'live' AND court_id = ?))`,
+    ).bind(this.room.courtId, now, matchId, this.room.courtId).run();
+    if (claimed.meta.changes !== 1) return errorOf('match_busy', '다른 코트에서 진행 중이거나 끝난 경기입니다.');
+    if (untouched && current.id !== matchId) {
+      await this.env.DB.prepare(`UPDATE matches SET status = 'pending', started_at = NULL WHERE id = ? AND status = 'live'`).bind(current.id).run();
+    }
+    await this.refreshQueue();
+    const match = createMatch({ id: row.id, preset: presetOf(row.rules) });
+    await this.commit({ match, meta: { ...metaOf(row), extra: row.extra === 1 } }, [], now, key);
+    return {};
+  }
+
+  /** 결과·이벤트를 한 batch(트랜잭션)로 쓴다 — 중간에 실패해도 반쯤 쓴 상태가 남지 않는다. */
+  async persistResult(match, now) {
+    const db = this.env.DB;
+    await db.batch([
+      db.prepare(`UPDATE matches SET status = 'done', result = ?, ended_at = ? WHERE id = ?`).bind(JSON.stringify(resultOf(match)), now, match.id),
+      db.prepare('DELETE FROM match_events WHERE match_id = ?').bind(match.id),
+      ...match.events.map((e, i) => db.prepare('INSERT INTO match_events (match_id, seq, event) VALUES (?, ?, ?)').bind(match.id, i + 1, JSON.stringify(e))),
+    ]);
+    await this.refreshQueue();
+  }
+
+  /** 경기 확정을 되돌리면(F-58) 기록도 되돌린다. */
+  async revertResult(match) {
+    await this.env.DB.batch([
+      this.env.DB.prepare(`UPDATE matches SET status = 'live', result = NULL, ended_at = NULL WHERE id = ?`).bind(match.id),
+      this.env.DB.prepare('DELETE FROM match_events WHERE match_id = ?').bind(match.id),
+    ]);
+  }
+}
+
+const HANDLERS = Object.freeze({
+  hello: 'onHelloAgain', beat: 'onBeat', pong: 'onPong', resync: 'onResync',
+  claim: 'onClaim', press: 'onPress', 'test-press': 'onTestPress', cmd: 'onCmd',
+});
+
+function metaOf(row) {
+  return {
+    id: row.id, number: row.number, division: row.division,
+    chung: { name: row.chung_name, team: row.chung_team }, hong: { name: row.hong_name, team: row.hong_team },
+  };
+}
+
+/** 경기에 적용할 규칙 — 저장된 프리셋이 검사를 통과하지 못하면 WT 2026-06 기본값(경기가 멈추지 않게). */
+function presetOf(rules) {
+  if (!rules) return WT_2026_06;
+  try {
+    const checked = validatePreset(JSON.parse(rules));
+    return checked.ok ? checked.value : WT_2026_06;
+  } catch {
+    return WT_2026_06;
+  }
+}
+
+/** 경기 기록(F-70) — 결과, 라운드별 점수·감점·승자·사유, 적용된 규칙값, 부심 수·정족수·간이 모드. */
+function resultOf(match) {
+  const rounds = Array.from({ length: match.round }, (_, i) => {
+    const round = i + 1;
+    const t = tallyRound(match.events, round, match.preset);
+    const confirmed = match.rounds.find((r) => r.round === round);
+    return {
+      round, winner: confirmed?.winner ?? null, reason: confirmed?.reason ?? null,
+      chung: { score: t.chung.score, penalties: t.chung.penalties }, hong: { score: t.hong.score, penalties: t.hong.penalties },
+    };
+  });
+  return { ...match.result, rounds, preset: match.preset, settings: match.settings };
+}

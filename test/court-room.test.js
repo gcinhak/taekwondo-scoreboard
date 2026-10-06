@@ -1,0 +1,424 @@
+// 통합 시험(I) — 로컬 workerd 에서 실제 WebSocket 으로 가상 운영자·부심·전광판을 코트 Durable Object 에 붙인다(계획 Task 10).
+import { SELF, env, evictDurableObject } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { WT_2026_06 } from '../public/shared/preset.js';
+import { hashToken, newToken } from '../src/lib/devices.js';
+import { hashPin } from '../src/lib/pins.js';
+
+const SECRET = 'test-pin-secret-0123456789abcdef'; // vitest.config.js 의 합성 값과 같다
+const BASE = 'https://tkd.gvcs.site';
+const OP_PIN = '111111';
+const JUDGE_PIN = '222222';
+const WAIT_MS = 3_000;
+
+let courtNo = 0;
+let msgNo = 0;
+const nextId = (prefix) => `${prefix}${(msgNo += 1)}`;
+
+async function courtRow(t, c, code, position) {
+  return env.DB.prepare(
+    'INSERT INTO courts (id, tournament_id, name, position, code, operator_pin_hash, judge_pin_hash, board_key_hash) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+  ).bind(c, t, `${position}코트`, position, code, await hashPin(OP_PIN, SECRET, c, 'operator'),
+    await hashPin(JUDGE_PIN, SECRET, c, 'judge'), await hashToken(newToken()));
+}
+
+/** 합성 대회·코트·프리셋·경기 두 개. 전광판 키는 원문을 돌려준다(D1 에는 해시만). */
+async function setupCourt() {
+  courtNo += 1;
+  const t = `t${courtNo}`;
+  const c = `c${courtNo}`;
+  const code = `COURT${courtNo}`;
+  const boardKey = newToken();
+  const now = Date.now();
+  await env.DB.batch([
+    env.DB.prepare('INSERT INTO tournaments (id, name, starts_on, ends_on, delete_after, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+      .bind(t, '합성 대회', '2026-11-01', '2026-11-01', now + 30 * 86_400_000, now),
+    await courtRow(t, c, code, 1),
+    env.DB.prepare('UPDATE courts SET board_key_hash = ? WHERE id = ?').bind(await hashToken(boardKey), c),
+    env.DB.prepare('INSERT INTO presets (id, tournament_id, name, rules, builtin, is_default) VALUES (?, ?, ?, ?, ?, 1)')
+      .bind(`${t}-p`, t, 'WT 2026-06', JSON.stringify(WT_2026_06), WT_2026_06.id),
+    ...[1, 2].map((i) => env.DB.prepare(
+      'INSERT INTO matches (id, tournament_id, court_id, number, position, division, chung_name, chung_team, hong_name, hong_team, preset_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    ).bind(`${c}-m${i}`, t, c, `10${i}`, i, '합성 부문', `합성선수 청${i}`, '가상중', `합성선수 홍${i}`, '가상고', `${t}-p`)),
+  ]);
+  return { t, c, code, boardKey, m1: `${c}-m1`, m2: `${c}-m2` };
+}
+
+const post = (path, body) => SELF.fetch(`${BASE}${path}`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
+});
+
+/** 받은 메시지를 쌓아 두고, 조건에 맞는 메시지가 올 때까지 기다려 꺼내는 시험용 기기. */
+async function open(path) {
+  const res = await SELF.fetch(`${BASE}${path}`, { headers: { upgrade: 'websocket' } });
+  expect(res.status).toBe(101);
+  const ws = res.webSocket;
+  ws.accept();
+  const inbox = [];
+  const all = [];
+  let wake = () => {};
+  let closedCode = null;
+  ws.addEventListener('message', (e) => { const m = JSON.parse(e.data); inbox.push(m); all.push(m); wake(); });
+  ws.addEventListener('close', (e) => { closedCode = e.code; wake(); });
+  return {
+    all,
+    get closedCode() { return closedCode; },
+    send: (m) => ws.send(JSON.stringify(m)),
+    close: () => ws.close(1000),
+    async take(match, ms = WAIT_MS) {
+      const deadline = Date.now() + ms;
+      for (;;) {
+        const i = inbox.findIndex(match);
+        if (i >= 0) return inbox.splice(0, i + 1)[i];
+        if (Date.now() > deadline) throw new Error(`메시지를 기다리다 시간이 지났습니다: ${JSON.stringify(inbox.slice(-3))}`);
+        await new Promise((resolve) => { wake = resolve; setTimeout(resolve, 25); });
+      }
+    },
+    async waitClosed(ms = WAIT_MS) {
+      const deadline = Date.now() + ms;
+      while (closedCode === null && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
+      return closedCode;
+    },
+  };
+}
+
+async function tokenFor(court, role) {
+  const res = await post('/api/join', { code: court.code, role, pin: role === 'operator' ? OP_PIN : JUDGE_PIN });
+  expect(res.status).toBe(200);
+  return (await res.json()).token;
+}
+
+async function device(court, role, token) {
+  const t = token ?? await tokenFor(court, role);
+  const d = await open(`/ws/court/${court.code}`);
+  d.send({ type: 'hello', token: t, clientAt: Date.now() });
+  d.welcome = await d.take((m) => m.type === 'welcome' || m.type === 'error');
+  d.token = t;
+  return d;
+}
+
+async function cmd(op, command) {
+  const id = nextId('c');
+  op.send({ type: 'cmd', id, command });
+  return op.take((m) => m.type === 'ack' && m.id === id);
+}
+
+async function seat(judge, n) {
+  judge.send({ type: 'claim', seat: n });
+  return judge.take((m) => m.type === 'seat' || m.type === 'error');
+}
+
+async function press(judge, color, button) {
+  const id = nextId('p');
+  judge.send({ type: 'press', id, color, button, clientAt: Date.now() });
+  return judge.take((m) => m.type === 'ack' && m.id === id);
+}
+
+/** 운영자 + 앉은 부심 둘 + 불러온 경기 */
+async function readyCourt() {
+  const court = await setupCourt();
+  const op = await device(court, 'operator');
+  const j1 = await device(court, 'judge');
+  const j2 = await device(court, 'judge');
+  await seat(j1, 1);
+  await seat(j2, 2);
+  expect((await cmd(op, { type: 'load', matchId: court.m1 })).ok).toBe(true);
+  return { court, op, j1, j2 };
+}
+
+describe('참여 API (F-10, F-11, F-15)', () => {
+  it('맞는 PIN 으로 토큰을 받고, 틀린 PIN 은 거부하며 5번 틀리면 잠긴다 (C-66)', async () => {
+    const court = await setupCourt();
+
+    for (let i = 0; i < 5; i += 1) expect((await post('/api/join', { code: court.code, role: 'judge', pin: '000000' })).status).toBe(403);
+    const locked = await post('/api/join', { code: court.code, role: 'judge', pin: JUDGE_PIN });
+
+    expect(locked.status).toBe(429);
+    expect((await post('/api/join', { code: court.code, role: 'operator', pin: OP_PIN })).status).toBe(200);
+  });
+
+  it('없는 코트 코드와 형식이 틀린 요청은 거부한다', async () => {
+    expect((await post('/api/join', { code: 'NOPE99', role: 'judge', pin: JUDGE_PIN })).status).toBe(404);
+    expect((await post('/api/join', { code: 'COURT1', role: 'admin', pin: JUDGE_PIN })).status).toBe(400);
+    expect((await post('/api/join', ['x'])).status).toBe(400);
+  });
+});
+
+describe('코트 연결과 권한 (C-92, F-13)', () => {
+  it('hello 없이 보낸 메시지는 거부하고 끊는다', async () => {
+    const court = await setupCourt();
+    const d = await open(`/ws/court/${court.code}`);
+
+    d.send({ type: 'cmd', id: 'x1', command: { type: 'start' } });
+
+    expect(await d.take((m) => m.type === 'error')).toMatchObject({ code: 'unauthorized' });
+    expect(await d.waitClosed()).toBe(4003);
+  });
+
+  it('C-121 다른 코트의 토큰으로는 들어올 수 없다', async () => {
+    const a = await setupCourt();
+    const b = await setupCourt();
+
+    const d = await device(b, 'judge', await tokenFor(a, 'judge'));
+
+    expect(d.welcome).toMatchObject({ type: 'error', code: 'unauthorized' });
+  });
+
+  it('부심은 명령을, 전광판은 누름을 보낼 수 없다', async () => {
+    const court = await setupCourt();
+    const judge = await device(court, 'judge');
+    const board = await open(`/ws/board/${court.boardKey}`);
+    await board.take((m) => m.type === 'welcome');
+
+    judge.send({ type: 'cmd', id: 'x2', command: { type: 'start' } });
+    board.send({ type: 'press', id: 'x3', color: 'chung', button: 'body', clientAt: Date.now() });
+
+    expect(await judge.take((m) => m.type === 'error')).toMatchObject({ code: 'forbidden' });
+    expect(await board.take((m) => m.type === 'error')).toMatchObject({ code: 'forbidden' });
+  });
+
+  it('F-13 같은 기기가 새 창에서 들어오면 나중 창이 자리를 갖고 먼저 창은 알림 뒤 끊긴다', async () => {
+    const court = await setupCourt();
+    const first = await device(court, 'judge');
+    await seat(first, 1);
+
+    const second = await device(court, 'judge', first.token);
+
+    expect(await first.take((m) => m.type === 'notify')).toMatchObject({ reason: 'replaced' });
+    expect(await first.waitClosed()).toBe(4000);
+    expect(second.welcome.view.seat).toBe(1);
+  });
+
+  it('C-65 연결 중인 자리는 다른 기기가 차지할 수 없고, 운영자가 비우면 넘겨받는다', async () => {
+    const court = await setupCourt();
+    const op = await device(court, 'operator');
+    const a = await device(court, 'judge');
+    const b = await device(court, 'judge');
+    await seat(a, 1);
+
+    expect(await seat(b, 1)).toMatchObject({ type: 'error', code: 'seat_taken' });
+    expect((await cmd(op, { type: 'free-seat', seat: 1 })).ok).toBe(true);
+    expect(await seat(b, 1)).toMatchObject({ type: 'seat', seat: 1 });
+  });
+});
+
+describe('경기 진행 (C-29, C-54, C-125)', () => {
+  it('부심 두 명이 몸통을 누르면 운영자와 전광판의 점수가 오르고, 부심에게는 점수가 가지 않는다', async () => {
+    const { court, op, j1, j2 } = await readyCourt();
+    const board = await open(`/ws/board/${court.boardKey}`);
+    expect((await cmd(op, { type: 'start' })).ok).toBe(true);
+
+    expect(await press(j1, 'chung', 'body')).toMatchObject({ ok: true });
+    expect(await press(j2, 'chung', 'body')).toMatchObject({ ok: true });
+
+    const opPatch = await op.take((m) => m.type === 'patch' && m.view.chung?.score === 2);
+    expect(opPatch.events.some((e) => e.kind === 'score' && e.source === 'judges')).toBe(true);
+    await board.take((m) => m.view?.chung?.score === 2);
+    const judgeKeys = new Set(j1.all.filter((m) => m.view).flatMap((m) => Object.keys(m.view)));
+    expect([...judgeKeys].sort()).toEqual(['input', 'judges', 'match', 'phase', 'round', 'running', 'seat', 'solo']); // D8 허용 키만
+    const judgeView = j1.all.filter((m) => m.type === 'patch').at(-1).view; // F-43 상태 줄
+    expect(judgeView).toMatchObject({ match: { number: '101', chung: { name: '합성선수 청1' } }, phase: 'round', seat: 1, input: { open: true } });
+  });
+
+  it('S-26 C-54 연결된 부심이 정족수보다 적으면 시계를 시작할 수 없다', async () => {
+    const { op, j2 } = await readyCourt();
+    j2.close();
+    await op.take((m) => m.type === 'patch' && m.view.seats?.['2']?.connected === false);
+
+    expect(await cmd(op, { type: 'start' })).toMatchObject({ ok: false, error: { code: 'judges_missing' } });
+  });
+
+  it('C-29 C-53 같은 번호의 명령을 두 번 보내도 한 번만 적용된다', async () => {
+    const { op } = await readyCourt();
+
+    op.send({ type: 'cmd', id: 'same-1', command: { type: 'penalty', color: 'hong' } });
+    op.send({ type: 'cmd', id: 'same-1', command: { type: 'penalty', color: 'hong' } });
+
+    expect(await op.take((m) => m.type === 'ack' && m.id === 'same-1')).toMatchObject({ ok: true });
+    expect(await op.take((m) => m.type === 'ack' && m.id === 'same-1')).toMatchObject({ ok: true, duplicate: true });
+    op.send({ type: 'resync' });
+    expect((await op.take((m) => m.type === 'welcome')).view.hong.penalties).toBe(1);
+  });
+
+  it('C-117 시험 입력은 운영자 콘솔에만 보이고 경기 기록에 남지 않는다', async () => {
+    const { op, j1 } = await readyCourt();
+
+    j1.send({ type: 'test-press', id: 'tp1', button: 'head' });
+
+    expect(await op.take((m) => m.type === 'test')).toMatchObject({ seat: 1, button: 'head' });
+    op.send({ type: 'resync' });
+    expect((await op.take((m) => m.type === 'welcome')).view.chung.score).toBe(0);
+  });
+});
+
+describe('알람과 재접속 (T-03, C-34)', () => {
+  it('T-03 시계 만료는 서버 알람이 판정하고 전광판에 버저 신호를 보낸다', async () => {
+    const { court, op } = await readyCourt();
+    const board = await open(`/ws/board/${court.boardKey}`);
+    await cmd(op, { type: 'start' });
+    await cmd(op, { type: 'stop' });
+    await cmd(op, { type: 'adjust', remainingMs: 300 });
+
+    await cmd(op, { type: 'start' });
+
+    expect((await board.take((m) => m.sounds?.includes('buzzer'))).view).toMatchObject({ phase: 'round-end', remainingMs: 0 });
+  });
+
+  it('C-34 같은 부심이 재접속한 뒤 다시 눌러도 한 묶음에서는 한 표다(자리로 센다)', async () => {
+    const { court, op, j1 } = await readyCourt();
+    await cmd(op, { type: 'start' });
+    await press(j1, 'chung', 'body');
+
+    const again = await device(court, 'judge', j1.token);
+    await new Promise((r) => setTimeout(r, 350)); // 재입력 최소 간격(0.3초)보다 뒤
+    expect(await press(again, 'chung', 'body')).toMatchObject({ ok: true });
+
+    op.send({ type: 'resync' });
+    expect((await op.take((m) => m.type === 'welcome')).view.chung.score).toBe(0);
+  });
+});
+
+describe('보존·한 경기 한 코트·기록 (C-46, C-118, F-70)', () => {
+  it('C-46 코트 서버가 재시작되어도 점수와 경기가 그대로다', async () => {
+    const { court, op } = await readyCourt();
+    await cmd(op, { type: 'penalty', color: 'hong' });
+    const stub = env.COURT.get(env.COURT.idFromName(court.c));
+
+    await evictDurableObject(stub, { webSockets: 'close' });
+    const again = await device(court, 'operator');
+
+    expect(again.welcome.view).toMatchObject({ phase: 'ready', chung: { score: 1 }, match: { number: '101' } });
+  });
+
+  it('C-118 N-40 다른 코트의 경기는 찾지 못하고, 코트가 정해지지 않은 경기도 한 코트가 불러가면 그 코트 것이 된다', async () => {
+    const { court, op } = await readyCourt();
+    const otherCode = `${court.code}B`;
+    await (await courtRow(court.t, `${court.c}b`, otherCode, 2)).run();
+    await env.DB.prepare('INSERT INTO matches (id, tournament_id, number, position) VALUES (?, ?, ?, ?)').bind(`${court.c}-free`, court.t, '999', 9).run();
+    const other = await device({ ...court, code: otherCode }, 'operator');
+
+    expect(await cmd(other, { type: 'load', matchId: court.m1 })).toMatchObject({ ok: false, error: { code: 'not_found' } });
+    await cmd(op, { type: 'load', matchId: `${court.c}-free` });
+    expect(await cmd(other, { type: 'load', matchId: `${court.c}-free` })).toMatchObject({ ok: false, error: { code: 'not_found' } });
+  });
+
+  it('F-70 F-71 경기를 확정하면 결과와 이벤트가 D1 에 남고, 되돌리면 지워진다', async () => {
+    const { court, op } = await readyCourt();
+    await cmd(op, { type: 'penalty', color: 'chung' });
+
+    await cmd(op, { type: 'confirm-match', resultType: 'DSQ', winner: 'hong' });
+    const row = await env.DB.prepare('SELECT status, result FROM matches WHERE id = ?').bind(court.m1).first();
+    const events = await env.DB.prepare('SELECT COUNT(*) AS n FROM match_events WHERE match_id = ?').bind(court.m1).first();
+
+    expect(row.status).toBe('done');
+    expect(JSON.parse(row.result)).toMatchObject({ resultType: 'DSQ', winner: 'hong', rounds: [{ round: 1, hong: { score: 1 } }] });
+    expect(events.n).toBe(2);
+
+    await cmd(op, { type: 'undo' });
+    expect((await env.DB.prepare('SELECT status FROM matches WHERE id = ?').bind(court.m1).first()).status).toBe('live');
+  });
+
+  it('진행 중인 경기가 있으면 다른 경기를 불러올 수 없고, 손대지 않은 경기는 바꿀 수 있다', async () => {
+    const { court, op } = await readyCourt();
+
+    expect((await cmd(op, { type: 'load', matchId: court.m2 })).ok).toBe(true);
+    expect((await env.DB.prepare('SELECT status FROM matches WHERE id = ?').bind(court.m1).first()).status).toBe('pending');
+    await cmd(op, { type: 'penalty', color: 'chung' });
+    expect(await cmd(op, { type: 'load', matchId: court.m1 })).toMatchObject({ ok: false, error: { code: 'match_in_progress' } });
+  });
+});
+
+describe('재발급 (C-62)', () => {
+  it('PIN 을 재발급하면 운영자·부심 연결이 끊기고 이전 토큰으로 들어올 수 없다', async () => {
+    const { court, j1 } = await readyCourt();
+    await env.DB.prepare('UPDATE courts SET pin_version = pin_version + 1 WHERE id = ?').bind(court.c).run();
+
+    await env.COURT.get(env.COURT.idFromName(court.c)).fetch('https://court/kick', { method: 'POST' });
+
+    expect(await j1.waitClosed()).toBe(4001);
+    expect((await device(court, 'judge', j1.token)).welcome).toMatchObject({ type: 'error', code: 'unauthorized' });
+  });
+});
+
+describe('M3 리뷰 회귀 시험', () => {
+  it('HIGH-1 틀린 PIN 을 동시에 많이 보내도 잠금이 걸린다', async () => {
+    const court = await setupCourt();
+
+    const statuses = await Promise.all(Array.from({ length: 30 }, () =>
+      post('/api/join', { code: court.code, role: 'judge', pin: '000000' }).then((r) => r.status)));
+
+    expect(statuses.filter((s) => s === 403).length).toBeLessThanOrEqual(5);
+    expect((await post('/api/join', { code: court.code, role: 'judge', pin: JUDGE_PIN })).status).toBe(429);
+  });
+
+  it('맞는 PIN 으로 여러 기기가 참여해도 코트 합산 한도에 걸리지 않는다', async () => {
+    const court = await setupCourt();
+
+    const statuses = await Promise.all(Array.from({ length: 40 }, () =>
+      post('/api/join', { code: court.code, role: 'judge', pin: JUDGE_PIN }).then((r) => r.status)));
+
+    expect(statuses.every((s) => s === 200)).toBe(true);
+  });
+
+  it('MEDIUM-2 전광판이 하트비트에 답해도 문제없이 이어진다', async () => {
+    const court = await setupCourt();
+    const board = await open(`/ws/board/${court.boardKey}`);
+    await board.take((m) => m.type === 'welcome');
+
+    board.send({ type: 'beat' });
+    const ping = await board.take((m) => m.type === 'ping');
+    board.send({ type: 'pong', t0: ping.t0, clientAt: Date.now() });
+    board.send({ type: 'resync' });
+
+    expect(await board.take((m) => m.type === 'welcome')).toMatchObject({ role: 'board' });
+  });
+
+  it('MEDIUM-1 코트 서버가 잠들었다 깨어나도(연결 유지) 운영자 대기 목록이 그대로다', async () => {
+    const { court, op } = await readyCourt();
+
+    await evictDurableObject(env.COURT.get(env.COURT.idFromName(court.c)));
+    op.send({ type: 'resync' });
+
+    expect((await op.take((m) => m.type === 'welcome')).view.queue.map((q) => q.id)).toEqual([court.m2]);
+  });
+
+  it('MEDIUM-3 S-20 하트비트가 3초 끊긴 부심은 서버도 끊김으로 보고, 다시 말을 걸면 연결됨으로 돌아온다', async () => {
+    const { op, j1 } = await readyCourt();
+    const keepAlive = setInterval(() => { op.send({ type: 'beat' }); j1.send({ type: 'beat' }); }, 500);
+    try {
+      await op.take((m) => m.type === 'patch' && m.view.seats?.['2']?.connected === false, 6_000);
+      expect(await cmd(op, { type: 'start' })).toMatchObject({ ok: false, error: { code: 'judges_missing' } });
+    } finally {
+      clearInterval(keepAlive);
+    }
+  }, 10_000);
+
+  it('MEDIUM-6 C-62 전광판 키를 재발급하면 전광판도 끊긴다', async () => {
+    const court = await setupCourt();
+    const board = await open(`/ws/board/${court.boardKey}`);
+    await board.take((m) => m.type === 'welcome');
+
+    await env.COURT.get(env.COURT.idFromName(court.c)).fetch('https://court/kick?boards=1', { method: 'POST' });
+
+    expect(await board.waitClosed()).toBe(4001);
+  });
+
+  it('LOW F-60 시계가 도는 중에는 자리를 비울 수 없다', async () => {
+    const { op } = await readyCourt();
+    await cmd(op, { type: 'start' });
+
+    expect(await cmd(op, { type: 'free-seat', seat: 1 })).toMatchObject({ ok: false, error: { code: 'clock_running' } });
+  });
+
+  it('MEDIUM-5 한 기기가 쓰기 메시지를 너무 빨리 보내면 빈도 제한에 걸린다', async () => {
+    const { j1 } = await readyCourt();
+
+    for (let i = 0; i < 40; i += 1) j1.send({ type: 'test-press', id: `burst${i}`, button: 'body' });
+
+    expect(await j1.take((m) => m.type === 'error')).toMatchObject({ code: 'rate_limited' });
+  });
+
+  it('Worker 는 WebSocket 이 아닌 연결 요청을 D1 조회 전에 거부한다', async () => {
+    expect((await SELF.fetch(`${BASE}/ws/court/COURT1`)).status).toBe(400);
+  });
+});

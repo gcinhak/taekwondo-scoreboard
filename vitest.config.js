@@ -8,7 +8,12 @@ export default defineConfig(async () => ({
   plugins: [
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
-      miniflare: { bindings: { TEST_MIGRATIONS: await readD1Migrations('./migrations') } },
+      miniflare: {
+        bindings: {
+          TEST_MIGRATIONS: await readD1Migrations('./migrations'),
+          PIN_SECRET: 'test-pin-secret-0123456789abcdef', // 합성 값 — 32자 이상이어야 참여 API 가 받는다
+        },
+      },
     }),
   ],
   test: {

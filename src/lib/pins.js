@@ -3,7 +3,7 @@
 const PIN_SPACE = 1_000_000;
 const PIN_RE = /^\d{6}$/;
 const UINT32_RANGE = 0x1_0000_0000;
-const MAX_FAILURES = 5;
+export const MAX_FAILURES = 5;
 const BASE_LOCK_MS = 60_000;          // 첫 잠금 1분
 const MAX_LOCK_MS = 30 * 60_000;      // 되풀이되면 2배씩, 상한 30분
 
@@ -37,6 +37,9 @@ export async function verifyPin(pin, hash, secret, courtId, role) {
   return safeEqual(await hashPin(pin, secret, courtId, role), hash);
 }
 
+/** 잠금 횟수(1부터)에 따른 잠금 시간 — 1분에서 2배씩, 상한 30분. */
+export const lockDuration = (lockouts) => Math.min(BASE_LOCK_MS * 2 ** (lockouts - 1), MAX_LOCK_MS);
+
 /** 잠금 규칙(F-15, C-66) — pin_attempts 행을 받아 새 행을 돌려주는 순수 함수. 행이 없으면 null. */
 export const attemptPolicy = Object.freeze({
   isLocked: (row, now) => Boolean(row) && now < row.locked_until,
@@ -45,7 +48,6 @@ export const attemptPolicy = Object.freeze({
     const failures = base.failures + 1;
     if (failures < MAX_FAILURES) return { ...base, failures, updated_at: now };
     const lockouts = base.lockouts + 1;
-    const lockMs = Math.min(BASE_LOCK_MS * 2 ** (lockouts - 1), MAX_LOCK_MS);
-    return { failures: 0, lockouts, locked_until: now + lockMs, updated_at: now };
+    return { failures: 0, lockouts, locked_until: now + lockDuration(lockouts), updated_at: now };
   },
 });

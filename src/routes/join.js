@@ -1,0 +1,73 @@
+// 참여(PRD F-10, F-11, F-15): 코트 코드 + 역할 + PIN → 기기 토큰. 토큰은 이 응답에서만 보인다.
+// 잠금(C-66): PIN 확인은 코트의 Durable Object 안에서 하나씩 줄을 세워 한다 — '잠금 읽기 → 확인 → 기록'이
+// 원자적이어서, 동시에 보낸 틀린 PIN 도 한도를 넘지 못하고, 같은 공유기 뒤의 기기들이 함께 참여해도 잠기지 않는다.
+// 두 단계로 센다: 접속 주소별(5번 틀리면 1분, 되풀이되면 2배씩) + 코트·역할 합산(주소를 바꿔 가며 두드리는 것 대비).
+// 주소는 해시로만 남기고, IPv6 는 /64 로 묶는다.
+import { findCourtByCode } from '../lib/courts.js';
+import { issueDevice } from '../lib/devices.js';
+import { fail, json, readJson } from '../lib/http.js';
+import { attemptPolicy, lockDuration, verifyPin } from '../lib/pins.js';
+
+const ROLES = new Set(['operator', 'judge']);
+const MIN_SECRET_CHARS = 32;
+const MAX_BODY_BYTES = 1_024;
+const COURT_MAX_FAILURES = 30;        // 코트·역할 합산 — 틀린 시도 30번이면 잠근다
+const IPV6_PREFIX_GROUPS = 4;         // /64
+
+const toHex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const digest = async (text) => toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
+const LOCKED = () => fail('locked', 'PIN을 여러 번 틀려 잠시 잠겼습니다. 잠시 뒤 다시 시도하세요.');
+
+export function clientBucket(ip) {
+  if (typeof ip !== 'string' || ip === '') return 'unknown';
+  return ip.includes(':') ? ip.split(':').slice(0, IPV6_PREFIX_GROUPS).join(':') : ip;
+}
+
+/** Worker 쪽: 형식을 보고 코트를 찾은 뒤, 확인은 그 코트의 DO 에 맡긴다. */
+export async function join(request, env) {
+  if (typeof env.PIN_SECRET !== 'string' || env.PIN_SECRET.length < MIN_SECRET_CHARS) return fail('server_error');
+  const { code, role, pin } = await readJson(request, MAX_BODY_BYTES);
+  if (!ROLES.has(role) || typeof pin !== 'string') return fail('invalid');
+  const court = await findCourtByCode(env.DB, code);
+  if (!court) return fail('not_found', '코트를 찾을 수 없습니다.');
+  const body = JSON.stringify({ courtId: court.id, role, pin, ip: clientBucket(request.headers.get('cf-connecting-ip')) });
+  return env.COURT.get(env.COURT.idFromName(court.id)).fetch('https://court/join', { method: 'POST', body });
+}
+
+const readAttempt = (db, key) =>
+  db.prepare('SELECT failures, lockouts, locked_until, updated_at FROM pin_attempts WHERE key = ?').bind(key).first();
+
+const writeAttempt = (db, key, row) => db.prepare(
+  `INSERT INTO pin_attempts (key, failures, lockouts, locked_until, updated_at) VALUES (?, ?, ?, ?, ?)
+   ON CONFLICT(key) DO UPDATE SET failures = excluded.failures, lockouts = excluded.lockouts,
+     locked_until = excluded.locked_until, updated_at = excluded.updated_at`,
+).bind(key, row.failures, row.lockouts, row.locked_until, row.updated_at);
+
+function courtFailure(row, now) {
+  const base = row ?? { failures: 0, lockouts: 0, locked_until: 0, updated_at: now };
+  const failures = base.failures + 1;
+  if (failures < COURT_MAX_FAILURES) return { ...base, failures, updated_at: now };
+  const lockouts = base.lockouts + 1;
+  return { failures: 0, lockouts, locked_until: now + lockDuration(lockouts), updated_at: now };
+}
+
+/** DO 쪽(줄을 세워 하나씩): 잠금 확인 → PIN 확인 → 기록 → 토큰. */
+export async function verifyJoin(env, { courtId, role, pin, ip }, now) {
+  const court = await env.DB.prepare('SELECT id, tournament_id, operator_pin_hash, judge_pin_hash FROM courts WHERE id = ?').bind(courtId).first();
+  if (!court || !ROLES.has(role)) return fail('not_found', '코트를 찾을 수 없습니다.');
+  const ipKey = await digest(`${court.id}:${role}:${ip}`);
+  const courtKey = await digest(`${court.id}:${role}:*`);
+  const [ipRow, courtRow] = await Promise.all([readAttempt(env.DB, ipKey), readAttempt(env.DB, courtKey)]);
+  if (attemptPolicy.isLocked(ipRow, now) || attemptPolicy.isLocked(courtRow, now)) return LOCKED();
+  const hash = role === 'operator' ? court.operator_pin_hash : court.judge_pin_hash;
+  if (!(await verifyPin(pin, hash, env.PIN_SECRET, court.id, role))) {
+    await env.DB.batch([
+      writeAttempt(env.DB, ipKey, attemptPolicy.recordFailure(ipRow, now)),
+      writeAttempt(env.DB, courtKey, courtFailure(courtRow, now)),
+    ]);
+    return fail('forbidden', 'PIN이 맞지 않습니다.');
+  }
+  if (ipRow) await env.DB.prepare('DELETE FROM pin_attempts WHERE key = ?').bind(ipKey).run();
+  const token = await issueDevice(env.DB, { tournamentId: court.tournament_id, courtId: court.id, role, now });
+  return json({ token, courtId: court.id, role });
+}

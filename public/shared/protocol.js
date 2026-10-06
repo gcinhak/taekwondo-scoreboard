@@ -39,15 +39,18 @@ const MESSAGES = Object.freeze({
   hello: { roles: ROLES, fields: { token: req(V.token), clientAt: req(V.time) } },
   pong: { roles: ROLES, fields: { t0: req(V.time), clientAt: req(V.time) } },
   resync: { roles: ROLES, fields: {} },
+  beat: { roles: ROLES, fields: {} },                       // 하트비트(S-20) — 서버는 ping 으로 답한다
   press: { roles: ['judge'], fields: { id: req(V.id), color: req(V.color), button: req(V.button), clientAt: req(V.time) } },
   'test-press': { roles: ['judge'], fields: { id: req(V.id), button: req(V.button) } },
   claim: { roles: ['judge'], fields: { seat: req(V.seat) } },
   cmd: { roles: ['operator'], fields: { id: req(V.id), command: req(V.object) } },
 });
 
-// 운영자 명령 — match.js 의 HANDLERS 와 같은 목록에서 press 만 뺀 것
+// 운영자 명령 — match.js 의 HANDLERS 에서 press 를 빼고, 코트가 처리하는 load·free-seat 을 더한 것
 const COMMANDS = Object.freeze({
   start: {}, stop: {}, undo: {}, 'skip-rest': {},
+  load: { matchId: req(V.id) },                             // 경기 불러오기(F-50) — 코트가 처리
+  'free-seat': { seat: req(V.seat) },                       // 자리 비우기(F-60) — 코트가 처리
   adjust: { remainingMs: req(V.ms) },
   kyeshi: { action: req(oneOf('start', 'stop', 'add', 'end')), ms: opt(V.ms) },
   penalty: { color: req(V.color), passive: opt(V.bool), round: opt(V.round) },
@@ -107,4 +110,21 @@ export function parseClientMessage(raw, role) {
   if (msg.type !== 'cmd') return { ok: true, msg };
   const command = parseCommand(msg.command);
   return command ? { ok: true, msg: { ...msg, command } } : invalid;
+}
+
+/**
+ * 역할별 보기(D8, F-43). 부심에게는 점수·감점·다른 부심의 입력·라운드 결과를 보내지 않는다(독립 채점).
+ * @param {'operator'|'judge'|'board'} role
+ * @param {object|null} view match.view() 결과(경기가 없으면 null)
+ * @param {{meta:object|null, seat?:number|null, input?:object, seats?:object, queue?:object[]}} ctx
+ */
+export function viewFor(role, view, ctx) {
+  const match = ctx.meta ?? null;
+  if (role === 'judge') {
+    if (!view) return { match, phase: 'idle', seat: ctx.seat ?? null };
+    const { phase, round, running, settings } = view;
+    return { match, phase, round, running, seat: ctx.seat ?? null, judges: settings.judges, solo: settings.solo, input: ctx.input };
+  }
+  const base = view ? { match, ...view } : { match, phase: 'idle' };
+  return role === 'operator' ? { ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [] } : base;
 }
