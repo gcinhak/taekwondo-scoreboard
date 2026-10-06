@@ -117,16 +117,22 @@ export function boardsPanel({ boards, onFlip, onBuzz, onForget }) {
   ]);
 }
 
-/** 대기 목록(F-50) — 다음 경기를 맨 위에 제시하고, 다른 경기를 골라 불러올 수 있다. */
-export function queuePanel({ view, onLoad }) {
+/**
+ * 대기 목록(F-50) — 다음 경기를 맨 위에 제시하고, 다른 경기를 골라 불러올 수 있다. 시작 전 경기의 정보를 고치고(onEdit),
+ * 번외 경기를 만든다(onExtra — C-76).
+ */
+export function queuePanel({ view, onLoad, onEdit, onExtra }) {
   const busy = Boolean(view.match) && !FREE_PHASES.has(view.phase);
   const items = (view.queue ?? []).map((m, i) => el('li', { className: i === 0 ? 'next' : '' }, [
-    el('span', { className: 'num', text: `제${m.number}경기` }),
+    el('span', { className: 'num', text: `제${m.number}경기${m.extra ? ' · 번외' : ''}` }),
     el('span', { text: `${m.division || ''} 청 ${m.chung.name || '(미정)'} · 홍 ${m.hong.name || '(미정)'}` }),
-    button(i === 0 ? '불러오기' : '이 경기로', () => onLoad(m), { ariaLabel: `제${m.number}경기 불러오기`, className: i === 0 ? 'primary' : '', disabled: busy }),
+    el('span', { className: 'row' }, [
+      button(i === 0 ? '불러오기' : '이 경기로', () => onLoad(m), { ariaLabel: `제${m.number}경기 불러오기`, className: i === 0 ? 'primary' : '', disabled: busy }),
+      button('고치기', () => onEdit(m), { ariaLabel: `제${m.number}경기 정보 고치기` }),
+    ]),
   ]));
   return el('section', { className: 'panel queue-panel', attrs: { 'aria-label': '대기 목록' } }, [
-    el('h2', { text: '다음 경기' }),
+    el('div', { className: 'row between' }, [el('h2', { text: '다음 경기' }), button('번외 경기…', onExtra)]),
     ...(busy ? [el('p', { className: 'hint', text: '진행 중인 경기를 확정한 뒤 불러올 수 있습니다.' })] : []),
     items.length ? el('ol', {}, items) : el('p', { className: 'hint', text: '남은 경기가 없습니다.' }),
   ]);

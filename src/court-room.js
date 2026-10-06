@@ -14,7 +14,8 @@ import { tallyRound } from '../public/shared/tally.js';
 import { isRunning } from '../public/shared/timer.js';
 import { boardList, boardsKey, flipBoard } from './lib/boards.js';
 import { findDevice, hashToken } from './lib/devices.js';
-import { fail } from './lib/http.js';
+import { HttpError, fail } from './lib/http.js';
+import { addExtraMatch, operatorEditMatch } from './lib/matches.js';
 import { verifyJoin } from './routes/join.js';
 import { claimSeat, connectedJudges, freeSeat, markConnected, markDisconnected, seatOf } from './lib/seats.js';
 
@@ -334,7 +335,38 @@ export class CourtRoom extends DurableObject {
     if (command.type === 'load') return this.load(command.matchId, now, key);
     if (command.type === 'free-seat') return this.freeSeatCommand(command.seat, now, key);
     if (command.type === 'board-flip' || command.type === 'board-buzz') return this.boardCommand(command, now, key);
+    if (command.type === 'edit-match' || command.type === 'extra-match') return this.matchInfoCommand(command, now, key);
     return this.applyCommand(command, now, key);
+  }
+
+  /**
+   * 운영자의 시작 전 경기 정보 고치기·번외 경기(F-50, C-76 — 자기 코트만). 불러온 경기는 손대기 전(준비·이벤트 없음)에만 고치고,
+   * 프리셋이 바뀌면 새 규칙으로 다시 준비한다(부심 수·간이 모드 설정도 새 프리셋 값으로 돌아간다).
+   */
+  async matchInfoCommand(command, now, key) {
+    const { type, matchId, ...input } = command;
+    const db = this.env.DB;
+    const base = { tournamentId: this.room.tournamentId, courtId: this.room.courtId, input, actor: `operator:${this.room.courtId}`, now };
+    const current = this.room.match;
+    const loaded = type === 'edit-match' && current?.id === matchId;
+    if (loaded && !(current.phase === 'ready' && current.events.length === 0)) return errorOf('match_started', '시작한 경기는 고칠 수 없습니다.');
+    let changed;
+    try {
+      changed = type === 'edit-match' ? await operatorEditMatch(db, { ...base, matchId, loaded }) : await addExtraMatch(db, base);
+    } catch (err) {
+      if (!(err instanceof HttpError)) throw err;
+      return errorOf(err.code === 'conflict' ? 'match_started' : err.code, err.userMessage ?? '처리하지 못했습니다.');
+    }
+    await this.refreshQueue();
+    if (!loaded) {
+      this.room = { ...this.room, recentIds: this.remember(key) };
+      await this.publish([], now);
+      return {};
+    }
+    const row = await db.prepare('SELECT m.*, p.rules FROM matches m LEFT JOIN presets p ON p.id = m.preset_id WHERE m.id = ?').bind(matchId).first();
+    const match = changed.presetChanged ? createMatch({ id: row.id, preset: presetOf(row.rules) }) : current;
+    await this.commit({ match, meta: metaOf(row) }, [], now, key);
+    return {};
   }
 
   seen(key) { return this.room.recentIds.includes(key); }
@@ -430,7 +462,7 @@ export class CourtRoom extends DurableObject {
     return viewFor(att.role, cache.get('view'), {
       meta, court: court ?? null, next: queue[0] ?? null,
       seat: att.device ? seatOf(seats, att.device) : null, input: inputWindow(match, now), seats: seatsShown, queue,
-      boards: cache.get('boards'), flipped: this.room.boards[att.boardId]?.flipped === true,
+      boards: cache.get('boards'), flipped: this.room.boards[att.boardId]?.flipped === true, presets: this.room.presets ?? [],
     });
   }
 
@@ -464,16 +496,22 @@ export class CourtRoom extends DurableObject {
 
   /** 대기 목록(F-50)과 코트·대회 이름(화면 머리 — F-20, F-24)을 D1 에서 다시 읽는다. */
   async refreshQueue() {
-    const [rows, court] = await this.env.DB.batch([
+    const [rows, court, presets] = await this.env.DB.batch([
       this.env.DB.prepare(
-        `SELECT id, number, division, chung_name, chung_team, hong_name, hong_team FROM matches
+        `SELECT id, number, division, chung_name, chung_team, hong_name, hong_team, extra, preset_id FROM matches
          WHERE tournament_id = ? AND court_id = ? AND status = 'pending' ORDER BY position, rowid LIMIT ?`,
       ).bind(this.room.tournamentId, this.room.courtId, QUEUE_LIMIT),
       this.env.DB.prepare('SELECT c.name, t.name AS tournament FROM courts c JOIN tournaments t ON t.id = c.tournament_id WHERE c.id = ?')
         .bind(this.room.courtId),
+      // 운영자가 경기 정보를 고칠 때 고를 프리셋(F-50) — 이름만
+      this.env.DB.prepare('SELECT id, name FROM presets WHERE tournament_id = ? ORDER BY is_default DESC, builtin IS NULL, name')
+        .bind(this.room.tournamentId),
     ]);
     const info = court.results[0];
-    this.room = { ...this.room, queue: rows.results.map(metaOf), court: info ? { name: info.name, tournament: info.tournament } : null };
+    this.room = {
+      ...this.room, queue: rows.results.map(metaOf), court: info ? { name: info.name, tournament: info.tournament } : null,
+      presets: presets.results.map((p) => ({ id: p.id, name: p.name })),
+    };
   }
 
   /** 경기 불러오기(F-50). 이 코트(또는 코트가 정해지지 않은) 경기만. 한 경기는 한 코트에서만(F-04, C-118). */
@@ -497,7 +535,7 @@ export class CourtRoom extends DurableObject {
     }
     await this.refreshQueue();
     const match = createMatch({ id: row.id, preset: presetOf(row.rules) });
-    await this.commit({ match, meta: { ...metaOf(row), extra: row.extra === 1 } }, [], now, key);
+    await this.commit({ match, meta: metaOf(row) }, [], now, key);
     return {};
   }
 
@@ -530,6 +568,8 @@ function metaOf(row) {
   return {
     id: row.id, number: row.number, division: row.division,
     chung: { name: row.chung_name, team: row.chung_team }, hong: { name: row.hong_name, team: row.hong_team },
+    extra: row.extra === 1,   // 번외 경기(F-50)
+    presetId: row.preset_id ?? null,
   };
 }
 

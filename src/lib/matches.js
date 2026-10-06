@@ -61,9 +61,9 @@ function withPositions(matches, lastByCourt) {
 }
 
 const insertStatement = (db, tournamentId, m) => db.prepare(
-  `INSERT INTO matches (id, tournament_id, court_id, number, position, division, chung_name, chung_team, hong_name, hong_team, preset_id)
-   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-).bind(m.id, tournamentId, m.courtId, m.number, m.position, m.division, m.chungName, m.chungTeam, m.hongName, m.hongTeam, m.presetId);
+  `INSERT INTO matches (id, tournament_id, court_id, number, position, division, chung_name, chung_team, hong_name, hong_team, preset_id, extra)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+).bind(m.id, tournamentId, m.courtId, m.number, m.position, m.division, m.chungName, m.chungTeam, m.hongName, m.hongTeam, m.presetId, m.extra ? 1 : 0);
 
 const runUnique = (db, statements) => batchUnique(db, statements, DUPLICATE_NUMBER);
 
@@ -154,6 +154,42 @@ export async function updateMatch(db, { matchId, input, actor, now }) {
   ]);
   if (update.meta.changes !== 1) throw new HttpError('conflict', NOT_PENDING);
   return { match: matchView({ ...row, ...toRow(next) }), courtIds: [row.court_id, next.courtId] };
+}
+
+const OPERATOR_FIELDS = Object.freeze([['division', 'division'], ['chungName', 'chung_name'], ['chungTeam', 'chung_team'], ['hongName', 'hong_name'], ['hongTeam', 'hong_team']]);
+
+/**
+ * 운영자의 시작 전 경기 정보 고치기(F-50, C-76) — 자기 코트의 경기만, 번호·코트는 바꾸지 않는다. 빠진 칸은 그대로.
+ * loaded 면(코트가 불러왔지만 시작하지 않은 경기) live 상태도 고친다. 결과의 presetChanged 로 코트가 규칙을 다시 적용한다.
+ */
+export async function operatorEditMatch(db, { tournamentId, courtId, matchId, input, loaded, actor, now }) {
+  const row = await findMatch(db, matchId);
+  if (!row || row.tournament_id !== tournamentId || row.court_id !== courtId) throw new HttpError('not_found', '이 코트의 경기를 찾을 수 없습니다.');
+  if (!(row.status === 'pending' || (loaded && row.status === 'live'))) throw new HttpError('conflict', NOT_PENDING);
+  const kept = Object.fromEntries(OPERATOR_FIELDS.map(([key, col]) => [key, input[key] ?? row[col]]));
+  const { courtPosition, ...fields } = resolveFields(await contextOf(db, tournamentId), { ...kept, number: row.number, courtId, presetId: input.presetId }, row.preset_id);
+  const [update] = await db.batch([
+    db.prepare(
+      `UPDATE matches SET division = ?, chung_name = ?, chung_team = ?, hong_name = ?, hong_team = ?, preset_id = ?
+       WHERE id = ? AND court_id = ? AND status = ?`,
+    ).bind(fields.division, fields.chungName, fields.chungTeam, fields.hongName, fields.hongTeam, fields.presetId, row.id, courtId, row.status),
+    auditIfChanged(db, { tournamentId, actor, action: 'match.update', target: row.id, now }),
+  ]);
+  if (update.meta.changes !== 1) throw new HttpError('conflict', NOT_PENDING);
+  return { presetChanged: fields.presetId !== row.preset_id };
+}
+
+/** 번외 경기(연습·시범 — F-50) — 이 코트의 끝에 붙고 결과 파일에서 구분된다(extra). 번호는 코트 번호 + 일련번호. */
+export async function addExtraMatch(db, { tournamentId, courtId, input, actor, now }) {
+  const ctx = await contextOf(db, tournamentId);
+  const { courtPosition, ...fields } = resolveFields(ctx, { ...input, number: '', courtId });
+  const number = nextNumber(courtPosition, new Set(ctx.usedNumbers));
+  const [placed] = withPositions([{ ...fields, number, id: crypto.randomUUID(), extra: true }], await lastPositions(db, tournamentId));
+  await runUnique(db, [
+    insertStatement(db, tournamentId, placed),
+    auditStatement(db, { tournamentId, actor, action: 'match.create', target: placed.id, detail: { extra: true }, now }),
+  ]);
+  return { id: placed.id };
 }
 
 /** 시작 전 경기 지우기(C-61). 없으면 null, 시작했으면 409. */

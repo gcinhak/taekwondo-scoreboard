@@ -61,6 +61,36 @@ export function resultDialog({ act }) {
   });
 }
 
+const TEXT_MAX = 40;   // 경기 목록 글자 칸 한도(match-list.js TEXT_MAX — 서버가 다시 검사한다)
+
+/**
+ * 경기 정보 고치기·번외 경기 만들기(F-50, C-76). match 가 있으면 그 시작 전 경기를 고치고, 없으면 번외 경기를 만든다.
+ * 불러온 경기의 프리셋을 바꾸면 새 규칙으로 다시 준비된다(부심 설정도 새 프리셋 값으로).
+ * @param {{ match?: object|null, presets: {id:string,name:string}[], act: (command:object) => void }} p
+ */
+export function matchInfoDialog({ match = null, presets, act }) {
+  const text = (value, label) => el('input', { attrs: { value: value ?? '', maxlength: String(TEXT_MAX), autocomplete: 'off', 'aria-label': label } });
+  const division = text(match?.division, '부문');
+  const people = [['chung', '청'], ['hong', '홍']].flatMap(([color, name]) => [
+    field(`${name} 이름`, text(match?.[color]?.name, `${name} 이름`)), field(`${name} 소속`, text(match?.[color]?.team, `${name} 소속`)),
+  ]);
+  const preset = el('select', {}, [...(match ? [] : [el('option', { text: '기본 프리셋', attrs: { value: '' } })]),
+    ...presets.map((p) => el('option', { text: p.name, attrs: { value: p.id } }))]);
+  preset.value = match?.presetId ?? '';
+  const value = (label) => people.map((f) => f.querySelector('input')).find((n) => n.getAttribute('aria-label') === label).value.trim();
+  openDialog(match ? `제${match.number}경기 정보 고치기` : '번외 경기 만들기', [
+    ...(match ? [] : [el('p', { className: 'hint', text: '연습·시범 경기입니다. 결과 파일에 번외로 표시됩니다.' })]),
+    field('부문', division), ...people, field('프리셋', preset),
+  ], () => {
+    const fields = {
+      division: division.value.trim(), chungName: value('청 이름'), chungTeam: value('청 소속'), hongName: value('홍 이름'), hongTeam: value('홍 소속'),
+      ...(preset.value ? { presetId: preset.value } : {}),
+    };
+    act(match ? { type: 'edit-match', matchId: match.id, ...fields } : { type: 'extra-match', ...fields });
+    return null;
+  });
+}
+
 /** 부심 수·정족수·간이 모드(F-59, F-60) — 시계가 멈춘 동안에만(C-31). */
 export function settingsDialog({ settings, act }) {
   const judges = el('select', {}, [2, 3, 4].map((n) => el('option', { text: `${n}명`, attrs: { value: String(n) } })));

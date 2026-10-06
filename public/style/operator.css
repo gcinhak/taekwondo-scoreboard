@@ -85,6 +85,9 @@ label.inline { display: inline-flex; gap: 0.25rem; align-items: center; margin: 
 /* 대기 목록 */
 .queue-panel li { display: grid; gap: 0.15rem; padding: 0.4rem 0; border-bottom: 1px solid var(--line); }
 .queue-panel li.next { background: #f0f7ff; }
+.queue-panel .row.between { justify-content: space-between; }
+.queue-panel .row.between h2 { margin: 0; }
+.queue-panel li .row button { min-height: 2.25rem; }
 
 /* 이벤트 목록 */
 .events { list-style: none; margin: 0; padding: 0; max-height: 18rem; overflow-y: auto; }

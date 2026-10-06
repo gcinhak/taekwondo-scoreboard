@@ -28,6 +28,7 @@ const V = Object.freeze({
   count: isInt(0, 10),
   bool: (v) => typeof v === 'boolean',
   text: isText,
+  field: (v) => typeof v === 'string' && v.length <= TEXT_MAX,   // 비어도 되는 글자 칸(선수 이름 등 — 길이 검사는 match-list.js)
   winner: (v) => v === null || v === 'chung' || v === 'hong',
   note: (v) => v === null || isText(v),
   object: (v) => v !== null && typeof v === 'object' && !Array.isArray(v),
@@ -47,8 +48,15 @@ const MESSAGES = Object.freeze({
   board: { roles: ['board'], fields: { id: req(V.id), sound: req(V.bool) } },   // 전광판 기기 id·소리 켜짐(F-25, F-66)
 });
 
-// 운영자 명령 — match.js 의 HANDLERS 에서 press 를 빼고, 코트가 처리하는 load·free-seat 을 더한 것
+// 경기 정보 칸(운영자의 시작 전 경기 고치기·번외 경기 — F-50). 빠진 칸은 그대로 둔다(고치기) 또는 빈칸(번외).
+const MATCH_FIELDS = Object.freeze({
+  division: opt(V.field), chungName: opt(V.field), chungTeam: opt(V.field), hongName: opt(V.field), hongTeam: opt(V.field), presetId: opt(V.id),
+});
+
+// 운영자 명령 — match.js 의 HANDLERS 에서 press 를 빼고, 코트가 처리하는 load·free-seat·전광판·경기 정보 명령을 더한 것
 const COMMANDS = Object.freeze({
+  'edit-match': { matchId: req(V.id), ...MATCH_FIELDS },   // 자기 코트의 시작 전 경기 정보(F-50, C-76) — 코트가 처리
+  'extra-match': { ...MATCH_FIELDS },                      // 번외 경기 만들기(F-50) — 코트가 처리
   start: {}, stop: {}, undo: {}, 'skip-rest': {},
   load: { matchId: req(V.id) },                             // 경기 불러오기(F-50) — 코트가 처리
   'free-seat': { seat: req(V.seat) },                       // 자리 비우기(F-60) — 코트가 처리
@@ -123,9 +131,9 @@ const seatsForJudge = (seats = {}) => Object.fromEntries(Object.entries(seats).m
  * 모든 역할에 코트·대회 이름(court)과 다음 경기(next — 대기 화면, F-24·F-48)를 준다.
  * @param {'operator'|'judge'|'board'} role
  * @param {object|null} view match.view() 결과(경기가 없으면 null)
- * 전광판에는 그 전광판의 좌우(flipped), 운영자에게는 전광판 목록(boards — F-66)을 더한다.
+ * 전광판에는 그 전광판의 좌우(flipped), 운영자에게는 전광판 목록(boards — F-66)과 프리셋 이름(presets — 경기 정보 고치기, F-50)을 더한다.
  * @param {{meta:object|null, court?:object|null, next?:object|null, seat?:number|null, input?:object, seats?:object, queue?:object[],
- *   flipped?:boolean, boards?:object[]}} ctx
+ *   flipped?:boolean, boards?:object[], presets?:{id:string,name:string}[]}} ctx
  */
 export function viewFor(role, view, ctx) {
   const shared = { match: ctx.meta ?? null, court: ctx.court ?? null, next: ctx.next ?? null };
@@ -136,6 +144,6 @@ export function viewFor(role, view, ctx) {
     return { ...shared, phase, round, running, ...mine, judges: settings.judges, solo: settings.solo, input: ctx.input };
   }
   const base = view ? { ...shared, ...view } : { ...shared, phase: 'idle' };
-  if (role === 'operator') return { ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [], boards: ctx.boards ?? [] };
+  if (role === 'operator') return { ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [], boards: ctx.boards ?? [], presets: ctx.presets ?? [] };
   return { ...base, flipped: ctx.flipped === true };
 }

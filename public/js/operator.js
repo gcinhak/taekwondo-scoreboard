@@ -7,7 +7,7 @@ import { clockLabel } from '/shared/timer.js';
 import { CLOSE, connect } from './conn.js';
 import { $, api, button, el, replace } from './dom.js';
 import { joinView } from './judge-views.js';
-import { adjustDialog, resultDialog, settingsDialog } from './operator-dialogs.js';
+import { adjustDialog, matchInfoDialog, resultDialog, settingsDialog } from './operator-dialogs.js';
 import { boardsPanel, eventList, queuePanel, roundsTable, seatsPanel } from './operator-lists.js';
 import { clockPanel, phasePanel, scorePanel } from './operator-panels.js';
 import { forgetToken, loadToken, saveToken } from './tokens.js';
@@ -94,6 +94,10 @@ function header(view) {
     el('strong', { text: view?.court?.name ?? '' }),
     el('span', { className: 'match', text: m ? `제${m.number}경기 ${m.division || ''}` : '불러온 경기 없음' }),
     el('span', { className: `conn ${state.status}`, text: CONN[state.status] ?? '' }),
+    // 불러왔지만 시작하지 않은 경기(준비·이벤트 없음)만 고칠 수 있다 — 서버도 확인한다(F-50, C-76)
+    button('경기 정보…', () => matchInfoDialog({ match: m, presets: view.presets ?? [], act }), {
+      disabled: !m || view.phase !== 'ready' || state.events.length > 0,
+    }),
     button('부심 설정…', () => settingsDialog({ settings: view.settings, act }), { disabled: !view?.match || view.running }),
   ]);
 }
@@ -135,7 +139,11 @@ function render() {
       ]),
       el('div', { className: 'col-right' }, [
         el('div', { attrs: { id: 'seats-slot' } }, [seatsSection(view)]),
-        queuePanel({ view, onLoad: (m) => act({ type: 'load', matchId: m.id }) }),
+        queuePanel({
+          view, onLoad: (m) => act({ type: 'load', matchId: m.id }),
+          onEdit: (m) => matchInfoDialog({ match: m, presets: view.presets ?? [], act }),
+          onExtra: () => matchInfoDialog({ presets: view.presets ?? [], act }),
+        }),
         boardsPanel({
           boards: boardsNow(),
           onFlip: (b) => act({ type: 'board-flip', board: b.id, flipped: !b.flipped }),

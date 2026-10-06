@@ -427,6 +427,73 @@ describe('전광판 관리 (계획 Task 18 — F-25, F-26, F-66, C-130)', () => 
   });
 });
 
+describe('C-76 운영자의 경기 정보 수정·번외 경기 (F-50 — 자기 코트의 시작 전 경기만)', () => {
+  const names = { chungName: '합성선수 청가', chungTeam: '가상중', hongName: '합성선수 홍가', hongTeam: '가상고' };
+  const rowOf = (id) => env.DB.prepare('SELECT * FROM matches WHERE id = ?').bind(id).first();
+  // 코트는 방송(patch)을 ack 보다 먼저 보내므로, cmd() 가 ack 를 기다리며 지나친 메시지까지 받은 순서대로 찾는다
+  const lastPatch = (d, match) => d.all.filter((m) => m.type === 'patch' && match(m.view)).at(-1);
+  async function shortPreset(court) {
+    const id = `${court.t}-short`;
+    await env.DB.prepare('INSERT INTO presets (id, tournament_id, name, rules, builtin, is_default) VALUES (?, ?, ?, ?, NULL, 0)')
+      .bind(id, court.t, '합성 1분 30초', JSON.stringify({ ...WT_2026_06, id, name: '합성 1분 30초', roundMs: 90_000 })).run();
+    return id;
+  }
+
+  it('대기 중인 경기의 선수 이름·소속을 고치면 D1 과 운영자 대기 목록에 바로 보인다', async () => {
+    const { court, op } = await readyCourt();
+
+    const ack = await cmd(op, { type: 'edit-match', matchId: court.m2, ...names });
+
+    expect(ack.ok).toBe(true);
+    expect(await rowOf(court.m2)).toMatchObject({ chung_name: '합성선수 청가', hong_team: '가상고', status: 'pending' });
+    const patch = lastPatch(op, (v) => v.queue?.some((q) => q.chung.name === '합성선수 청가'));
+    expect(patch.view.queue[0]).toMatchObject({ id: court.m2, hong: { name: '합성선수 홍가', team: '가상고' }, presetId: `${court.t}-p` });
+    expect(patch.view.presets).toEqual([{ id: `${court.t}-p`, name: 'WT 2026-06' }]);   // 고를 프리셋(이름만)
+  });
+
+  it('불러왔지만 시작하지 않은 경기는 고칠 수 있고, 프리셋을 바꾸면 새 규칙으로 다시 준비된다', async () => {
+    const { court, op } = await readyCourt();
+    const presetId = await shortPreset(court);
+
+    const ack = await cmd(op, { type: 'edit-match', matchId: court.m1, ...names, presetId });
+
+    expect(ack.ok).toBe(true);
+    const patch = lastPatch(op, (v) => v.match?.chung.name === '합성선수 청가');
+    expect(patch.view).toMatchObject({ phase: 'ready', remainingMs: 90_000, match: { id: court.m1, hong: { name: '합성선수 홍가' } } });
+    expect(await rowOf(court.m1)).toMatchObject({ preset_id: presetId, status: 'live' });
+  });
+
+  it('시작한 경기, 다른 코트의 경기, 다른 대회의 프리셋은 고치지 못한다', async () => {
+    const { court, op } = await readyCourt();
+    const other = await setupCourt();
+    await cmd(op, { type: 'settings', solo: true });
+    await cmd(op, { type: 'start' });
+
+    expect((await cmd(op, { type: 'edit-match', matchId: court.m1, ...names })).error.code).toBe('match_started');
+    expect((await cmd(op, { type: 'edit-match', matchId: other.m2, ...names })).error.code).toBe('not_found');
+    expect((await cmd(op, { type: 'edit-match', matchId: court.m2, ...names, presetId: `${other.t}-p` })).ok).toBe(false);
+    expect(await rowOf(court.m2)).toMatchObject({ chung_name: '합성선수 청2' });
+  });
+
+  it('번외 경기를 만들면 이 코트의 대기 목록 끝에 붙고 번외로 표시된다(결과 파일에서 구분 — F-70)', async () => {
+    const { court, op } = await readyCourt();
+
+    const ack = await cmd(op, { type: 'extra-match', division: '시범 경기', ...names });
+
+    expect(ack.ok).toBe(true);
+    const row = await env.DB.prepare("SELECT * FROM matches WHERE court_id = ? AND division = '시범 경기'").bind(court.c).first();
+    expect(row).toMatchObject({ extra: 1, status: 'pending', chung_name: '합성선수 청가', preset_id: `${court.t}-p` });
+    const patch = lastPatch(op, (v) => v.queue?.some((q) => q.id === row.id));
+    expect(patch.view.queue.at(-1)).toMatchObject({ id: row.id, extra: true });
+  });
+
+  it('칸이 너무 길면 거부한다', async () => {
+    const { op } = await readyCourt();
+
+    expect((await cmd(op, { type: 'extra-match', division: '가'.repeat(41) })).ok).toBe(false);
+  });
+});
+
 describe('C-127 경기 사이 대기 화면 (F-48, F-24)', () => {
   it('운영자보다 먼저 붙은 부심·전광판도 코트 이름과 다음 경기를 받는다', async () => {
     const court = await setupCourt();
