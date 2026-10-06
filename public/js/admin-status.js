@@ -1,0 +1,50 @@
+// 현황 탭(PRD F-06, C-63) — 코트별 현재 경기, 상태(대기·진행·휴식·종료 — K19 ⑥), 끝난·남은 경기 수, 기기 연결.
+// 5초마다 다시 읽는다. 탭을 떠나면(요소가 문서에서 빠지면) 멈춘다. 코트 서버에 닿지 않으면 '알 수 없음'.
+import { deviceSummary, phaseLabel } from '/shared/admin-view.js';
+import { kstDateTime } from '/shared/export.js';
+import { el, replace } from './dom.js';
+import { call, errorText } from './admin-ui.js';
+
+const REFRESH_MS = 5_000;
+
+function seatText(seats) {
+  if (!seats) return '알 수 없음';
+  const on = Object.entries(seats).filter(([, s]) => s.connected).map(([n]) => n);
+  return on.length ? `${on.join('·')}번 연결` : '없음';
+}
+
+function table(courts) {
+  const head = el('tr', {}, ['코트', '현재 경기', '상태', '끝', '남음', '기기', '부심 자리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
+  return el('table', { className: 'list status' }, [el('thead', {}, [head]), el('tbody', {}, courts.map((c) => el('tr', { className: c.phase ? '' : 'unknown' }, [
+    el('td', { text: c.name }),
+    el('td', { className: 'num', text: c.live ? `제${c.live.number}경기` : '—' }),
+    el('td', { className: `phase ${c.phase ?? 'unknown'}`, text: phaseLabel(c.phase) }),
+    el('td', { className: 'num', text: String(c.done) }), el('td', { className: 'num', text: String(c.remaining) }),
+    el('td', { text: deviceSummary(c.devices) }), el('td', { text: seatText(c.seats) }),
+  ])))]);
+}
+
+/** @param {{ id: string }} ctx */
+export async function statusTab(ctx) {
+  const path = `/api/admin/tournaments/${encodeURIComponent(ctx.id)}/status`;
+  const body = el('div');
+  const stamp = el('p', { className: 'hint', attrs: { 'aria-live': 'off' } });
+  const root = el('div', {}, [stamp, body]);
+  const load = async () => {
+    try {
+      const { courts, at } = await call('GET', path);
+      replace(body, table(courts));
+      stamp.textContent = `${kstDateTime(at).slice(11, 19)} 기준 · ${REFRESH_MS / 1000}초마다 갱신`;
+      stamp.classList.remove('error');
+    } catch (err) {
+      stamp.textContent = `갱신하지 못했습니다 — ${errorText(err)} (마지막 값을 보입니다)`;
+      stamp.classList.add('error');
+    }
+  };
+  await load();
+  const timer = setInterval(() => {
+    if (!root.isConnected) { clearInterval(timer); return; }
+    load();
+  }, REFRESH_MS);
+  return root;
+}

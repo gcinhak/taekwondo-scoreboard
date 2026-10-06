@@ -1,13 +1,14 @@
 // 대회 하나 — 머리(이름·기간·종료 여부)와 탭(현황·경기·코트·프리셋·대회). 탭 내용은 탭별 모듈이 그린다.
 import { button, el, replace } from './dom.js';
 import { courtsTab } from './admin-courts.js';
+import { manageTab } from './admin-manage.js';
 import { matchesTab } from './admin-matches.js';
 import { presetsTab } from './admin-presets.js';
+import { statusTab } from './admin-status.js';
 import { call, errorText } from './admin-ui.js';
 
-const soon = async () => el('p', { className: 'hint', text: '이 탭은 준비 중입니다.' });
 const TABS = Object.freeze([
-  ['status', '현황', soon], ['matches', '경기', matchesTab], ['courts', '코트', courtsTab], ['presets', '프리셋', presetsTab], ['manage', '대회', soon],
+  ['status', '현황', statusTab], ['matches', '경기', matchesTab], ['courts', '코트', courtsTab], ['presets', '프리셋', presetsTab], ['manage', '대회', manageTab],
 ]);
 
 /**

@@ -65,7 +65,7 @@ function presetRow(ctx, preset) {
       button('복사해 만들기', () => copyForm(ctx, preset), { ariaLabel: `${preset.name} 복사해 만들기`, disabled: ctx.closed }),
       button('고치기', () => editForm(ctx, preset), { ariaLabel: `${preset.name} 고치기`, disabled: !own }),
       action('지우기', async () => {
-        if (!window.confirm(`프리셋 '${preset.name}'을 지울까요?`)) return false;
+        if (!window.confirm(`프리셋을 지울까요? — ${preset.name}`)) return false;
         await call('DELETE', `/api/admin/presets/${enc(preset.id)}`);
         return true;
       }, { ariaLabel: `${preset.name} 지우기`, disabled: !own, then: (done) => { if (done) { notify('프리셋을 지웠습니다.'); ctx.reload(); } } }),
