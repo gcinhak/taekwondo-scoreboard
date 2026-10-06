@@ -37,6 +37,22 @@ label.check input { width: auto; margin-top: 0.3rem; order: -1; }
 .preset-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .preset-fields > label:first-child { grid-column: 1 / -1; }
 
+/* 경기 탭(F-03, F-04) */
+.court-matches h3 { margin: 1.25rem 0 0.25rem; }
+tr.match.done td { color: var(--muted); }
+tr.match.live td { font-weight: 700; }
+td.chung-cell { border-left: 4px solid var(--chung); }
+td.hong-cell { border-left: 4px solid var(--hong); }
+details.import { border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin: 0.75rem 0; }
+details.import summary { cursor: pointer; font-weight: 700; }
+details.import input[type="file"] { width: auto; }
+.error-list ul { margin: 0.25rem 0 0.75rem; color: var(--bad); }
+.pair-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+.admin-dialog:has(.rounds-edit) { width: min(46rem, 96vw); }
+.rounds-edit { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
+.rounds-edit th, .rounds-edit td { padding: 0.15rem; }
+.rounds-edit input, .rounds-edit select { padding: 0.35rem; }
+
 /* 발급 인쇄용 한 장(F-05) */
 .sheet { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 .sheet-page { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem; margin: 1rem 0; }

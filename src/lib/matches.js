@@ -10,10 +10,22 @@ const NOT_PENDING = '시작했거나 끝난 경기는 바꿀 수 없습니다.';
 const DUPLICATE_NUMBER = '이미 있는 경기 번호입니다.';
 const MAX_ORDER_IDS = 1_000;
 
+/** 끝난 경기의 지금 결과(유형·승자·메모·라운드) — 관리 화면이 고치기 칸을 채운다(F-07). 이력(edits)은 내보내기에만. */
+function outcomeOf(text) {
+  if (!text) return null;
+  try {
+    const r = JSON.parse(text);
+    return { resultType: r.resultType, winner: r.winner ?? null, note: r.note ?? null, rounds: r.rounds ?? [] };
+  } catch {
+    return null;
+  }
+}
+
 const matchView = (r) => ({
   id: r.id, number: r.number, courtId: r.court_id, position: r.position, division: r.division,
   chungName: r.chung_name, chungTeam: r.chung_team, hongName: r.hong_name, hongTeam: r.hong_team,
   presetId: r.preset_id, status: r.status, extra: r.extra === 1, manual: r.manual === 1,
+  result: r.status === 'done' ? outcomeOf(r.result) : null,
 });
 
 /** 그 대회의 코트·프리셋·쓰인 경기 번호. 대회가 없으면 null. */

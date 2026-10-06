@@ -1,0 +1,99 @@
+// 경기 탭(PRD F-03, F-04) — 코트별 경기 목록, 한 건 추가·고치기·지우기, 시작 전 경기의 순서 바꾸기, CSV 가져오기(admin-import.js).
+// 선수 칸은 비워 둘 수 있다(앞 경기 승자가 정해지면 사람이 채운다 — Q8). 시작한 경기는 고치거나 옮기지 못한다(서버가 409).
+import { matchStatusLabel, moveItem } from '/shared/admin-view.js';
+import { TEXT_MAX } from '/shared/match-list.js';
+import { button, el } from './dom.js';
+import { importPanel } from './admin-import.js';
+import { resultForm } from './admin-result.js';
+import { action, call, field, input, notify, openForm, select } from './admin-ui.js';
+
+const enc = encodeURIComponent;
+const NUMBER_MAX = 12;
+
+/** 한 건 추가·고치기 공용 대화상자. match 가 없으면 추가. */
+function matchForm(ctx, match = null) {
+  const { courts, presets } = ctx.detail;
+  const court = select(courts.map((c) => [c.id, c.name]), match?.courtId ?? courts[0]?.id, { 'aria-label': '코트' });
+  const preset = select([['', '기본 프리셋'], ...presets.map((p) => [p.id, p.name])], match?.presetId ?? '', { 'aria-label': '프리셋' });
+  const text = (key, max = TEXT_MAX) => input({ value: match?.[key] ?? '', maxlength: String(max) });
+  const inputs = {
+    number: text('number', NUMBER_MAX), division: text('division'),
+    chungName: text('chungName'), chungTeam: text('chungTeam'), hongName: text('hongName'), hongTeam: text('hongTeam'),
+  };
+  openForm({
+    title: match ? `제${match.number}경기 고치기` : '경기 추가',
+    fields: [
+      field('코트', court, match ? '다른 코트로 옮기면 그 코트의 끝에 붙습니다.' : ''),
+      field('경기 번호', inputs.number, '비우면 코트 번호 + 일련번호(1코트는 101, 102 …)'),
+      field('부문(체급)', inputs.division),
+      el('div', { className: 'pair-fields' }, [field('청 이름', inputs.chungName), field('청 소속', inputs.chungTeam), field('홍 이름', inputs.hongName), field('홍 소속', inputs.hongTeam)]),
+      field('프리셋', preset),
+    ],
+    submitLabel: match ? '저장' : '추가',
+    async onSubmit() {
+      const body = {
+        courtId: court.value, ...Object.fromEntries(Object.entries(inputs).map(([k, n]) => [k, n.value.trim()])),
+        ...(preset.value ? { presetId: preset.value } : {}),
+      };
+      if (match) await call('PUT', `/api/admin/matches/${enc(match.id)}`, body);
+      else await call('POST', `/api/admin/tournaments/${enc(ctx.id)}/matches`, body);
+      ctx.reload();
+    },
+  });
+}
+
+/** 시작 전 경기를 한 칸 옮긴다 — 서버는 그 코트의 시작 전 경기를 빠짐없이 받아야 한다(K18). */
+async function move(ctx, pendingIds, index, delta, courtId) {
+  await call('POST', `/api/admin/courts/${enc(courtId)}/order`, { matchIds: moveItem(pendingIds, index, delta) });
+  ctx.reload();
+}
+
+function matchRow(ctx, m, pendingIds, presetName) {
+  const i = pendingIds.indexOf(m.id);
+  const pending = m.status === 'pending' && !ctx.closed;
+  const tags = [m.manual ? '수기 입력' : '', m.extra ? '번외' : ''].filter(Boolean).join('·');
+  const resultLabel = m.status === 'done' ? '결과 고치기' : '결과 입력';
+  return el('tr', { className: `match ${m.status}` }, [
+    el('td', { className: 'num', text: m.number }),
+    el('td', { text: m.division }),
+    el('td', { className: 'chung-cell', text: [m.chungName, m.chungTeam].filter(Boolean).join(' · ') || '(미정)' }),
+    el('td', { className: 'hong-cell', text: [m.hongName, m.hongTeam].filter(Boolean).join(' · ') || '(미정)' }),
+    el('td', { text: presetName }),
+    el('td', {}, [el('span', { text: matchStatusLabel(m.status) }), ...(tags ? [el('span', { className: 'tag', text: tags })] : [])]),
+    el('td', { className: 'actions' }, [
+      action('↑', () => move(ctx, pendingIds, i, -1, m.courtId), { ariaLabel: `제${m.number}경기 앞으로`, disabled: !pending || i <= 0 }),
+      action('↓', () => move(ctx, pendingIds, i, 1, m.courtId), { ariaLabel: `제${m.number}경기 뒤로`, disabled: !pending || i >= pendingIds.length - 1 }),
+      button('고치기', () => matchForm(ctx, m), { ariaLabel: `제${m.number}경기 고치기`, disabled: !pending }),
+      button(resultLabel, () => resultForm(ctx, m), { ariaLabel: `제${m.number}경기 ${resultLabel}`, disabled: m.status === 'live' || ctx.closed }),
+      action('지우기', async () => {
+        if (!window.confirm(`제${m.number}경기를 지울까요?`)) return false;
+        await call('DELETE', `/api/admin/matches/${enc(m.id)}`);
+        return true;
+      }, { ariaLabel: `제${m.number}경기 지우기`, disabled: !pending, then: (done) => { if (done) { notify('경기를 지웠습니다.'); ctx.reload(); } } }),
+    ]),
+  ]);
+}
+
+function courtSection(ctx, court, matches, presetNames) {
+  const list = matches.filter((m) => m.courtId === court.id).sort((a, b) => a.position - b.position);
+  const pendingIds = list.filter((m) => m.status === 'pending').map((m) => m.id);
+  const head = el('tr', {}, ['번호', '부문', '청', '홍', '프리셋', '상태', ''].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
+  const done = list.filter((m) => m.status === 'done').length;
+  return el('section', { className: 'court-matches', attrs: { 'aria-label': `${court.name} 경기` } }, [
+    el('h3', { text: `${court.name} — ${list.length}경기(끝 ${done})` }),
+    list.length
+      ? el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, list.map((m) => matchRow(ctx, m, pendingIds, presetNames.get(m.presetId) ?? '')))])
+      : el('p', { className: 'hint', text: '경기가 없습니다.' }),
+  ]);
+}
+
+/** @param {{ detail: { courts: object[], presets: object[] }, id: string, closed: boolean }} ctx */
+export async function matchesTab(ctx) {
+  const { matches } = await call('GET', `/api/admin/tournaments/${enc(ctx.id)}/matches`);
+  const presetNames = new Map(ctx.detail.presets.map((p) => [p.id, p.name]));
+  return el('div', {}, [
+    el('div', { className: 'row' }, [button('경기 추가', () => matchForm(ctx), { className: 'primary', disabled: ctx.closed })]),
+    ...(ctx.closed ? [] : [importPanel(ctx)]),
+    ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches, presetNames)),
+  ]);
+}

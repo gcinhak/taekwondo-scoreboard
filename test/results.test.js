@@ -63,6 +63,17 @@ describe('C-122 끝난 경기 결과 수정 (F-07)', () => {
     expect(audit.detail ?? '').not.toContain('기록 착오');
   });
 
+  it('경기 목록의 끝난 경기에는 지금 결과가 붙는다 — 화면이 고치기 칸을 채운다(라운드를 빼고 보내면 라운드가 지워지므로)', async () => {
+    const { tournament, done, pending } = await seeded();
+
+    const { matches } = (await api('GET', `/api/admin/tournaments/${tournament.id}/matches`)).body;
+
+    expect(matches.find((m) => m.id === done.id).result).toEqual({
+      resultType: 'PTF', winner: 'chung', note: null, rounds: rounds([5, 2, 'chung'], [7, 1, 'chung']),
+    });
+    expect(matches.find((m) => m.id === pending.id).result).toBeNull();
+  });
+
   it('사유가 없으면 저장되지 않는다', async () => {
     const { done } = await seeded();
 
