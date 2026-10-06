@@ -1,5 +1,5 @@
 // 경기 목록 행 검사(PRD F-03, C-60). 화면(미리보기)과 서버(넣기 전에 다시 검사)가 같은 함수를 쓴다. 순수 모듈.
-// 오류 문구는 칸 이름만 알려 주고 입력값(선수 이름 등)을 되돌려 주지 않는다.
+// 오류 문구는 칸 이름과 쓸 수 있는 이름(저장된 코트·규칙)만 알려 주고 입력값(선수 이름 등)을 되돌려 주지 않는다.
 
 export const MATCH_COLUMNS = Object.freeze(['경기 번호', '코트', '부문', '청 이름', '청 소속', '홍 이름', '홍 소속', '규칙']);
 export const MAX_ROWS = 1_000;
@@ -43,6 +43,34 @@ export function nextNumber(courtPosition, used) {
 const cellOf = (row, i) => (typeof row[i] === 'string' ? row[i].trim() : '');
 const isBlankRow = (row) => row.every((c) => typeof c !== 'string' || c.trim() === '');
 
+const GUIDE_MARK = '#';   // 이것으로 시작하는 줄은 안내 — 읽지 않는다(경기 번호는 영문·숫자·- 만이라 겹치지 않는다)
+const NAMES_SHOWN = 10;   // 안내·오류 문구에 늘어놓는 이름 수(넘으면 '외 N개')
+const isGuideRow = (row) => cellOf(row, 0).startsWith(GUIDE_MARK);
+
+/** 쓸 수 있는 규칙 이름 — 기본 규칙이 먼저, 나머지는 받은 순서(양식·화면 안내·오류 문구가 함께 쓴다). */
+export function ruleNames(presets) {
+  return [...presets.filter((p) => p.isDefault), ...presets.filter((p) => !p.isDefault)].map((p) => p.name);
+}
+
+const listed = (names) => (names.length > NAMES_SHOWN
+  ? `${names.slice(0, NAMES_SHOWN).join(', ')} 외 ${names.length - NAMES_SHOWN}개`
+  : names.join(', '));
+const defaultRuleName = (presets) => presets.find((p) => p.isDefault)?.name ?? '기본 규칙';
+
+/**
+ * 경기 목록 양식 파일의 줄 — 머리글, 쓸 수 있는 규칙·코트(칸마다 이름 하나 — 엑셀에서 복사해 붙이기 쉽게), 설명.
+ * '#' 줄은 가져올 때 건너뛴다(checkMatchRows). 양식을 받는 때의 이름이라 규칙을 더 만들면 양식을 다시 받는다.
+ * @param {{ courts: {name:string}[], presets: {name:string, isDefault:boolean}[] }} p
+ */
+export function templateRows({ courts, presets }) {
+  return [
+    [...MATCH_COLUMNS],
+    [`${GUIDE_MARK} 쓸 수 있는 규칙`, ...ruleNames(presets)],
+    [`${GUIDE_MARK} 쓸 수 있는 코트`, ...courts.map((c) => c.name)],
+    [`${GUIDE_MARK} #으로 시작하는 줄은 읽지 않습니다. 한 줄에 한 경기씩 적고, 규칙을 비우면 기본 규칙(${defaultRuleName(presets)}), 코트는 번호(1·2…)로 적어도 됩니다.`],
+  ];
+}
+
 function findCourt(courts, text) {
   return courts.find((c) => c.name === text) ?? (/^\d+$/.test(text) ? courts.find((c) => c.position === Number(text)) : undefined);
 }
@@ -52,10 +80,10 @@ function readRow(row, ctx) {
   const courtText = cellOf(row, COLUMN.court);
   if (courtText === '') return { message: '코트 칸이 비어 있습니다.' };
   const court = findCourt(ctx.courts, courtText);
-  if (!court) return { message: '없는 코트입니다.' };
+  if (!court) return { message: `없는 코트입니다. 쓸 수 있는 코트: ${listed(ctx.courts.map((c) => c.name))}(번호로 적어도 됩니다).` };
   const presetText = cellOf(row, COLUMN.preset);
   const preset = presetText === '' ? ctx.presets.find((p) => p.isDefault) : ctx.presets.find((p) => p.name === presetText);
-  if (!preset) return { message: '없는 규칙입니다. 규칙 탭의 이름과 같게 적으십시오.' };
+  if (!preset) return { message: `없는 규칙입니다. 쓸 수 있는 규칙: ${listed(ruleNames(ctx.presets))}(비우면 ${defaultRuleName(ctx.presets)}).` };
   const fields = Object.fromEntries(TEXT_FIELDS.map(([key, col]) => [key, cellOf(row, col)]));
   const checked = checkTexts({ number: cellOf(row, COLUMN.number), ...fields });
   if (checked.message) return { message: checked.message };
@@ -94,11 +122,11 @@ function assignNumbers(entries, usedNumbers) {
 export function checkMatchRows(rows, ctx) {
   const hasHeader = rows.length > 0 && cellOf(rows[0], 0) === MATCH_COLUMNS[0];
   const body = hasHeader ? rows.slice(1) : rows;
-  if (body.length > MAX_ROWS) return { matches: [], errors: [{ line: null, message: `한 번에 ${MAX_ROWS}줄까지 넣을 수 있습니다.` }] };
+  if (body.filter((row) => !isGuideRow(row)).length > MAX_ROWS) return { matches: [], errors: [{ line: null, message: `한 번에 ${MAX_ROWS}줄까지 넣을 수 있습니다.` }] };
   const firstLine = hasHeader ? 2 : 1;
   const read = body
     .map((row, i) => ({ line: i + firstLine, row }))
-    .filter(({ row }) => !isBlankRow(row))
+    .filter(({ row }) => !isBlankRow(row) && !isGuideRow(row))   // 빈 줄과 '#' 안내 줄은 건너뛴다(줄 번호는 그대로)
     .map(({ line, row }) => ({ line, ...readRow(row, ctx) }));
   const checked = splitDuplicates(read, ctx.usedNumbers);
   const lines = checked.filter((r) => r.entry).map((r) => r.line);

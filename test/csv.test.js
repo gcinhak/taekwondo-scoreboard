@@ -1,7 +1,7 @@
 // CSV 읽기·쓰기(public/shared/csv.js)와 경기 목록 행 검사(public/shared/match-list.js) — 계획 Task 13, PRD F-03, C-60.
 import { describe, expect, it } from 'vitest';
 import { decodeCsv, parseCsv, toCsv } from '../public/shared/csv.js';
-import { MATCH_COLUMNS, checkMatchRows } from '../public/shared/match-list.js';
+import { MATCH_COLUMNS, checkMatchRows, ruleNames, templateRows } from '../public/shared/match-list.js';
 
 const bytes = (hex) => new Uint8Array(hex.split(' ').map((h) => parseInt(h, 16)));
 const utf8 = (text) => new TextEncoder().encode(text);
@@ -121,5 +121,57 @@ describe('경기 목록 행 검사 (F-03, C-60)', () => {
 
     expect(matches).toEqual([]);
     expect(errors).toEqual([{ line: null, message: expect.any(String) }]);
+  });
+});
+
+describe('경기 목록 양식의 규칙·코트 안내 (F-03 — 사용자 요청 2026-10-06)', () => {
+  const CTX = Object.freeze({
+    courts: [{ id: 'c1', name: '1코트', position: 1 }, { id: 'c2', name: '2코트', position: 2 }],
+    presets: [{ id: 'p-kta', name: 'KTA 2026', isDefault: false }, { id: 'p-wt', name: 'WT 2026-06', isDefault: true }, { id: 'p-mid', name: '중등부', isDefault: false }],
+    usedNumbers: [],
+  });
+  const row = (number, court, preset = '') => [number, court, '합성 부문', '합성선수 청', '가상중', '합성선수 홍', '가상고', preset];
+
+  it('쓸 수 있는 규칙 이름 — 기본 규칙이 먼저, 나머지는 그대로', () => {
+    expect(ruleNames(CTX.presets)).toEqual(['WT 2026-06', 'KTA 2026', '중등부']);
+  });
+
+  it('양식: 머리글 다음에 # 안내 줄 — 규칙·코트 이름을 칸마다 하나씩(복사해 붙이기 쉽게)과 설명', () => {
+    const rows = templateRows(CTX);
+
+    expect(rows[0]).toEqual([...MATCH_COLUMNS]);
+    expect(rows[1]).toEqual(['# 쓸 수 있는 규칙', 'WT 2026-06', 'KTA 2026', '중등부']);
+    expect(rows[2]).toEqual(['# 쓸 수 있는 코트', '1코트', '2코트']);
+    expect(rows[3][0]).toMatch(/^# .*읽지 않습니다.*기본 규칙\(WT 2026-06\)/);
+    expect(rows).toHaveLength(4);
+  });
+
+  it('# 로 시작하는 줄은 건너뛴다 — 받은 양식을 그대로 채워 넣어도 안내 줄은 경기가 되지 않고, 줄 번호는 엑셀과 같다', () => {
+    const { matches, errors } = checkMatchRows([...templateRows(CTX), row('201', '2코트', '중등부'), ['  # 메모', '1코트']], CTX);
+
+    expect(errors).toEqual([]);
+    expect(matches.map((m) => [m.line, m.number, m.presetId])).toEqual([[5, '201', 'p-mid']]);
+  });
+
+  it('1000줄 한도에 # 안내 줄은 세지 않는다', () => {
+    const rows = [...templateRows(CTX), ...Array.from({ length: 1_000 }, () => row('', '1코트'))];
+
+    expect(checkMatchRows(rows, CTX).matches).toHaveLength(1_000);
+  });
+
+  it('없는 규칙·코트 오류는 쓸 수 있는 이름을 알려 준다 — 적은 값은 되돌려 주지 않는다', () => {
+    const { errors } = checkMatchRows([row('201', '9코트'), row('202', '1코트', '합성 잘못된 규칙')], CTX);
+
+    expect(errors[0].message).toBe('없는 코트입니다. 쓸 수 있는 코트: 1코트, 2코트(번호로 적어도 됩니다).');
+    expect(errors[1].message).toBe('없는 규칙입니다. 쓸 수 있는 규칙: WT 2026-06, KTA 2026, 중등부(비우면 WT 2026-06).');
+    expect(errors.map((e) => e.message).join(' ')).not.toContain('합성 잘못된 규칙');
+  });
+
+  it('이름이 10개를 넘으면 앞의 10개와 남은 수만', () => {
+    const presets = Array.from({ length: 12 }, (_, i) => ({ id: `p${i}`, name: `합성 규칙 ${i + 1}`, isDefault: i === 0 }));
+    const { errors } = checkMatchRows([row('201', '1코트', '없음')], { ...CTX, presets });
+
+    expect(errors[0].message).toContain('합성 규칙 10 외 2개');
+    expect(errors[0].message).not.toContain('합성 규칙 11');
   });
 });

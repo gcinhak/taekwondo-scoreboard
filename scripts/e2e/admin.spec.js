@@ -1,6 +1,9 @@
-// 대회 관리 화면 — 규칙 만들기(F-02: 공식 규칙의 값을 가져오거나 처음부터)와 탭(흐름 순서, 기본 현황, 대회 종료).
+// 대회 관리 화면 — 규칙 만들기(F-02: 공식 규칙의 값을 가져오거나 처음부터), 탭(흐름 순서, 기본 현황, 대회 종료),
+// 경기 목록 양식의 규칙·코트 안내(F-03 — '#' 안내 줄, 쓸 수 있는 이름을 알리는 오류).
+import { readFileSync } from 'node:fs';
 import { expect, test } from '@playwright/test';
-import { createTournament, openAdmin } from './helpers.js';
+import { WT_2026_06 } from '../../public/shared/preset.js';
+import { adminApi, createTournament, openAdmin } from './helpers.js';
 
 const FULL_RULES = Object.freeze({
   roundMs: '50', restMs: '30', kyeshiMs: '60', pointGap: '', penaltyLimit: '5', 'points.punch': '1', 'points.body': '2', 'points.head': '3',
@@ -44,5 +47,34 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   await admin.getByRole('button', { name: '만들기', exact: true }).click();
   const row = admin.getByRole('row').filter({ has: admin.getByRole('cell', { name: '합성 초등부 50초', exact: true }) });
   await expect(row).toContainText('라운드 50초 · 휴식 30초 · 점수차승 없음');
+  expect(errors).toEqual([]);
+});
+
+test('F-03 경기 목록 양식 — 쓸 수 있는 규칙·코트가 # 줄로 적혀 오고, 그대로 채워 올리면 안내 줄은 건너뛴다', async ({ browser }) => {
+  const errors = [];
+  const { tournament } = await createTournament([]);
+  await adminApi('POST', `/api/admin/tournaments/${tournament.id}/presets`, { ...WT_2026_06, id: undefined, name: '합성 중등부' });
+  const admin = await openAdmin(browser, errors);
+  await admin.goto(`/admin#/t/${tournament.id}/matches`);
+  await admin.getByText('CSV 로 한꺼번에 넣기').click();
+  await expect(admin.locator('details.import')).toContainText('규칙 칸에 쓸 수 있는 이름: WT 2026-06 · KTA 2026 · 합성 중등부');
+
+  const downloading = admin.waitForEvent('download');
+  await admin.getByRole('button', { name: '양식 받기' }).click();
+  const template = readFileSync(await (await downloading).path(), 'utf8').replace(/^﻿/, '');
+  const lines = template.split('\r\n');
+  const base = template.replace(/\r\n$/, '');   // 양식은 줄바꿈으로 끝난다 — 엑셀에서 바로 아래 줄부터 채운 것처럼 잇는다
+  expect(lines[1]).toBe('# 쓸 수 있는 규칙,WT 2026-06,KTA 2026,합성 중등부');
+  expect(lines[2]).toBe('# 쓸 수 있는 코트,1코트');
+
+  const upload = (text) => admin.getByLabel('CSV 파일 고르기').setInputFiles({ name: '경기목록.csv', mimeType: 'text/csv', buffer: Buffer.from(`﻿${text}`) });
+  const filled = `${base}\r\n501,1코트,합성 부문,합성선수 청,가상중,합성선수 홍,가상고,합성 중등부\r\n502,1코트,합성 부문,,,,,합성 없는 규칙\r\n`;
+  await upload(filled);
+  await expect(admin.locator('.error-list')).toContainText('6번째 줄: 없는 규칙입니다. 쓸 수 있는 규칙: WT 2026-06, KTA 2026, 합성 중등부(비우면 WT 2026-06).');
+
+  await upload(`${base}\r\n501,1코트,합성 부문,합성선수 청,가상중,합성선수 홍,가상고,합성 중등부\r\n`);
+  await expect(admin.locator('.import-preview')).toContainText('오류 없음 — 1경기를 넣을 수 있습니다.');
+  await admin.getByRole('button', { name: '1경기 넣기' }).click();
+  await expect(admin.getByRole('cell', { name: '합성 중등부', exact: true })).toBeVisible();
   expect(errors).toEqual([]);
 });

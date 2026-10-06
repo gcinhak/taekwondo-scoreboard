@@ -1,15 +1,15 @@
 // 경기 목록 CSV 가져오기(PRD F-03, K18) — 파일을 화면에서 읽어(decodeCsv: UTF-8, 아니면 EUC-KR) 행으로 나누고(parseCsv),
 // 서버에 미리보기(dryRun)를 받아 오류 행(빈 칸, 없는 코트·프리셋, 번호 중복)을 보여 준 뒤, 오류가 없을 때만 넣는다.
 import { decodeCsv, parseCsv, toCsv } from '/shared/csv.js';
-import { MATCH_COLUMNS, MAX_ROWS } from '/shared/match-list.js';
+import { MATCH_COLUMNS, MAX_ROWS, ruleNames, templateRows } from '/shared/match-list.js';
 import { button, el, replace } from './dom.js';
 import { action, call, errorText, notify, saveBlob } from './admin-ui.js';
 
 const MAX_FILE_BYTES = 1_048_576;   // 서버 한도와 같다(admin-matches.js MAX_IMPORT_BYTES)
 const BOM = '﻿';                // 엑셀이 UTF-8 로 열게
 
-/** 양식 파일(머리글만) 내려받기. */
-const downloadTemplate = () => saveBlob(new Blob([BOM + toCsv([MATCH_COLUMNS])], { type: 'text/csv;charset=utf-8' }), '경기목록-양식.csv');
+/** 양식 파일 내려받기 — 머리글과 '#' 안내 줄(지금 쓸 수 있는 규칙·코트 이름). 안내 줄은 가져올 때 건너뛴다. */
+const downloadTemplate = (detail) => saveBlob(new Blob([BOM + toCsv(templateRows(detail))], { type: 'text/csv;charset=utf-8' }), '경기목록-양식.csv');
 
 async function readRows(file) {
   if (file.size > MAX_FILE_BYTES) throw new Error('파일이 너무 큽니다(1MB까지).');
@@ -70,7 +70,8 @@ export function importPanel(ctx) {
   return el('details', { className: 'import' }, [
     el('summary', { text: 'CSV 로 한꺼번에 넣기' }),
     el('p', { className: 'hint', text: `칸 순서: ${MATCH_COLUMNS.join(', ')}. 첫 줄이 '경기 번호'로 시작하면 머리글로 봅니다. 코트만 꼭 채우고(이름이나 번호), 경기 번호·규칙은 비우면 자동입니다. ${MAX_ROWS}줄까지.` }),
-    el('div', { className: 'row' }, [file, button('양식 받기', downloadTemplate)]),
+    el('p', { className: 'hint', text: `규칙 칸에 쓸 수 있는 이름: ${ruleNames(ctx.detail.presets).join(' · ')}(비우면 기본 규칙). 받은 양식에도 적혀 있습니다 — '#'으로 시작하는 안내 줄은 읽지 않으니 지우지 않아도 됩니다.` }),
+    el('div', { className: 'row' }, [file, button('양식 받기', () => downloadTemplate(ctx.detail))]),
     out,
   ]);
 }
