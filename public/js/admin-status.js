@@ -19,7 +19,7 @@ function table(courts) {
   return el('table', { className: 'list status' }, [el('thead', {}, [head]), el('tbody', {}, courts.map((c) => el('tr', { className: c.phase ? '' : 'unknown' }, [
     el('td', { text: c.name }),
     el('td', { className: 'num', text: c.live ? `제${c.live.number}경기` : '—' }),
-    el('td', { className: `phase ${c.phase ?? 'unknown'}`, text: phaseLabel(c.phase) }),
+    el('td', {}, [el('span', { className: `pill ${c.phase ?? 'unknown'}`, text: phaseLabel(c.phase) })]),
     el('td', { className: 'num', text: String(c.done) }), el('td', { className: 'num', text: String(c.remaining) }),
     el('td', { text: deviceSummary(c.devices) }), el('td', { text: seatText(c.seats) }),
   ])))]);
@@ -33,7 +33,7 @@ async function metricsSection(id) {
     if (matches === 0) { box.append(el('p', { className: 'hint', text: '아직 측정 기록이 있는 경기가 없습니다.' })); return box; }
     box.append(
       el('p', { className: 'hint', text: `${matches}경기 · 목표: 입력→전광판 p95 300ms·p99 600ms(§7.2 — 서버 쪽 값에 전광판까지의 네트워크가 더해진다), 끊김 뒤 5초 안 복구 95%(§12)` }),
-      el('dl', { className: 'metric-lines' }, metricLines(report).flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { className: 'num', text: v })])),
+      el('dl', { className: 'metric-lines' }, metricLines(report).map(([k, v]) => el('div', { className: 'metric' }, [el('dt', { text: k }), el('dd', { className: 'num', text: v })]))),
     );
   } catch (err) {
     box.append(el('p', { className: 'error', text: errorText(err) }));

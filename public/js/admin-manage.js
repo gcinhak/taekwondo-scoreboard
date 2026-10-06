@@ -52,17 +52,23 @@ export async function manageTab(ctx) {
   const { tournament } = ctx.detail;
   const base = `/api/admin/tournaments/${enc(ctx.id)}/export`;
   return el('div', { className: 'manage' }, [
-    el('h3', { text: '내보내기' }),
-    el('p', { className: 'hint', text: '엑셀에서 바로 열립니다(UTF-8 BOM). 결과에는 WT 결과 코드, 이벤트에는 득점·감점·정정 코드가 함께 적힙니다.' }),
-    el('div', { className: 'row' }, [
-      exportButton(`${base}/results.csv`, 'results.csv', '결과 CSV(경기 한 줄)'), exportButton(`${base}/events.csv`, 'events.csv', '이벤트 CSV(대회 전체)'),
+    el('section', { attrs: { 'aria-label': '내보내기' } }, [
+      el('h3', { text: '내보내기' }),
+      el('p', { className: 'hint', text: '엑셀에서 바로 열립니다(UTF-8 BOM). 결과에는 WT 결과 코드, 이벤트에는 득점·감점·정정 코드가 함께 적힙니다.' }),
+      el('div', { className: 'row' }, [
+        exportButton(`${base}/results.csv`, 'results.csv', '결과 CSV(경기 한 줄)'), exportButton(`${base}/events.csv`, 'events.csv', '이벤트 CSV(대회 전체)'),
+      ]),
     ]),
-    el('h3', { text: '대회 종료' }),
-    tournament.closedAt
-      ? el('p', { text: `${kstDateTime(tournament.closedAt).slice(0, 16)}에 종료 처리했습니다.` })
-      : el('div', {}, [el('p', { className: 'hint', text: '모든 경기를 마치면 종료 처리합니다. 접속 수단이 모두 막힙니다.' }), button('대회 종료 처리…', () => closeForm(ctx), { className: 'danger' })]),
-    el('h3', { text: '삭제' }),
-    el('p', { className: 'hint', text: `지우지 않아도 ${kstDateTime(tournament.deleteAfter).slice(0, 10)}에 자동으로 지워집니다.` }),
-    button('대회 삭제…', () => deleteForm(ctx), { className: 'danger' }),
+    el('section', { className: 'danger-zone', attrs: { 'aria-label': '대회 종료' } }, [
+      el('h3', { text: '대회 종료' }),
+      ...(tournament.closedAt
+        ? [el('p', { text: `${kstDateTime(tournament.closedAt).slice(0, 16)}에 종료 처리했습니다.` })]
+        : [el('p', { className: 'hint', text: '모든 경기를 마치면 종료 처리합니다. 접속 수단이 모두 막힙니다.' }), button('대회 종료 처리…', () => closeForm(ctx), { className: 'danger' })]),
+    ]),
+    el('section', { className: 'danger-zone', attrs: { 'aria-label': '삭제' } }, [
+      el('h3', { text: '삭제' }),
+      el('p', { className: 'hint', text: `지우지 않아도 ${kstDateTime(tournament.deleteAfter).slice(0, 10)}에 자동으로 지워집니다.` }),
+      button('대회 삭제…', () => deleteForm(ctx), { className: 'danger' }),
+    ]),
   ]);
 }

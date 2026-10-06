@@ -83,7 +83,7 @@ export function select(options, value, attrs = {}) {
 export function openForm({ title, fields, submitLabel = '확인', danger = false, onSubmit }) {
   const error = el('p', { className: 'error', attrs: { role: 'alert' } });
   const ok = el('button', { className: danger ? 'danger' : 'primary', text: submitLabel, attrs: { type: 'submit' } });
-  const form = el('form', {}, [el('h2', { text: title }), ...fields, error, el('div', { className: 'row' }, [ok, button('취소', () => dialog.close())])]);
+  const form = el('form', {}, [el('h2', { text: title }), ...fields, error, el('div', { className: 'row dialog-actions' }, [button('취소', () => dialog.close()), ok])]);
   const dialog = el('dialog', { className: 'admin-dialog' }, [form]);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();

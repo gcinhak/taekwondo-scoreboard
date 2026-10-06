@@ -61,7 +61,8 @@ async function showLogin(message = '') {
   who.hidden = true;
   const slot = el('div', { attrs: { id: 'gsi-button' } });
   const error = el('p', { className: 'error', attrs: { role: 'alert' }, text: message });
-  show(el('div', { className: 'narrow' }, [
+  show(el('div', { className: 'narrow login' }, [
+    el('span', { className: 'brand-mark', attrs: { 'aria-hidden': 'true' } }, [el('i'), el('i')]),
     el('h2', { text: '대회 관리자 로그인' }), el('p', { className: 'hint', text: '학교 Google 계정으로 로그인합니다. 대회 관리자 명단에 있는 계정만 들어올 수 있습니다.' }),
     slot, error,
   ]));

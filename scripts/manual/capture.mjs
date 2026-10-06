@@ -92,6 +92,7 @@ async function adminSetup(browser) {
   await shot(admin, 'a08-csv-preview', { fullPage: true });
   await admin.getByRole('button', { name: /경기 넣기$/ }).click();
   await admin.getByRole('button', { name: /^제101경기 고치기$/ }).waitFor();
+  await admin.locator('#notice:not([hidden])').click();   // '5경기를 넣었습니다' 알림을 닫고 찍는다
   await shot(admin, 'a09-matches', { fullPage: true });
   return { admin, tournament, court: courts[0] };
 }

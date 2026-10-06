@@ -71,7 +71,7 @@ function matchRow(ctx, m, pendingIds, presetName) {
     el('td', { className: 'chung-cell', text: [m.chungName, m.chungTeam].filter(Boolean).join(' · ') || '(미정)' }),
     el('td', { className: 'hong-cell', text: [m.hongName, m.hongTeam].filter(Boolean).join(' · ') || '(미정)' }),
     el('td', { text: presetName }),
-    el('td', {}, [el('span', { text: matchStatusLabel(m.status) }), ...(tags ? [el('span', { className: 'tag', text: tags })] : [])]),
+    el('td', {}, [el('span', { className: `pill ${m.status}`, text: matchStatusLabel(m.status) }), ...(tags ? [el('span', { className: 'tag', text: tags })] : [])]),
     el('td', { className: 'actions' }, [
       action('↑', (btn) => move(ctx, btn, pendingIds, i, -1, m.courtId), { ariaLabel: `제${m.number}경기 앞으로`, disabled: !pending || i <= 0 }),
       action('↓', (btn) => move(ctx, btn, pendingIds, i, 1, m.courtId), { ariaLabel: `제${m.number}경기 뒤로`, disabled: !pending || i >= pendingIds.length - 1 }),
@@ -93,10 +93,10 @@ function courtSection(ctx, court, matches, presetNames) {
   const head = el('tr', {}, ['번호', '부문', '청', '홍', '프리셋', '상태', '작업'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   const done = list.filter((m) => m.status === 'done').length;
   return el('section', { className: 'court-matches', attrs: { 'aria-label': `${court.name} 경기` } }, [
-    el('h3', { text: `${court.name} — ${list.length}경기(끝 ${done})` }),
+    el('h3', {}, [el('span', { text: court.name }), el('span', { className: 'count', text: `${list.length}경기 · 끝 ${done}` })]),
     list.length
       ? el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, list.map((m) => matchRow(ctx, m, pendingIds, presetNames.get(m.presetId) ?? '')))])
-      : el('p', { className: 'hint', text: '경기가 없습니다.' }),
+      : el('p', { className: 'hint empty', text: '경기가 없습니다.' }),
   ]);
 }
 

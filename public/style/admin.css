@@ -1,84 +1,184 @@
-/* 대회 관리 화면(PRD F-01~F-07, F-72, F-73). 노트북·데스크톱 기준, 좁은 화면에서는 표가 가로로 넘친다(가로 스크롤). */
-.top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); }
-.top h1 { font-size: 1.2rem; margin: 0; }
-.top .sub { font-weight: 400; color: var(--muted); margin-left: 0.4rem; }
-.top .guide { margin-left: auto; font-size: 0.9rem; }
-.who { display: flex; align-items: center; gap: 0.75rem; }
-.who button { min-height: 2.25rem; }
+/* 대회 관리 화면(PRD F-01~F-07, F-72, F-73). 노트북·데스크톱 기준이고, 휴대폰 너비에서는 표만 가로로 넘친다(가로 스크롤).
+   옅은 회색 바탕 위에 흰 판(panel)으로 내용을 묶는다. 청·홍 색은 선수 칸과 머리 표식에만 쓰고, 조작 색은 먹(ink) 하나로 둔다 —
+   관리 화면의 '파란 단추'가 청 선수와 헷갈리지 않게. 상태는 알약(pill)으로 색과 글자를 함께 보인다(N-13). */
+.page-admin {
+  --bg: #f3f4f7;
+  --panel: #fff;
+  --panel-2: #f7f8fa;
+  --line: #e1e4ea;
+  --line-strong: #c4c9d3;
+  --muted: #5f6672;
+  --ink: #151922;
+  --ok-bg: #e4f4e9; --ok-ink: #14602b;
+  --warn-bg: #fff2d1; --warn-ink: #6f4a00;
+  --bad-bg: #fce8e6; --bad-ink: #9c2a22;
+  --info-bg: #e9eef8; --info-ink: #1f3f7a;
+  --shadow: 0 1px 2px rgba(16, 20, 28, 0.06), 0 10px 28px rgba(16, 20, 28, 0.08);
+  background: var(--bg);
+  min-height: 100vh;
+}
 
-.notice { margin: 0; padding: 0.5rem 1rem; font-weight: 700; color: #fff; background: var(--ok); }
-.notice.bad { background: var(--bad); }
+/* 조작 요소 — base.css 보다 가볍게 */
+.page-admin button {
+  min-height: 2.4rem; padding: 0.4rem 0.9rem; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: var(--panel); color: var(--ink); font-weight: 600; transition: background-color 0.12s, border-color 0.12s;
+}
+.page-admin button:hover:not(:disabled) { background: var(--panel-2); border-color: #9aa1ad; }
+.page-admin button.primary { background: var(--ink); border-color: var(--ink); color: #fff; }
+.page-admin button.primary:hover:not(:disabled) { background: #2a303c; border-color: #2a303c; }
+.page-admin button.danger { background: var(--panel); border-color: var(--bad-ink); color: var(--bad-ink); }
+.page-admin button.danger:hover:not(:disabled) { background: var(--bad-bg); }
+.page-admin dialog button.danger[type="submit"] { background: var(--bad-ink); color: #fff; }   /* 되돌릴 수 없는 확인은 채운 빨강 */
+.page-admin input, .page-admin select, .page-admin textarea { padding: 0.5rem 0.65rem; border: 1px solid var(--line-strong); border-radius: 8px; background: #fff; }
+.page-admin input:focus-visible, .page-admin select:focus-visible, .page-admin textarea:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; border-color: var(--focus); }
+.page-admin label { font-size: 0.9rem; }
+.page-admin h2 { margin-top: 0; }
 
-.wide { max-width: 72rem; margin: 0 auto; padding: 1rem; overflow-x: auto; }
+/* 머리 — 붙어 있다(긴 경기 목록에서도 로그아웃·안내가 보이게) */
+.page-admin .top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 1rem; padding: 0.65rem 1.25rem; background: var(--panel); border-bottom: 1px solid var(--line); }
+.top h1 { display: flex; align-items: center; gap: 0.6rem; font-size: 1.05rem; margin: 0; }
+.flag { display: inline-flex; width: 26px; height: 12px; border-radius: 2px; overflow: hidden; flex: none; }
+.flag i { flex: 1; }
+.flag i:first-child { background: var(--chung); }
+.flag i:last-child { background: var(--hong); }
+.top .sub { font-weight: 400; color: var(--muted); margin-left: 0.2rem; }
+.top .guide { margin-left: auto; font-size: 0.9rem; color: var(--muted); }
+.top .guide:hover { color: var(--ink); }
+.who { display: flex; align-items: center; gap: 0.75rem; font-size: 0.9rem; color: var(--muted); }
+.who button { min-height: 2.1rem; padding: 0.25rem 0.75rem; font-size: 0.9rem; }
+
+/* 알림 — 머리 아래에 떠 있다가 사라진다(실패는 누를 때까지) */
+.notice {
+  position: fixed; top: 4.25rem; left: 50%; transform: translateX(-50%); z-index: 20; max-width: min(40rem, calc(100vw - 2rem));
+  margin: 0; padding: 0.6rem 1rem; border-radius: 10px; font-weight: 600; color: #fff; background: var(--ok-ink); box-shadow: var(--shadow); cursor: pointer;
+}
+.notice.bad { background: var(--bad-ink); }
+
+/* 본문 틀 */
+.wide { max-width: 74rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; overflow-x: auto; }
 .row.between { justify-content: space-between; }
-.back { display: inline-block; margin-bottom: 0.25rem; }
+.list-head { margin-bottom: 1rem; }
+.list-head h2 { font-size: 1.35rem; margin: 0; }
+.page-head { margin-bottom: 0.25rem; }
+.back { display: inline-block; font-size: 0.9rem; color: var(--muted); text-decoration: none; margin-bottom: 0.5rem; }
+.back:hover { color: var(--ink); text-decoration: underline; }
+.page-head h2 { font-size: 1.6rem; margin: 0; letter-spacing: -0.01em; }
+.page-head .meta { margin: 0.25rem 0 0; color: var(--muted); font-size: 0.95rem; }
+.panel, .tab-body { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; box-shadow: 0 1px 2px rgba(16, 20, 28, 0.04); overflow-x: auto; }   /* 표가 넓으면 판 안에서 가로로 넘긴다 */
+.tab-body > div > p.hint:first-child, .tab-body > p.hint:first-child { margin-top: 0; }
+.page-admin .narrow { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 2rem 1.5rem; margin-top: 2rem; }
+.empty { padding: 1.25rem; border: 1px dashed var(--line-strong); border-radius: 10px; color: var(--muted); text-align: center; background: var(--panel-2); }
 
-table.list { width: 100%; border-collapse: collapse; margin: 0.5rem 0 1rem; }
-table.list th, table.list td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+/* 로그인 */
+.login { text-align: center; margin-top: 10vh; }
+.login .brand-mark { display: inline-flex; width: 48px; height: 22px; border-radius: 4px; overflow: hidden; margin-bottom: 0.75rem; }
+.login .brand-mark i { flex: 1; }
+.login .brand-mark i:first-child { background: var(--chung); }
+.login .brand-mark i:last-child { background: var(--hong); }
+.login h2 { margin: 0 0 0.5rem; font-size: 1.4rem; }
+.login #gsi-button { display: flex; justify-content: center; margin: 1.25rem 0 0.5rem; min-height: 2.5rem; }
+
+/* 상태 알약 — 색과 글자 둘 다로. 코트 단계(idle·ready 대기, round·round-end 진행, rest 휴식, match-end·final 종료)와 경기 상태(pending·live·done) */
+.pill { display: inline-block; padding: 0.1rem 0.6rem; border-radius: 999px; font-size: 0.8rem; font-weight: 700; line-height: 1.5; white-space: nowrap; background: var(--panel-2); color: var(--muted); border: 1px solid var(--line); }
+.pill.open, .pill.live, .pill.round, .pill.round-end { background: var(--ok-bg); color: var(--ok-ink); border-color: transparent; }
+.pill.rest { background: var(--warn-bg); color: var(--warn-ink); border-color: transparent; }
+.pill.pending, .pill.idle, .pill.ready { background: var(--info-bg); color: var(--info-ink); border-color: transparent; }
+.pill.done, .pill.final, .pill.match-end, .pill.closed { background: var(--panel-2); color: var(--muted); }
+.pill.unknown { font-style: italic; }
+.tag { display: inline-block; margin-left: 0.4rem; padding: 0 0.45rem; border-radius: 4px; background: var(--info-bg); color: var(--info-ink); font-size: 0.75rem; font-weight: 700; vertical-align: middle; }
+
+/* 탭 */
+.tabs { display: flex; gap: 0.25rem; border-bottom: 1px solid var(--line); margin: 1rem 0 1.25rem; overflow-x: auto; }
+.tabs a { padding: 0.6rem 0.9rem; color: var(--muted); font-weight: 600; text-decoration: none; border-bottom: 3px solid transparent; margin-bottom: -1px; white-space: nowrap; border-radius: 6px 6px 0 0; }
+.tabs a:hover { color: var(--ink); background: var(--panel); }
+.tabs a[aria-current="page"] { color: var(--ink); border-bottom-color: var(--ink); }
+
+/* 표 */
+table.list { width: 100%; min-width: 44rem; border-collapse: collapse; margin: 0.5rem 0 1rem; font-size: 0.95rem; }   /* 좁은 화면에서 칸이 뭉개지지 않게 — 판 안에서 가로 스크롤 */
+table.list th { text-align: left; padding: 0.5rem 0.75rem; font-size: 0.78rem; font-weight: 600; letter-spacing: 0.04em; color: var(--muted); background: var(--panel-2); border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.list td { padding: 0.6rem 0.75rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.list tbody tr:hover td { background: #fafbfc; }
+table.list tbody tr:last-child td { border-bottom: 0; }
 table.list tr.closed td { color: var(--muted); }
-table.list td.actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
-table.list td.actions button { min-height: 2.25rem; padding: 0.25rem 0.6rem; }
-.code { letter-spacing: 0.08em; font-weight: 700; }
+table.list td.actions { display: flex; gap: 0.3rem; flex-wrap: wrap; }
+table.list td.actions button { min-height: 2rem; padding: 0.2rem 0.6rem; font-size: 0.85rem; font-weight: 500; }
+.code { font-family: ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.08em; font-weight: 700; }
 
-.tabs { display: flex; gap: 0.25rem; border-bottom: 2px solid var(--line); margin: 0.5rem 0 1rem; flex-wrap: wrap; }
-.tabs a { padding: 0.5rem 1rem; text-decoration: none; color: var(--ink); border-radius: var(--radius) var(--radius) 0 0; }
-.tabs a[aria-current="page"] { background: var(--ink); color: #fff; }
-
-.admin-dialog { border: none; border-radius: var(--radius); padding: 1rem 1.25rem; width: min(32rem, 92vw); }
-.admin-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
-.admin-dialog h2 { margin-top: 0; }
-.admin-dialog .row { margin-top: 1rem; }
-.court-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.4rem; }
-label .hint { display: block; font-weight: 400; }
+/* 대화상자 */
+.admin-dialog { border: 1px solid var(--line); border-radius: 14px; padding: 1.5rem 1.6rem; width: min(32rem, 92vw); box-shadow: var(--shadow); color: var(--ink); }
+.admin-dialog::backdrop { background: rgba(16, 20, 28, 0.5); }
+.admin-dialog h2 { margin: 0 0 0.5rem; font-size: 1.25rem; }
+.admin-dialog .dialog-actions { margin-top: 1.25rem; justify-content: flex-end; }
+.admin-dialog label { margin-top: 0.85rem; }
+.court-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.4rem; margin-top: 0.4rem; }
+label .hint { display: block; font-weight: 400; margin-top: 0.2rem; }
 label.check { display: flex; gap: 0.5rem; align-items: flex-start; font-weight: 400; }
 label.check input { width: auto; margin-top: 0.3rem; order: -1; }
-
-.tag { display: inline-block; margin-left: 0.4rem; padding: 0 0.4rem; border-radius: 4px; background: #eee; font-size: 0.8rem; font-weight: 700; }
 .admin-dialog:has(.preset-fields) { width: min(44rem, 94vw); }
 .preset-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .preset-fields > label:first-child { grid-column: 1 / -1; }
-
-/* 경기 탭(F-03, F-04) */
-.court-matches h3 { margin: 1.25rem 0 0.25rem; }
-tr.match.done td { color: var(--muted); }
-tr.match.live td { font-weight: 700; }
-td.chung-cell { border-left: 4px solid var(--chung); }
-td.hong-cell { border-left: 4px solid var(--hong); }
-details.import { border: 1px solid var(--line); border-radius: var(--radius); padding: 0.5rem 0.75rem; margin: 0.75rem 0; }
-details.import summary { cursor: pointer; font-weight: 700; }
-details.import input[type="file"] { width: auto; }
-.error-list ul { margin: 0.25rem 0 0.75rem; color: var(--bad); }
 .pair-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .admin-dialog:has(.rounds-edit) { width: min(46rem, 96vw); }
 .rounds-edit { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
+.rounds-edit th { font-size: 0.8rem; color: var(--muted); font-weight: 600; }
 .rounds-edit th, .rounds-edit td { padding: 0.15rem; }
 .rounds-edit input, .rounds-edit select { padding: 0.35rem; }
 
-/* 현황(F-06)·대회 탭 */
-table.status td.phase { font-weight: 700; }
-table.status td.phase.round, table.status td.phase.round-end { color: var(--ok); }
-table.status td.phase.rest { color: var(--warn); }
-table.status tr.unknown td { color: var(--muted); }
-.manage h3 { margin: 1.5rem 0 0.25rem; }
-.metrics h3 { margin: 1.5rem 0 0.25rem; }
-.metric-lines { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; }
-.metric-lines dt { color: var(--muted); }
-.metric-lines dd { margin: 0; }
-.notice { cursor: pointer; }
+/* 경기 탭(F-03, F-04) */
+.court-matches { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.court-matches:first-of-type { margin-top: 1rem; padding-top: 0; border-top: 0; }
+.court-matches h3 { display: flex; align-items: baseline; gap: 0.6rem; margin: 0 0 0.25rem; font-size: 1.05rem; }
+.court-matches h3 .count { font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+tr.match.done td { color: var(--muted); }
+tr.match.live td { font-weight: 600; background: #f5fbf6; }
+td.chung-cell { border-left: 4px solid var(--chung); }
+td.hong-cell { border-left: 4px solid var(--hong); }
+details.import { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 0.6rem 0.9rem; margin: 1rem 0; background: var(--panel-2); }
+details.import[open] { background: var(--panel); border-style: solid; }
+details.import summary { cursor: pointer; font-weight: 700; }
+details.import input[type="file"] { width: auto; border: 0; padding: 0.3rem 0; background: transparent; }
+.error-list ul { margin: 0.25rem 0 0.75rem; color: var(--bad); }
 
-/* 발급 인쇄용 한 장(F-05) */
-.sheet { max-width: 60rem; margin: 0 auto; padding: 1rem; }
-.sheet-page { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem; margin: 1rem 0; }
+/* 현황(F-06)·대회 탭 */
+table.status tr.unknown td { color: var(--muted); }
+.metrics { margin-top: 1.75rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.metrics h3 { margin: 0 0 0.25rem; font-size: 1.05rem; }
+.metric-lines { display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: 0.6rem; margin: 0.75rem 0 0; }
+.metric { padding: 0.6rem 0.8rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.metric dt { font-size: 0.8rem; color: var(--muted); }
+.metric dd { margin: 0.15rem 0 0; font-weight: 700; }
+.manage { display: grid; gap: 1rem; }
+.manage section { padding: 1rem 1.1rem; border: 1px solid var(--line); border-radius: 10px; }
+.manage section.danger-zone { border-color: #efc5c1; background: #fffafa; }
+.manage h3 { margin: 0 0 0.25rem; font-size: 1.05rem; }
+.manage p { margin: 0.25rem 0 0.75rem; }
+
+/* 발급 인쇄용 한 장(F-05) — 화면에서는 판으로, 인쇄에서는 코트마다 한 쪽 */
+.sheet { max-width: 60rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+.sheet-help { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem; }
+.sheet-help h2 { margin: 0 0 0.75rem; }
+.sheet-help .alert-band { border-radius: 8px; }
+.sheet-page { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 1.25rem 1.5rem; margin: 1rem 0; }
 .sheet-page h2 { margin-top: 0; }
 .sheet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
 .sheet-block h3 { margin: 0 0 0.5rem; }
 .sheet-block .qr { width: 45mm; height: 45mm; display: block; }
-.sheet-block .url { font-family: ui-monospace, monospace; font-size: 0.85rem; word-break: break-all; margin: 0.4rem 0; }
+.sheet-block .url { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.85rem; word-break: break-all; margin: 0.4rem 0; }
 .sheet-block .pin { font-size: 1.6rem; font-weight: 800; letter-spacing: 0.08em; margin: 0.25rem 0; }
 .cut { border-top: 2px dashed #888; margin: 1.5rem 0 1rem; padding-top: 0.25rem; color: var(--muted); font-size: 0.85rem; }
 
+@media (max-width: 640px) {
+  .page-admin .top { padding: 0.5rem 0.75rem; gap: 0.5rem; }
+  .who span { display: none; }   /* 좁은 화면에서는 주소를 숨기고 로그아웃만 */
+  .wide { padding: 1rem 0.75rem 2rem; }
+  .tab-body, .panel { padding: 0.9rem; border-radius: 10px; }
+  .page-head h2 { font-size: 1.35rem; }
+  .sheet-grid { grid-template-columns: 1fr; }
+}
+
 @page { size: A4; margin: 15mm; }
 @media print {
+  .page-admin { background: #fff; }
   .top, .notice, .no-print { display: none !important; }
   .sheet { padding: 0; max-width: none; }
   .sheet-page { border: none; margin: 0; padding: 0; break-after: page; }

@@ -47,7 +47,7 @@ function row(t) {
   const link = el('a', { text: t.name, attrs: { href: `#/t/${encodeURIComponent(t.id)}` } });
   return el('tr', { className: t.closedAt ? 'closed' : '' }, [
     el('td', {}, [link]), el('td', { className: 'num', text: t.startsOn === t.endsOn ? t.startsOn : `${t.startsOn} ~ ${t.endsOn}` }),
-    el('td', { text: t.closedAt ? '종료됨' : '진행 중' }), el('td', { className: 'num', text: kstDate(t.deleteAfter) }),
+    el('td', {}, [el('span', { className: `pill ${t.closedAt ? 'closed' : 'open'}`, text: t.closedAt ? '종료됨' : '진행 중' })]), el('td', { className: 'num', text: kstDate(t.deleteAfter) }),
   ]);
 }
 
@@ -58,10 +58,10 @@ export async function listView(ctx) {
     const { tournaments } = await call('GET', '/api/admin/tournaments');
     const head = el('tr', {}, ['대회', '기간', '상태', '자동 삭제일'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
     ctx.show(el('div', { className: 'wide' }, [
-      el('div', { className: 'row between' }, [el('h2', { text: '대회' }), button('새 대회', () => createForm(ctx), { className: 'primary' })]),
+      el('div', { className: 'row between list-head' }, [el('h2', { text: '대회' }), button('새 대회', () => createForm(ctx), { className: 'primary' })]),
       tournaments.length
-        ? el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, tournaments.map(row))])
-        : el('p', { className: 'hint', text: '아직 대회가 없습니다. [새 대회]로 만드십시오.' }),
+        ? el('div', { className: 'panel' }, [el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, tournaments.map(row))])])
+        : el('p', { className: 'hint empty', text: '아직 대회가 없습니다. [새 대회]로 만드십시오.' }),
     ]));
   } catch (err) {
     ctx.show(el('div', { className: 'wide' }, [el('p', { className: 'error', text: errorText(err) }), button('다시 시도', () => listView(ctx))]));

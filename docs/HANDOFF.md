@@ -13,6 +13,7 @@
   - M1 판정 핵심 `public/shared/`: `preset.js`, `timer.js`, `tally.js`, `judging.js`, `clock-sync.js`. M2 `public/shared/match.js`(경기 진행 리듀서).
   - M3 `src/court-room.js`(코트 DO — 내부 경로 `/connect`·`/join`·`/kick`·`/wipe`·`/queue`·`/summary`), `src/routes/join.js`, `public/shared/protocol.js`, `migrations/0001_init.sql`.
   - M4 대회 관리 API(모두 `/api/admin/*`, `currentAdmin` 통과 필수): `src/routes/{admin,admin-matches,admin-results,auth}.js`, `src/lib/{tournaments,preset-store,matches,results,cleanup,court-calls,audit,db}.js`, 공용 `public/shared/{csv,match-list,export}.js`. 경로 목록은 계획서 Task 12~14의 'API(구현)' 줄. 크론 매일 03:00 KST(D14).
+- **관리 화면 디자인(2026-10-06, 사용자 요청):** `public/style/admin.css` 전면 — 옅은 회색 바탕 + 흰 판(`.panel`·`.tab-body`), 붙는 머리(깃발 표식), 떠 있는 알림(`#notice` fixed), 상태 알약(`.pill` — 대회 진행 중/종료됨, 경기 대기/진행/끝, 코트 단계), 밑줄 탭, 표 머리 연하게·작업 단추 작게, 대화상자 단추 [취소][확인] 순서, 대회 탭의 종료·삭제를 빨간 테두리 구역으로, 측정 요약을 타일로, 로그인 카드. 조작 색은 먹 하나(청·홍은 선수 칸에만). 표는 `min-width: 44rem` 으로 판 안에서 가로 스크롤(휴대폰 너비에서 칸이 뭉개지지 않게). 매뉴얼 사진은 다시 찍음.
 - 마일스톤마다 독립 코드 리뷰(`ecc:code-reviewer` 에이전트, 백그라운드)를 돌려 지적을 고쳤다 — M1(MEDIUM 3), M2(HIGH 5), M3(HIGH 2·MEDIUM 7), M4(MEDIUM 3·LOW 4 — 지난 날짜 대회 거부, 연결 끊기 실패해도 새 PIN 돌려줌(`kicked:false`), 변경과 감사 기록을 한 batch로(`auditIfChanged`), 수정 때 프리셋 유지 등). 이 관행을 이어 간다.
 
 ## 2. 다음 세션이 할 일(순서대로)

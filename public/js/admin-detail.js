@@ -37,13 +37,17 @@ export async function detailView({ show, go, id, tab }) {
     text: label, attrs: { href: `${base}/${key}`, ...(key === current[0] ? { 'aria-current': 'page' } : {}) },
   })));
   const body = el('section', { className: 'tab-body', attrs: { 'aria-label': current[1] } }, [el('p', { className: 'loading', text: '불러오고 있습니다.' })]);
+  const closed = Boolean(tournament.closedAt);
+  const dates = `${tournament.startsOn}${tournament.endsOn === tournament.startsOn ? '' : ` ~ ${tournament.endsOn}`}`;
   show(el('div', { className: 'wide' }, [
-    el('a', { className: 'back', text: '← 대회 목록', attrs: { href: '#/' } }),
-    el('h2', { text: tournament.name }),
-    el('p', { className: 'hint', text: `${tournament.startsOn}${tournament.endsOn === tournament.startsOn ? '' : ` ~ ${tournament.endsOn}`}${tournament.closedAt ? ' · 종료된 대회 — 접속 수단이 모두 막혔습니다' : ''}` }),
+    el('div', { className: 'page-head' }, [
+      el('a', { className: 'back', text: '← 대회 목록', attrs: { href: '#/' } }),
+      el('div', { className: 'row between' }, [el('h2', { text: tournament.name }), el('span', { className: `pill ${closed ? 'closed' : 'open'}`, text: closed ? '종료됨' : '진행 중' })]),
+      el('p', { className: 'meta', text: `${dates}${closed ? ' · 접속 수단이 모두 막혔습니다' : ''}` }),
+    ]),
     nav, body,
   ]));
-  const ctx = { detail, id, base, show, go, reload: again, closed: Boolean(tournament.closedAt) };
+  const ctx = { detail, id, base, show, go, reload: again, closed };
   try {
     replace(body, await current[2](ctx));
   } catch (err) {
