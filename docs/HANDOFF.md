@@ -1,4 +1,4 @@
-# 세션 인계 — 2026-10-06(네 번째 구현 세션 끝 — 계획한 구현 M1~M7 끝, 운영 배포됨)
+# 세션 인계 — 2026-10-06(다섯 번째 세션 — 계획한 구현 M1~M7 끝, 운영 배포됨, 열린 항목 `AGENTS.md`·K1~K22 닫음)
 
 새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(끝의 '구현 결정' K1~K22) 순서로 읽고 시작합니다.
 **사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md` — 긴 작업·영어 도구 출력 뒤에 영어로 새는 일이 이 프로젝트에서 세 번 있었다. 답을 내기 전에 언어를 확인한다).
@@ -7,7 +7,7 @@
 
 ## 1. 지금 상태
 
-- **저장소:** main, 원격 **github.com/gcinhak/gvcs-tkd-scoreboard-cf**(비공개, 2026-10-06 만듦 — 형제 앱과 같은 계정). 커밋 뒤 `git push`. 작업 트리에 추적되지 않은 `AGENTS.md` 가 있다(사용자 파일 — 저장소에 넣을지 물어볼 것).
+- **저장소:** main, 원격 **github.com/gcinhak/gvcs-tkd-scoreboard-cf**(비공개, 2026-10-06 만듦 — 형제 앱과 같은 계정). 커밋 뒤 `git push`. `AGENTS.md` 는 `CLAUDE.md` 를 가리키는 심볼릭 링크다(2026-10-06 사용자 결정 — 다른 도구도 같은 지침을 읽는다. 내용은 `CLAUDE.md` 만 고친다).
 - **운영:** `https://tkd.gvcs.site`(Cloudflare 계정 GVCSMG_ official, D1 `tkd` APAC, Durable Object `CourtRoom`, 크론 03:00 KST). 마지막 배포 버전 `1c01787d`(관리 화면 새 디자인) = main 코드. 비밀 `PIN_SECRET`·`SESSION_SECRET` 은 wrangler secret 에 있고 **바꾸지 않는다**(바꾸면 모든 코트의 PIN 이 무효). 운영 첫 로그인은 됨(inhak@). 운영 부하 시험은 하지 않기로 함(사용자 — 로컬 8코트 × 10분 결과로 갈음).
 - **계획:** PRD `docs/PRD.md` v0.3 승인. 계획서 M1~M7 모두 끝 — M6(측정·진단, 보안 점검, 부하, 종단, 커버리지 97%)과 M7 운영 배포까지. 그 뒤 사용자 요청으로 **사용자 매뉴얼**(앱 `/manual/`)과 **관리 화면 디자인 개선**을 했다(계획 밖, 계획서 M7 줄에 적음).
 - **시험:** `npm test` 650건(단위·통합, workerd 풀), `npm run test:e2e` 8건(Playwright, 설치된 Chrome). 커버리지 문장 97%.
@@ -22,19 +22,17 @@
 
 ## 2. 다음 세션이 할 일
 
-계획된 구현은 없다. 사용자 지시가 오면 그것부터. 열려 있는 항목:
+계획된 구현은 없다. 사용자 지시가 오면 그것부터. 열려 있는 항목(`AGENTS.md` 와 구현 결정 K1~K22 는 2026-10-06 다섯 번째 세션에서 닫았다):
 
-1. **`AGENTS.md`(추적되지 않음)** — 저장소에 넣을지 사용자에게 묻는다.
-2. **구현 결정 K1~K22**(계획서 끝) — 사용자 확인 대기. 답이 없으면 그대로 둔다.
-3. **현장 점검(사용자가 추후에, 계획서 M7):** 실기기 점검(D)·네트워크 장애 훈련(N)·지연 측정(L)·가독성(V)·안내문·리허설(R). PRD §14.3 실측 결과로 기본값을 조정한다. 운영 부하 시험을 하기로 바뀌면 `LOAD_ADMIN_COOKIE=__Host-tkd_session=<관리 화면 쿠키 값> node scripts/load/run.mjs --base https://tkd.gvcs.site`(무료 한도를 다른 학교 앱과 나눠 쓰므로 규모는 사용자와 정한다).
-4. **있을 법한 다음 요청:** 승자 자동 진출·대진표(PRD Q8 로 범위 밖, F-08 '이후') — 요청이 오면 PRD 변경안부터. 관리자 명단 추가는 `wrangler.jsonc` 의 `ADMIN_EMAILS`(배포 필요).
-5. **되풀이되면 고칠 것:** `test/security.test.js` C-93 '틀린 요청…' 시험이 한 번 흔들렸다(14개 요청을 병렬로 보냄 — 다시 돌리면 통과). 되풀이되면 `Promise.all` 을 차례 실행으로.
+1. **현장 점검(사용자가 추후에, 계획서 M7):** 실기기 점검(D)·네트워크 장애 훈련(N)·지연 측정(L)·가독성(V)·안내문·리허설(R). PRD §14.3 실측 결과로 기본값을 조정한다. 운영 부하 시험을 하기로 바뀌면 `LOAD_ADMIN_COOKIE=__Host-tkd_session=<관리 화면 쿠키 값> node scripts/load/run.mjs --base https://tkd.gvcs.site`(무료 한도를 다른 학교 앱과 나눠 쓰므로 규모는 사용자와 정한다).
+2. **있을 법한 다음 요청:** 승자 자동 진출·대진표(PRD Q8 로 범위 밖, F-08 '이후') — 요청이 오면 PRD 변경안부터. 관리자 명단 추가는 `wrangler.jsonc` 의 `ADMIN_EMAILS`(배포 필요).
+3. **되풀이되면 고칠 것:** `test/security.test.js` C-93 '틀린 요청…' 시험이 한 번 흔들렸다(14개 요청을 병렬로 보냄 — 다시 돌리면 통과). 되풀이되면 `Promise.all` 을 차례 실행으로.
 
 **로컬 확인 방법:** `.dev.vars`(합성 비밀 — gitignore. `PIN_SECRET`·`SESSION_SECRET` 32자 이상, `ADMIN_EMAILS=boot@gvcs-mg.org,admin@example.org`, 세션 비밀은 `scripts/dev/seed.mjs` 안의 값과 같게) → `npm run migrate:local` → `npx wrangler dev --port 8787 --ip 127.0.0.1`(백그라운드 — 이미 떠 있을 수 있다: `lsof -i :8787`) → `node scripts/dev/seed.mjs`(합성 대회·경기, 코드·PIN 출력) → `node scripts/dev/op.mjs '[{"type":"load","matchId":"101"},{"type":"start"}]' 30`(운영자 흉내). 화면은 Chrome DevTools MCP 또는 Playwright 로 연다(부심 844×390, 운영자 1366×768, 전광판 1280×720). 사람이 관리 화면을 볼 때는 `http://localhost:8787/admin` 에서 실제 Google 로그인(inhak@, 원본은 localhost — 127.0.0.1 아님). 도구로 볼 때는 `node --input-type=module -e "import { signSession } from './src/lib/session.js'; console.log(await signSession('boot@gvcs-mg.org', '<.dev.vars 의 SESSION_SECRET>', 7200));"` 로 합성 세션 값을 만들어 같은 출처의 아무 페이지에서 `document.cookie = '__Host-tkd_session=<값>; Path=/; Secure; SameSite=Lax'` 로 넣고 `/admin` 으로 간다. 로컬 D1 의 합성 대회를 지우려면 관리 API `DELETE /api/admin/tournaments/<id>`(본문 `{ confirmName: 이름 }`)를 그 쿠키로 부른다(`scripts/manual/capture.mjs` 머리 주석의 흐름).
 
 ## 3. 사용자에게 받을 것·확인 대기
 
-- 구현 결정 K1~K22(2절 2번). K6(종단 시험 도구)은 Playwright 로 확정(2026-10-06).
+- 구현 결정 K1~K22 는 2026-10-06 모두 사용자 확인을 받았다(계획서 끝 — 더 받을 것 없음).
 - Google OAuth 클라이언트 ID 는 `wrangler.jsonc` 에 있다(GCP GVCSMG official `tkd_scoreboard`, 승인 원본 `https://tkd.gvcs.site`·`http://localhost:8787`). 콘솔의 GSI "origin is not allowed"·COOP 경고는 로그인이 되어도 남는다(Google 쪽).
 - PRD §14.2(대회 준비 때 정할 4건)·§14.1(규칙 확인 필요)·§14.3(현장 실측)은 구현을 막지 않는다.
 

@@ -9,7 +9,7 @@
 - `docs/PRD.md` **v0.3 승인(2026-10-06).** 확정된 결정은 §3(Q1~Q20)과 §3.1(기본값 D1~D19), 실제 시스템 반영 내역은 §3.2.
 - 구현 계획 `docs/plans/2026-10-06-tkd-m1-m7.md`. **M1~M4 끝**(판정 핵심, 경기 진행 리듀서, 코트 Durable Object·참여·WebSocket, 대회 관리 API — 로그인·대회·코트·프리셋·발급·경기 목록 CSV·현황·결과 수정·내보내기·종료·삭제·크론). 시험 650건(종단 6건 따로). **M5 끝**(화면 — 참여·부심·운영자 콘솔·전광판·대회 관리, 운영자의 경기 정보 수정·번외 경기, 리뷰 반영). **M6 끝**(측정 기록·진단, 보안 점검, 부하 시험 `scripts/load/run.mjs`, 화면 종단 시험 Playwright, 커버리지 97%). **M7 운영 배포 끝**(`https://tkd.gvcs.site`, D1 `tkd`, 운영 첫 로그인 됨, 운영 부하 시험은 하지 않기로 함) — 남은 것은 현장 점검(사람, 추후). 그 뒤 사용자 요청으로 **사용자 매뉴얼**(앱 `/manual/`, 원본 `public/manual/index.html`)과 **관리 화면 디자인 개선**(`public/style/admin.css`)까지 끝.
 - git 저장소(main, 원격 github.com/gcinhak/gvcs-tkd-scoreboard-cf 비공개). 커밋은 사용자가 시킬 때 한다 — 사용자가 2026-10-06 "커밋하고, 이어서 진행"으로 마일스톤별 커밋을 시켰다.
-- 사용자 확인 대기: 계획 끝의 '구현 결정' K1~K22(PRD가 정하지 않아 구현에서 정한 것). Google OAuth 클라이언트 ID 는 받았다(`wrangler.jsonc`).
+- 계획 끝의 '구현 결정' K1~K22(PRD가 정하지 않아 구현에서 정한 것)는 사용자 확인 끝(2026-10-06). Google OAuth 클라이언트 ID 는 받았다(`wrangler.jsonc`).
 - 남은 PRD 항목: §14.2(대회를 준비할 때 정할 4건 — 구현을 막지 않는다), §14.1(규칙 확인 필요 — 처리 방식은 정해 둠), §14.3(현장 실측).
 
 ## 다음 할 일
@@ -31,7 +31,7 @@
 |---|---|
 | `docs/HANDOFF.md` | 세션 인계 — 새 세션은 이것부터 |
 | `public/manual/index.html` | 사용자 매뉴얼 원본(앱 `/manual/`). `docs/MANUAL.md` 는 `node scripts/manual/build.mjs` 가 만든다(직접 고치지 않음). 사진 다시 찍기 `node scripts/manual/capture.mjs` |
-| `docs/plans/2026-10-06-tkd-m1-m7.md` | 구현 계획 — 아키텍처, 제약, 마일스톤 M1~M7, 구현 결정 K1~K6 |
+| `docs/plans/2026-10-06-tkd-m1-m7.md` | 구현 계획 — 아키텍처, 제약, 마일스톤 M1~M7, 구현 결정 K1~K22 |
 | `docs/PRD.md` | 요구사항. 번호 체계: Q(질문 결정), D(기본값), R(규칙), T(시계), S(동기화), J(다중 심판 판정), F(기능, [MVP]/[이후]), N(비기능), C(점검 사항), TC(시험 사례) |
 | `docs/research/wt-rules-research.md` | WT 2026-06-01 현행 규칙 검증 — 조항 번호·쪽수·원문 인용, KTA와의 차이, 문서 안의 불일치 |
 | `docs/research/systems-commercial.md` | KPNP·Daedo 등 상용·공인 장비 조사 |
