@@ -12,19 +12,25 @@ const CLOCK_RE = /^(\d{1,2}):([0-5]\d)(?:\.(\d))?$/;
 const MAX_CLOCK_MS = 600_000;
 const MS = Object.freeze({ minute: 60_000, second: 1_000, tenth: 100 });
 
+/** 닫으면 브라우저가 초점을 연 단추(보정… 등)로 되돌린다 — 그대로면 Space 가 시계 대신 그 단추를 다시 누른다(C-110). */
+function releaseFocus() {
+  if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur();
+}
+
 /** 대화상자를 띄운다. onOk 가 오류 문구를 돌려주면 닫지 않고 보여 준다. */
 function openDialog(title, fields, onOk) {
   const error = el('p', { className: 'error', attrs: { role: 'alert' } });
   const ok = el('button', { className: 'primary', text: '확인', attrs: { type: 'submit' } });
-  const form = el('form', { attrs: { method: 'dialog' } }, [el('h2', { text: title }), ...fields, error, el('div', { className: 'row' }, [ok, button('취소', () => dialog.close())])]);
+  const close = () => { dialog.close(); releaseFocus(); };
+  const form = el('form', { attrs: { method: 'dialog' } }, [el('h2', { text: title }), ...fields, error, el('div', { className: 'row' }, [ok, button('취소', close)])]);
   const dialog = el('dialog', { className: 'op-dialog' }, [form]);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const problem = onOk();
     if (problem) { error.textContent = problem; return; }
-    dialog.close();
+    close();
   });
-  dialog.addEventListener('close', () => dialog.remove());
+  dialog.addEventListener('close', () => { dialog.remove(); releaseFocus(); });   // Esc 로 닫은 때도
   document.body.append(dialog);
   dialog.showModal();
   return dialog;

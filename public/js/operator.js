@@ -120,12 +120,19 @@ function correctionBar(view) {
   return el('div', { className: 'correction-bar' }, parts);
 }
 
+/** 경기 불러오기(F-50). 확정한 경기가 있으면 한 번 더 묻는다 — 불러오면 앞 경기 확정을 더는 되돌릴 수 없다(N-52, C-104). */
+function loadMatch(view, match) {
+  const ask = `제${match.number}경기를 불러올까요? 제${view.match?.number ?? ''}경기의 확정을 더는 되돌릴 수 없습니다.`;
+  if (view.phase === 'final' && !window.confirm(ask)) return;
+  act({ type: 'load', matchId: match.id });
+}
+
 const seatsSection = (view) => seatsPanel({ view, events: state.events, lights: state.lights, tests: state.tests, now: Date.now(), onFree: (seat) => act({ type: 'free-seat', seat }) });
 
 function render() {
   const view = state.view;
   if (!view) { replace(app, el('p', { className: 'loading', text: '연결하고 있습니다.' })); return; }
-  const common = { view, act, events: state.events, reason: state.reason, penaltyRound: state.penaltyRound };
+  const common = { view, act, events: state.events, reason: () => state.reason, penaltyRound: () => state.penaltyRound };
   const openResult = () => resultDialog({ act });
   const openAdjust = () => adjustDialog({ currentMs: clockAt({ ms: view.remainingMs, running: view.running, receivedAt: state.meta.receivedAt }, clientNow()) ?? 0, act });
   replace(app,
@@ -141,7 +148,7 @@ function render() {
       el('div', { className: 'col-right' }, [
         el('div', { attrs: { id: 'seats-slot' } }, [seatsSection(view)]),
         queuePanel({
-          view, onLoad: (m) => act({ type: 'load', matchId: m.id }),
+          view, onLoad: (m) => loadMatch(view, m),
           onEdit: (m) => matchInfoDialog({ match: m, presets: view.presets ?? [], act }),
           onExtra: () => matchInfoDialog({ presets: view.presets ?? [], act }),
         }),

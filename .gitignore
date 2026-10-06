@@ -20,3 +20,7 @@ exports/
 
 # 로컬 시드 출력(합성 PIN·쿠키)
 scripts/dev/seed.json
+
+# 화면 종단 시험 결과(Playwright)
+test-results/
+playwright-report/

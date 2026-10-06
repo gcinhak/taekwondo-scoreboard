@@ -55,14 +55,17 @@ function quickGrid({ view, color, events, act, reason }) {
   const editable = SCORING.has(view.phase);
   return el('div', { className: 'quick' }, QUICK.map(([tech, turn, label]) => el('div', { className: 'quick-cell' }, [
     el('span', { text: label }),
-    button('+', () => act({ type: 'quick', color, tech, turn, delta: 1, reason }), { ariaLabel: `${COLOR[color]} ${label} 추가`, disabled: !editable }),
-    button('−', () => act({ type: 'quick', color, tech, turn, delta: -1, reason }), {
+    button('+', () => act({ type: 'quick', color, tech, turn, delta: 1, reason: reason() }), { ariaLabel: `${COLOR[color]} ${label} 추가`, disabled: !editable }),
+    button('−', () => act({ type: 'quick', color, tech, turn, delta: -1, reason: reason() }), {
       ariaLabel: `${COLOR[color]} ${label} 빼기`, disabled: !editable || !latestScore(events, view.round, color, tech, turn), // C-111
     }),
   ])));
 }
 
-/** 청·홍 한쪽 — 점수·감점·이긴 라운드, 감점(F-53), 빠른 가감(F-54 ②), 간이 모드면 직접 득점(F-59). */
+/**
+ * 청·홍 한쪽 — 점수·감점·이긴 라운드, 감점(F-53), 빠른 가감(F-54 ②), 간이 모드면 직접 득점(F-59).
+ * reason·penaltyRound 는 누를 때 읽는 함수다 — 고른 뒤 화면이 다시 그려지기 전에 눌러도 고른 값이 간다(C-77).
+ */
 export function scorePanel({ view, color, events, act, reason, penaltyRound }) {
   const side = view[color] ?? { score: 0, penalties: 0, wins: 0 };
   const who = view.match?.[color] ?? {};
@@ -76,7 +79,7 @@ export function scorePanel({ view, color, events, act, reason, penaltyRound }) {
     el('p', { className: 'score num', text: String(side.score) }),
     el('p', { className: 'sub num', text: `감점 ${side.penalties} · 이긴 라운드 ${side.wins}` }),
     el('div', { className: 'row' }, [
-      button(`감점  [${KEY[color]}]`, () => act({ type: 'penalty', color, ...penaltyRoundOf(view, penaltyRound) }), { className: 'penalty', disabled: !penaltyOk }),
+      button(`감점  [${KEY[color]}]`, () => act({ type: 'penalty', color, ...penaltyRoundOf(view, penaltyRound()) }), { className: 'penalty', disabled: !penaltyOk }),
       ...(view.passiveAllowed ? [button('소극 감점(+2)', () => act({ type: 'penalty', color, passive: true }), { className: 'penalty' })] : []),
     ]),
     el('h3', { text: '점수 정정' }),
