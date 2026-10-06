@@ -1,13 +1,13 @@
-# 세션 인계 — 2026-10-06(네 번째 구현 세션 끝 — M6 끝, 다음은 M7 배포)
+# 세션 인계 — 2026-10-06(네 번째 구현 세션 끝 — M6 끝, M7 운영 배포 끝)
 
 새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(M6·M7 절, 끝의 '구현 결정' K1~K22) 순서로 읽고 시작합니다.
-**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 1번(M7 배포 — 사용자 확인부터)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
+**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 1번(M7 — 운영 첫 로그인·부하 시험·현장 점검)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
 **사용자 요청(2026-10-06):** 대화가 80% 이상 차면 새 세션에서 이어 갈 수 있게 정리(커밋·이 문서 갱신)하고 알린다.
 
 ## 1. 지금 상태
 
 - PRD `docs/PRD.md` **v0.3 승인(2026-10-06).** 구현 계획 `docs/plans/2026-10-06-tkd-m1-m7.md`.
-- **M1~M6 끝, 커밋됨(main).** 로컬 D1 에는 이전 `0002_metrics.sql` 까지 적용함(새로 만들면 `npx wrangler d1 migrations apply tkd --local`). 배포 전(운영 D1·DO·도메인 없음). `npm test` 650건 통과, `npm run test:e2e` 6건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
+- **M1~M6 끝, 커밋됨(main).** 로컬 D1 에는 이전 `0002_metrics.sql` 까지 적용함(새로 만들면 `npx wrangler d1 migrations apply tkd --local`). **운영 배포됨(2026-10-06): `https://tkd.gvcs.site`, D1 `tkd`(APAC), 버전 `afbf604b`** — 배포 명령 `CLOUDFLARE_ACCOUNT_ID=<CLOUDFLARE_ACCOUNT_ID> npm run deploy`, 이전 `npm run migrate:remote`. 로컬 D1 은 id 가 바뀌어 새 사본이다 — `npm run migrate:local` 을 다시 한다(합성 시드도 다시). `npm test` 650건 통과, `npm run test:e2e` 6건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
   - M5 화면: `public/js/`(`home`·`judge*`·`operator*`·`board*`·`admin*`·`qr-node`·`conn`·`dom`·`tokens`), `public/style/`, `src/pages/*.html`. 화면 쪽 순수 로직은 `public/shared/`(`display.js`·`board-alerts.js`·`admin-view.js`·`qr.js` 등)에 두고 시험한다 — `public/js` 는 브라우저 확인.
   - 대회 관리 화면(`/admin`)의 구조는 계획서 Task 19 줄. 로컬 확인은 아래 '로컬 확인 방법'의 합성 관리자 세션으로.
   - M1 판정 핵심 `public/shared/`: `preset.js`, `timer.js`, `tally.js`, `judging.js`, `clock-sync.js`. M2 `public/shared/match.js`(경기 진행 리듀서).
@@ -21,7 +21,7 @@
    - **M5 리뷰에서 남긴 LOW(M6 에서 함께):** 부심·운영자 `#app` 의 `aria-live` 가 patch 마다 화면 전체를 다시 읽게 함(화면 전체 다시 그리기 — 대회 관리 화면은 뺐다), `judge.js`·`operator.js` 의 참여 흐름·표 중복, 운영자 '이 기기에서 나가기'(토큰 폐기 — F-13 요구는 아님), `conn.js` 재접속·ack 로직을 순수 모듈로 떼어 시험(L8), C-76 시험에 프리셋 유지·중복 id 사례.
    - **관리 화면 로컬 확인:** 사람이 볼 때는 `http://localhost:8787/admin` 에서 실제 Google 로그인(inhak@)을 쓴다. 도구(Chrome DevTools MCP)로 자동 확인할 때는 `node --input-type=module -e "import { signSession } from './src/lib/session.js'; console.log(await signSession('boot@gvcs-mg.org', '<.dev.vars 의 SESSION_SECRET>', 7200));"`로 합성 세션 값을 만들어 `/admin` 페이지에서 `document.cookie = '__Host-tkd_session=<값>; Path=/; Secure; SameSite=Lax'` 로 넣고 새로 고친다(127.0.0.1 에서도 붙는다). 모듈은 캐시되므로 코드를 고친 뒤에는 캐시를 무시하고 새로 고친다.
    - **로컬 확인 방법:** `.dev.vars`(합성 비밀 — gitignore, 없으면 만든다: `PIN_SECRET`·`SESSION_SECRET` 32자 이상, `ADMIN_EMAILS=boot@gvcs-mg.org,admin@example.org`(바꾸면 개발 서버를 다시 띄운다), 세션 비밀은 `scripts/dev/seed.mjs` 안의 값과 같게) → `npx wrangler d1 migrations apply tkd --local` → `npx wrangler dev --port 8787 --ip 127.0.0.1`(백그라운드) → `node scripts/dev/seed.mjs`(합성 대회·경기, 코드·PIN 출력) → `node scripts/dev/op.mjs '[{"type":"load","matchId":"101"},{"type":"start"}]' 30`(운영자 흉내, 끝나도 프로세스가 남으면 `pkill -f op.mjs`). 화면은 Chrome DevTools MCP 로 연다(부심 844×390, 운영자 1366×768, 전광판 1280×720). 정족수 2를 채우려면 부심 화면을 두 개(`isolatedContext` 를 달리) 연다.
-1. **M7(배포·현장 — 사용자 수작업 포함).** 계획서 M7 절. 운영 D1 만들기(`wrangler d1 create tkd` → `wrangler.jsonc` 의 database_id), 비밀(`wrangler secret put PIN_SECRET`·`SESSION_SECRET`), 이전 적용(`--remote`), 배포·도메인(`tkd.gvcs.site`) — 계정·도메인에 영향이 있으니 **시작 전에 사용자에게 확인을 받는다**(형제 앱 `gvcs-signage-cf` 배포 절차 참고). 배포 뒤 `LOAD_ADMIN_COOKIE` 로 부하 시험을 운영 주소에 다시 돌려 판정(C-91), 실기기 점검(D)·네트워크 훈련(N)·지연 측정(L)·가독성(V)·안내문·리허설(R).
+1. **M7(현장 — 사용자 수작업 포함).** 운영 배포는 끝(계획서 M7 줄). 남은 것: ① 운영 첫 로그인(사용자 — `https://tkd.gvcs.site/admin`) ② 운영 부하 시험(C-91 — 사용자가 관리 화면 쿠키 `__Host-tkd_session` 값을 주면 `LOAD_ADMIN_COOKIE=__Host-tkd_session=<값> node scripts/load/run.mjs --base https://tkd.gvcs.site`, 무료 한도(다른 학교 앱과 공유)를 쓰므로 규모는 사용자와 정한다) ③ 실기기 점검(D)·네트워크 훈련(N)·지연 측정(L)·가독성(V)·안내문·리허설(R) — 사람이 한다. **PIN_SECRET 은 바꾸지 않는다**(모든 PIN 이 무효가 된다). 로그를 볼 때는 `wrangler tail` 출력에서 요청 주소를 지운다(전광판 키 — N-41, 형제 앱 절차).
 
 ## 3. 사용자에게 받을 것·확인 대기
 
