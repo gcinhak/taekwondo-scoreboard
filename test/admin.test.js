@@ -2,66 +2,11 @@
 import { SELF, env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import { KTA_2026, WT_2026_06 } from '../public/shared/preset.js';
-import { SESSION_COOKIE } from '../src/lib/admin-auth.js';
-import { signSession } from '../src/lib/session.js';
+import { ADMIN, BASE, api, connectOperator, createTournament, join } from './admin-helpers.js';
 
-const BASE = 'https://tkd.gvcs.site';
-const SESSION_SECRET = 'test-session-secret-0123456789abcdef'; // vitest.config.js 의 합성 값
-const ADMIN = 'boot@gvcs-mg.org';
 const DAY_MS = 86_400_000;
 const KST_OFFSET_MS = 9 * 3_600_000;
-const WAIT_MS = 3_000;
 const CODE_RE = /^[A-HJKMNP-Z2-9]{6}$/;   // 헷갈리는 글자(0·1·I·L·O) 없음
-
-let adminCookie;
-async function api(method, path, body) {
-  adminCookie ??= `${SESSION_COOKIE}=${await signSession(ADMIN, SESSION_SECRET, 3_600)}`;
-  const headers = { cookie: adminCookie };
-  if (method !== 'GET') headers['content-type'] = 'application/json';
-  const res = await SELF.fetch(`${BASE}${path}`, { method, headers, body: method === 'GET' ? undefined : JSON.stringify(body ?? {}) });
-  return { status: res.status, body: await res.json() };
-}
-
-let seq = 0;
-async function createTournament(extra = {}) {
-  seq += 1;
-  const res = await api('POST', '/api/admin/tournaments', {
-    name: `합성 대회 ${seq}`, startsOn: '2026-11-07', endsOn: '2026-11-08', courts: ['1코트', '2코트'], ...extra,
-  });
-  expect(res.status).toBe(201);
-  return res.body;
-}
-
-const join = (code, role, pin) => SELF.fetch(`${BASE}/api/join`, {
-  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, role, pin }),
-});
-
-const until = async (done) => {
-  const deadline = Date.now() + WAIT_MS;
-  while (!done() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
-};
-
-/** 운영자로 참여해 WebSocket 으로 붙은 기기 — 메시지를 보내고, 조건에 맞는 메시지나 끊김을 기다린다. */
-async function connectOperator(court) {
-  const { token } = await (await join(court.code, 'operator', court.operatorPin)).json();
-  const res = await SELF.fetch(`${BASE}/ws/court/${court.code}`, { headers: { upgrade: 'websocket' } });
-  const ws = res.webSocket;
-  ws.accept();
-  const inbox = [];
-  let closedCode = null;
-  ws.addEventListener('message', (e) => inbox.push(JSON.parse(e.data)));
-  ws.addEventListener('close', (e) => { closedCode = e.code; });
-  const send = (m) => ws.send(JSON.stringify(m));
-  const take = async (match) => {
-    await until(() => inbox.some(match));
-    const i = inbox.findIndex(match);
-    expect(i).toBeGreaterThanOrEqual(0);
-    return inbox.splice(0, i + 1)[i];
-  };
-  send({ type: 'hello', token, clientAt: Date.now() });
-  await take((m) => m.type === 'welcome');
-  return { send, take, waitClosed: async () => { await until(() => closedCode !== null); return closedCode; } };
-}
 
 describe('대회 만들기 (F-01, F-05)', () => {
   it('코트마다 코드·운영자 PIN·부심 PIN·전광판 키 원문을 발급 응답에서 한 번 돌려준다', async () => {

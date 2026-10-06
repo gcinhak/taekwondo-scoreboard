@@ -80,6 +80,7 @@ export class CourtRoom extends DurableObject {
     if (pathname === '/kick') return this.serial(() => this.kick(searchParams.get('boards') === '1'));
     if (pathname === '/wipe') return this.serial(() => this.wipe());
     if (pathname === '/join') return this.serial(() => this.join(request));
+    if (pathname === '/queue') return this.serial(() => this.requeue());
     if (request.headers.get('upgrade') !== 'websocket') return new Response(null, { status: 426 });
     await this.serial(() => this.bindCourt(request));
     const [client, server] = Object.values(new WebSocketPair());
@@ -115,6 +116,15 @@ export class CourtRoom extends DurableObject {
       console.error('join_error', err instanceof Error ? err.name : 'unknown');
       return fail('server_error');
     }
+  }
+
+  /** 관리자가 경기 목록을 바꿨다(F-50) — 대기 목록을 다시 읽어 알린다. 아직 아무도 붙지 않은 코트면 할 일이 없다. */
+  async requeue() {
+    if (this.room.courtId) {
+      await this.refreshQueue();
+      await this.publish([], Date.now());
+    }
+    return new Response(null, { status: 204 });
   }
 
   /** 대회 삭제(D14) — 모든 연결을 끊고 저장소(선수 이름 포함)를 비운다. */

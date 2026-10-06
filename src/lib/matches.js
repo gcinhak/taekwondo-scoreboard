@@ -1,0 +1,173 @@
+// 경기 목록(PRD F-03, F-04, C-60, C-61). 칸 검사는 public/shared/match-list.js 한 곳 — 화면 미리보기와 같은 규칙이다.
+// 시작 전(pending) 경기만 고치고 옮기고 지운다. 상태 조건을 UPDATE·DELETE 문 안에 넣어, 그 사이 코트가 불러온 경기는 건드리지 않는다.
+// 다른 대회의 코트·프리셋은 쓸 수 없다(C-121) — 코트·프리셋은 그 대회 것 가운데에서만 찾는다.
+import { checkMatchRows, checkTexts, nextNumber } from '../../public/shared/match-list.js';
+import { auditStatement } from './audit.js';
+import { isUniqueViolation } from './db.js';
+import { HttpError } from './http.js';
+
+const NOT_PENDING = '시작했거나 끝난 경기는 바꿀 수 없습니다.';
+const DUPLICATE_NUMBER = '이미 있는 경기 번호입니다.';
+const MAX_ORDER_IDS = 1_000;
+
+const matchView = (r) => ({
+  id: r.id, number: r.number, courtId: r.court_id, position: r.position, division: r.division,
+  chungName: r.chung_name, chungTeam: r.chung_team, hongName: r.hong_name, hongTeam: r.hong_team,
+  presetId: r.preset_id, status: r.status, extra: r.extra === 1, manual: r.manual === 1,
+});
+
+/** 그 대회의 코트·프리셋·쓰인 경기 번호. 대회가 없으면 null. */
+async function contextOf(db, tournamentId) {
+  const [tournament, courts, presets, numbers] = await db.batch([
+    db.prepare('SELECT id FROM tournaments WHERE id = ?').bind(tournamentId),
+    db.prepare('SELECT id, name, position FROM courts WHERE tournament_id = ? ORDER BY position').bind(tournamentId),
+    db.prepare('SELECT id, name, is_default FROM presets WHERE tournament_id = ?').bind(tournamentId),
+    db.prepare('SELECT number FROM matches WHERE tournament_id = ?').bind(tournamentId),
+  ]);
+  if (tournament.results.length === 0) return null;
+  return {
+    courts: courts.results,
+    presets: presets.results.map((p) => ({ id: p.id, name: p.name, isDefault: p.is_default === 1 })),
+    usedNumbers: numbers.results.map((n) => n.number),
+  };
+}
+
+async function lastPositions(db, tournamentId) {
+  const { results } = await db.prepare('SELECT court_id, MAX(position) AS last FROM matches WHERE tournament_id = ? GROUP BY court_id')
+    .bind(tournamentId).all();
+  return new Map(results.map((r) => [r.court_id, r.last]));
+}
+
+/** 코트마다 끝에 이어 붙일 순서를 매긴다. */
+function withPositions(matches, lastByCourt) {
+  const last = new Map(lastByCourt);
+  return matches.map((m) => {
+    const position = (last.get(m.courtId) ?? 0) + 1;
+    last.set(m.courtId, position);
+    return { ...m, position };
+  });
+}
+
+const insertStatement = (db, tournamentId, m) => db.prepare(
+  `INSERT INTO matches (id, tournament_id, court_id, number, position, division, chung_name, chung_team, hong_name, hong_team, preset_id)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+).bind(m.id, tournamentId, m.courtId, m.number, m.position, m.division, m.chungName, m.chungTeam, m.hongName, m.hongTeam, m.presetId);
+
+async function runUnique(db, statements) {
+  try {
+    return await db.batch(statements);
+  } catch (err) {
+    if (isUniqueViolation(err)) throw new HttpError('conflict', DUPLICATE_NUMBER);
+    throw err;
+  }
+}
+
+export async function listMatches(db, tournamentId) {
+  if (!(await db.prepare('SELECT id FROM tournaments WHERE id = ?').bind(tournamentId).first())) return null;
+  const { results } = await db.prepare(
+    `SELECT m.* FROM matches m LEFT JOIN courts c ON c.id = m.court_id
+     WHERE m.tournament_id = ? ORDER BY c.position IS NULL, c.position, m.position`,
+  ).bind(tournamentId).all();
+  return results.map(matchView);
+}
+
+/**
+ * CSV 가져오기 — 정상 행만 넣고 오류 행은 행 번호와 함께 돌려준다(C-60). dryRun 이면 넣지 않는다(미리보기). 대회가 없으면 null.
+ * @param {string[][]} rows
+ */
+export async function importMatches(db, { tournamentId, rows, dryRun, actor, now }) {
+  const ctx = await contextOf(db, tournamentId);
+  if (!ctx) return null;
+  const { matches, errors } = checkMatchRows(rows, ctx);
+  if (dryRun || matches.length === 0) return { matches, errors, inserted: 0 };
+  const placed = withPositions(matches.map((m) => ({ ...m, id: crypto.randomUUID() })), await lastPositions(db, tournamentId));
+  await runUnique(db, [
+    ...placed.map((m) => insertStatement(db, tournamentId, m)),
+    auditStatement(db, { tournamentId, actor, action: 'match.import', detail: { count: placed.length }, now }),
+  ]);
+  return { matches, errors, inserted: placed.length, courtIds: placed.map((m) => m.courtId) };
+}
+
+/** 칸 검사 + 그 대회의 코트·프리셋 찾기(프리셋이 비면 기본). */
+function resolveFields(ctx, input) {
+  const checked = checkTexts(input);
+  if (checked.message) throw new HttpError('invalid', checked.message);
+  const court = ctx.courts.find((c) => c.id === input.courtId);
+  if (!court) throw new HttpError('invalid', '코트를 확인해 주십시오.');
+  const preset = input.presetId ? ctx.presets.find((p) => p.id === input.presetId) : ctx.presets.find((p) => p.isDefault);
+  if (!preset) throw new HttpError('invalid', '프리셋을 확인해 주십시오.');
+  return { ...checked.value, courtId: court.id, courtPosition: court.position, presetId: preset.id };
+}
+
+/** 경기 한 건 추가(F-03). 번호를 비우면 코트 번호 + 일련번호. 대회가 없으면 null. */
+export async function addMatch(db, { tournamentId, input, actor, now }) {
+  const ctx = await contextOf(db, tournamentId);
+  if (!ctx) return null;
+  const { courtPosition, ...fields } = resolveFields(ctx, input);
+  const number = fields.number || nextNumber(courtPosition, new Set(ctx.usedNumbers));
+  const [placed] = withPositions([{ ...fields, number, id: crypto.randomUUID() }], await lastPositions(db, tournamentId));
+  await runUnique(db, [
+    insertStatement(db, tournamentId, placed),
+    auditStatement(db, { tournamentId, actor, action: 'match.create', target: placed.id, now }),
+  ]);
+  return matchView({ ...toRow(placed), status: 'pending', extra: 0, manual: 0 });
+}
+
+const toRow = (m) => ({
+  id: m.id, number: m.number, court_id: m.courtId, position: m.position, division: m.division,
+  chung_name: m.chungName, chung_team: m.chungTeam, hong_name: m.hongName, hong_team: m.hongTeam, preset_id: m.presetId,
+});
+
+const findMatch = (db, id) => db.prepare('SELECT * FROM matches WHERE id = ?').bind(id).first();
+
+/** 시작 전 경기 고치기·코트 옮기기(C-61). 옮기면 새 코트의 끝에 붙는다. 없으면 null, 시작했으면 409. 결과의 courtIds 는 바뀐 코트들. */
+export async function updateMatch(db, { matchId, input, actor, now }) {
+  const row = await findMatch(db, matchId);
+  if (!row) return null;
+  if (row.status !== 'pending') throw new HttpError('conflict', NOT_PENDING);
+  const { courtPosition, ...fields } = resolveFields(await contextOf(db, row.tournament_id), input);
+  const moved = fields.courtId !== row.court_id;
+  const position = moved ? ((await lastPositions(db, row.tournament_id)).get(fields.courtId) ?? 0) + 1 : row.position;
+  const next = { ...fields, id: row.id, number: fields.number || row.number, position };
+  const [update] = await runUnique(db, [db.prepare(
+    `UPDATE matches SET number = ?, court_id = ?, position = ?, division = ?, chung_name = ?, chung_team = ?, hong_name = ?, hong_team = ?,
+       preset_id = ? WHERE id = ? AND status = 'pending'`,
+  ).bind(next.number, next.courtId, next.position, next.division, next.chungName, next.chungTeam, next.hongName, next.hongTeam,
+    next.presetId, row.id)]);
+  if (update.meta.changes !== 1) throw new HttpError('conflict', NOT_PENDING);
+  await auditStatement(db, { tournamentId: row.tournament_id, actor, action: 'match.update', target: row.id, now }).run();
+  return { match: matchView({ ...row, ...toRow(next) }), courtIds: [row.court_id, next.courtId] };
+}
+
+/** 시작 전 경기 지우기(C-61). 없으면 null, 시작했으면 409. */
+export async function deleteMatch(db, { matchId, actor, now }) {
+  const row = await findMatch(db, matchId);
+  if (!row) return null;
+  const result = await db.prepare("DELETE FROM matches WHERE id = ? AND status = 'pending'").bind(row.id).run();
+  if (result.meta.changes !== 1) throw new HttpError('conflict', NOT_PENDING);
+  await auditStatement(db, { tournamentId: row.tournament_id, actor, action: 'match.delete', target: row.id, now }).run();
+  return { courtId: row.court_id };
+}
+
+/**
+ * 한 코트의 시작 전 경기 순서 바꾸기(C-61). matchIds 는 그 코트의 시작 전 경기를 빠짐없이 한 번씩 — 아니면 409(그 사이 목록이 바뀌었다).
+ * 시작한·끝난 경기의 순서는 그대로 두고, 시작 전 경기들이 쓰던 순서 자리를 새 차례대로 나눠 갖는다. 코트가 없으면 null.
+ */
+export async function reorderCourt(db, { courtId, matchIds, actor, now }) {
+  if (!Array.isArray(matchIds) || matchIds.length > MAX_ORDER_IDS || !matchIds.every((id) => typeof id === 'string')) {
+    throw new HttpError('invalid');
+  }
+  const court = await db.prepare('SELECT id, tournament_id FROM courts WHERE id = ?').bind(courtId).first();
+  if (!court) return null;
+  const { results } = await db.prepare("SELECT id, position FROM matches WHERE court_id = ? AND status = 'pending' ORDER BY position")
+    .bind(court.id).all();
+  const pending = new Set(results.map((r) => r.id));
+  if (new Set(matchIds).size !== matchIds.length || matchIds.length !== pending.size || !matchIds.every((id) => pending.has(id))) {
+    throw new HttpError('conflict', '대기 목록이 바뀌었습니다. 화면을 새로 고친 뒤 다시 하십시오.');
+  }
+  await db.batch([
+    ...matchIds.map((id, i) => db.prepare("UPDATE matches SET position = ? WHERE id = ? AND status = 'pending'").bind(results[i].position, id)),
+    auditStatement(db, { tournamentId: court.tournament_id, actor, action: 'match.reorder', target: court.id, now }),
+  ]);
+  return { courtId: court.id };
+}

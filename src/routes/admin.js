@@ -1,9 +1,11 @@
 // 대회 관리 API(계획 Task 12~14). worker.js 가 관리자 확인(currentAdmin)을 마친 요청만 넘긴다(N-40, C-92).
 // 응답의 PIN·전광판 키 원문은 발급·재발급 응답에만 있다. 오류 문구는 입력값을 되돌려 주지 않는다.
+import { kickCourt } from '../lib/court-calls.js';
 import { HttpError, fail, json, readJson } from '../lib/http.js';
 import { pinSecretOk } from '../lib/pins.js';
 import * as presets from '../lib/preset-store.js';
 import * as tournaments from '../lib/tournaments.js';
+import { MATCH_ROUTES } from './admin-matches.js';
 
 const MAX_BODY_BYTES = 16_384;
 
@@ -13,13 +15,6 @@ function pinSecret(env) {
 }
 
 const found = (value, key, status = 200) => (value ? json({ [key]: value }, status) : fail('not_found'));
-
-/** 코트의 DO 에 연결된 기기를 끊게 한다(C-62). 전광판 키도 바뀌었으면 전광판까지. */
-async function kickCourt(env, courtId, boards) {
-  const stub = env.COURT.get(env.COURT.idFromName(courtId));
-  const res = await stub.fetch(`https://court/kick${boards ? '?boards=1' : ''}`, { method: 'POST' });
-  if (!res.ok) throw new Error('kick_failed');
-}
 
 async function createTournament({ request, env, actor, now }) {
   const input = await readJson(request, MAX_BODY_BYTES);
@@ -75,6 +70,7 @@ const ROUTES = Object.freeze([
   ['POST', /^\/api\/admin\/courts\/([^/]+)\/reissue$/, reissueCourt],
   ['PUT', /^\/api\/admin\/presets\/([^/]+)$/, updatePreset],
   ['DELETE', /^\/api\/admin\/presets\/([^/]+)$/, deletePreset],
+  ...MATCH_ROUTES,
 ]);
 
 /**
