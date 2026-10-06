@@ -229,6 +229,16 @@ describe('경기 진행 (C-29, C-54, C-125)', () => {
     expect(await cmd(op, { type: 'start' })).toMatchObject({ ok: false, error: { code: 'judges_missing' } });
   });
 
+  it('N-22 누름과 명령의 ack 에 서버 처리 시간(ms)이 실린다(부하 시험이 잰다)', async () => {
+    const { op, j1 } = await readyCourt();
+    await cmd(op, { type: 'start' });
+
+    const acks = [await press(j1, 'chung', 'body'), await cmd(op, { type: 'stop' })];
+
+    for (const ack of acks) expect(ack).toMatchObject({ ok: true, took: expect.any(Number) });
+    expect(acks.every((a) => Number.isInteger(a.took) && a.took >= 0)).toBe(true);
+  });
+
   it('C-29 C-53 같은 번호의 명령을 두 번 보내도 한 번만 적용된다', async () => {
     const { op } = await readyCourt();
 

@@ -159,9 +159,10 @@ export class CourtRoom extends DurableObject {
   }
 
   webSocketMessage(ws, raw) {
+    const arrivedAt = Date.now();   // 줄 서기 전 — ack 의 took 에 대기 시간도 넣는다(N-22)
     return this.serial(async () => {
       try {
-        await this.handle(ws, raw, Date.now());
+        await this.handle(ws, raw, Date.now(), arrivedAt);
       } catch (err) {
         console.error('court_room_error', err instanceof Error ? err.name : 'unknown'); // 입력값·이름은 남기지 않는다(N-41)
         send(ws, { type: 'error', code: 'server_error' });
@@ -169,7 +170,7 @@ export class CourtRoom extends DurableObject {
     });
   }
 
-  async handle(ws, raw, now) {
+  async handle(ws, raw, now, arrivedAt = now) {
     const att = ws.deserializeAttachment() ?? { authed: false };
     if (typeof raw !== 'string') return send(ws, { type: 'error', code: 'invalid' });
     if (!att.authed) return this.hello(ws, raw, now);
@@ -180,7 +181,7 @@ export class CourtRoom extends DurableObject {
     ws.serializeAttachment(seen);
     if (!limited.ok) return send(ws, { type: 'error', code: 'rate_limited' });
     await this.revive(seen.device, now);
-    return this[HANDLERS[parsed.msg.type]](ws, seen, parsed.msg, now);
+    return this[HANDLERS[parsed.msg.type]](ws, seen, parsed.msg, now, arrivedAt);
   }
 
   /** 끊김으로 표시된 자리의 기기가 다시 말을 걸면 연결됨으로 되돌린다. */
@@ -312,7 +313,7 @@ export class CourtRoom extends DurableObject {
     await this.publish([], now);
   }
 
-  async onPress(ws, att, msg, now) {
+  async onPress(ws, att, msg, now, arrivedAt = now) {
     const seat = seatOf(this.room.seats, att.device);
     const key = `${att.device}:${msg.id}`;
     if (seat === null) return send(ws, { type: 'ack', id: msg.id, ok: false, error: { code: 'no_seat' } });
@@ -321,7 +322,7 @@ export class CourtRoom extends DurableObject {
     const command = { type: 'press', id: msg.id, seat, color: msg.color, button: msg.button, pressedAt: at, receivedAt: now };
     this.toOperators({ type: 'pressed', seat, color: msg.color, button: msg.button, at: now }); // 자리 표시등(F-60, C-114)
     const r = await this.applyCommand(command, now, key);
-    send(ws, { type: 'ack', id: msg.id, ok: !r.error, ...(r.error ? { error: r.error } : {}) }); // 전송 확인(F-42)
+    send(ws, ackOf(msg.id, r, arrivedAt)); // 전송 확인(F-42)
   }
 
   /** 시험 입력(F-16) — 경기 상태를 거치지 않고 운영자 콘솔에만 보인다(C-117). */
@@ -338,7 +339,7 @@ export class CourtRoom extends DurableObject {
     }
   }
 
-  async onCmd(ws, att, msg, now) {
+  async onCmd(ws, att, msg, now, arrivedAt = now) {
     const key = `op:${msg.id}`;
     if (this.seen(key)) return send(ws, { type: 'ack', id: msg.id, ok: true, duplicate: true });
     let r;
@@ -348,7 +349,7 @@ export class CourtRoom extends DurableObject {
       console.error('court_command_error', err instanceof Error ? err.name : 'unknown');
       r = SERVER_ERROR; // id 를 기억하지 않았으므로 다시 보내면 다시 처리된다
     }
-    send(ws, { type: 'ack', id: msg.id, ok: !r.error, ...(r.error ? { error: r.error } : {}) });
+    send(ws, ackOf(msg.id, r, arrivedAt));
   }
 
   runCommand(command, now, key) {
@@ -594,6 +595,12 @@ const HANDLERS = Object.freeze({
   hello: 'onHelloAgain', beat: 'onBeat', pong: 'onPong', resync: 'onResync',
   claim: 'onClaim', press: 'onPress', 'test-press': 'onTestPress', cmd: 'onCmd', board: 'onBoard',
 });
+
+/** 처리 결과의 ack — 서버가 받아(줄 서기 전) 판정·방송까지 걸린 시간(took, ms — N-22)을 싣는다. workerd 의 시각은 I/O 사이에만
+ * 흐르므로 CPU 시간은 빠지고 저장·대기 시간만 잡힌다 — 부하 시험은 참고 값으로만 쓴다. */
+function ackOf(id, r, arrivedAt) {
+  return { type: 'ack', id, ok: !r.error, ...(r.error ? { error: r.error } : {}), took: Date.now() - arrivedAt };
+}
 
 function metaOf(row) {
   return {
