@@ -3,21 +3,13 @@
 import { decodeCsv, parseCsv, toCsv } from '/shared/csv.js';
 import { MATCH_COLUMNS, MAX_ROWS } from '/shared/match-list.js';
 import { button, el, replace } from './dom.js';
-import { action, call, errorText, notify } from './admin-ui.js';
+import { action, call, errorText, notify, saveBlob } from './admin-ui.js';
 
 const MAX_FILE_BYTES = 1_048_576;   // 서버 한도와 같다(admin-matches.js MAX_IMPORT_BYTES)
 const BOM = '﻿';                // 엑셀이 UTF-8 로 열게
 
 /** 양식 파일(머리글만) 내려받기. */
-function downloadTemplate() {
-  const blob = new Blob([BOM + toCsv([MATCH_COLUMNS])], { type: 'text/csv;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = el('a', { attrs: { href: url, download: '경기목록-양식.csv' } });
-  document.body.append(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(url), 1_000);
-}
+const downloadTemplate = () => saveBlob(new Blob([BOM + toCsv([MATCH_COLUMNS])], { type: 'text/csv;charset=utf-8' }), '경기목록-양식.csv');
 
 async function readRows(file) {
   if (file.size > MAX_FILE_BYTES) throw new Error('파일이 너무 큽니다(1MB까지).');

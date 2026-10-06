@@ -2,7 +2,7 @@
 // 삭제(두 번 확인 + 대회 이름 — 서버도 이름을 다시 확인한다). 지우지 않아도 마지막 날 + 30일에 자동으로 지워진다(D14).
 import { kstDateTime } from '/shared/export.js';
 import { button, el } from './dom.js';
-import { call, field, input, notify, openForm } from './admin-ui.js';
+import { action, call, download, field, input, notify, openForm } from './admin-ui.js';
 
 const enc = encodeURIComponent;
 
@@ -44,7 +44,8 @@ function deleteForm(ctx) {
   });
 }
 
-const download = (href, text) => el('a', { className: 'download', text, attrs: { href, download: '' } });
+/** 내보내기 단추 — fetch 로 받아 오류면 알린다(오류 응답을 CSV 파일로 저장하지 않게). */
+const exportButton = (path, filename, text) => action(text, () => download(path, filename), { then: () => notify(`${filename} 를 받았습니다.`) });
 
 /** @param {{ id: string, detail: { tournament: object }, closed: boolean }} ctx */
 export async function manageTab(ctx) {
@@ -53,7 +54,9 @@ export async function manageTab(ctx) {
   return el('div', { className: 'manage' }, [
     el('h3', { text: '내보내기' }),
     el('p', { className: 'hint', text: '엑셀에서 바로 열립니다(UTF-8 BOM). 결과에는 WT 결과 코드, 이벤트에는 득점·감점·정정 코드가 함께 적힙니다.' }),
-    el('div', { className: 'row' }, [download(`${base}/results.csv`, '결과 CSV(경기 한 줄)'), download(`${base}/events.csv`, '이벤트 CSV(대회 전체)')]),
+    el('div', { className: 'row' }, [
+      exportButton(`${base}/results.csv`, 'results.csv', '결과 CSV(경기 한 줄)'), exportButton(`${base}/events.csv`, 'events.csv', '이벤트 CSV(대회 전체)'),
+    ]),
     el('h3', { text: '대회 종료' }),
     tournament.closedAt
       ? el('p', { text: `${kstDateTime(tournament.closedAt).slice(0, 16)}에 종료 처리했습니다.` })

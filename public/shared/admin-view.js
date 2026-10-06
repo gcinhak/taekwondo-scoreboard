@@ -6,6 +6,9 @@ const PHASE_LABEL = Object.freeze({
 const MATCH_STATUS_LABEL = Object.freeze({ pending: '대기', live: '진행', done: '끝' });
 const UNKNOWN = '알 수 없음';
 
+/** 한 대회의 코트 수 한도(F-01 — 서버 tournaments.js 와 같다). */
+export const MAX_COURTS = 8;
+
 /** 코트 DO 의 경기 단계 → 대기·진행·휴식·종료(K19 ⑥). 코트에 닿지 않았으면(null) 알 수 없음. */
 export const phaseLabel = (phase) => PHASE_LABEL[phase] ?? UNKNOWN;
 

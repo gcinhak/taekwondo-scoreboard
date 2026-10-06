@@ -59,7 +59,7 @@ table.status td.phase.round, table.status td.phase.round-end { color: var(--ok);
 table.status td.phase.rest { color: var(--warn); }
 table.status tr.unknown td { color: var(--muted); }
 .manage h3 { margin: 1.5rem 0 0.25rem; }
-a.download { display: inline-block; padding: 0.5rem 1rem; border: 1px solid #7a7a7a; border-radius: var(--radius); font-weight: 600; text-decoration: none; }
+.notice { cursor: pointer; }
 
 /* 발급 인쇄용 한 장(F-05) */
 .sheet { max-width: 60rem; margin: 0 auto; padding: 1rem; }

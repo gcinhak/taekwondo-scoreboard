@@ -1,11 +1,10 @@
 // 코트 탭(PRD F-01, F-05) — 이름 바꾸기, 코트 추가(8면까지), 접속 수단 재발급. 재발급하면 이전 PIN 은 즉시 무효가 되고
 // 연결된 운영자·부심이 끊긴다(K12 — 코트 단위). 전광판 링크는 고를 때만 바꾸며, 그때는 전광판도 끊긴다(K17).
-import { courtLinks } from '/shared/admin-view.js';
+import { MAX_COURTS, courtLinks } from '/shared/admin-view.js';
 import { button, el } from './dom.js';
 import { issueSheet } from './admin-sheet.js';
 import { call, field, input, openForm } from './admin-ui.js';
 
-const MAX_COURTS = 8;
 const enc = encodeURIComponent;
 
 function renameForm(ctx, court) {
@@ -64,7 +63,7 @@ function courtRow(ctx, court) {
 /** @param {{ detail: { courts: object[] }, closed: boolean }} ctx */
 export async function courtsTab(ctx) {
   const { courts } = ctx.detail;
-  const head = el('tr', {}, ['번호', '이름', '코드', '주소', ''].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
+  const head = el('tr', {}, ['번호', '이름', '코드', '주소', '작업'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   return el('div', {}, [
     el('p', { className: 'hint', text: 'PIN 과 전광판 링크는 만들 때와 재발급할 때만 보입니다(서버에는 해시만 둡니다). 잃어버렸으면 재발급하십시오.' }),
     el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, courts.map((c) => courtRow(ctx, c)))]),

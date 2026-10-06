@@ -4,8 +4,44 @@ import { api, button, el } from './dom.js';
 const NOTICE_MS = 6_000;
 const MUTATING = new Set(['POST', 'PUT', 'DELETE']);
 
+/** 세션이 끝났을 때(401) 알리는 창 이벤트 — admin.js 가 로그인 화면으로 보낸다. */
+export const SESSION_ENDED = 'admin:session-ended';
+
 /** 관리 API 호출 — 서버가 바꾸는 요청에는 JSON 본문을 요구하므로(guardMutation) 본문이 없어도 {} 를 보낸다. */
-export const call = (method, path, body) => api(method, path, body ?? (MUTATING.has(method) ? {} : undefined));
+export async function call(method, path, body) {
+  try {
+    return await api(method, path, body ?? (MUTATING.has(method) ? {} : undefined));
+  } catch (err) {
+    if (err?.status === 401 && path.startsWith('/api/admin/')) window.dispatchEvent(new Event(SESSION_ENDED));
+    throw err;
+  }
+}
+
+/** 받은 내용을 파일로 내려준다. */
+export function saveBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = el('a', { attrs: { href: url, download: filename } });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1_000);
+}
+
+/** 내보내기 파일 받기 — 오류 응답(JSON)을 파일로 저장하지 않게 fetch 로 받아 확인한다. */
+export async function download(path, filename) {
+  let res;
+  try {
+    res = await fetch(path);
+  } catch {
+    throw { message: '연결할 수 없습니다. 네트워크를 확인하고 다시 시도하세요.' };
+  }
+  if (!res.ok) {
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401) window.dispatchEvent(new Event(SESSION_ENDED));
+    throw data.error ?? { message: '파일을 받지 못했습니다.' };
+  }
+  saveBlob(await res.blob(), filename);
+}
 
 /** 오류 → 보일 문구. 칸별 오류(fields)가 있으면 이어 붙인다. */
 export function errorText(err) {
@@ -15,7 +51,8 @@ export function errorText(err) {
 }
 
 let noticeTimer = null;
-/** 화면 위쪽 알림 줄(#notice). tone: ok|bad */
+document.getElementById('notice')?.addEventListener('click', (e) => { e.currentTarget.hidden = true; });   // 눌러서 닫는다
+/** 화면 위쪽 알림 줄(#notice). tone: ok|bad — 실패 알림은 다음 알림까지 남긴다(놓치면 안 되는 경고가 있다). */
 export function notify(text, tone = 'ok') {
   const node = document.getElementById('notice');
   if (!node) return;
@@ -23,7 +60,7 @@ export function notify(text, tone = 'ok') {
   node.className = `notice ${tone}`;
   node.hidden = !text;
   clearTimeout(noticeTimer);
-  noticeTimer = setTimeout(() => { node.hidden = true; }, NOTICE_MS);
+  if (tone === 'ok') noticeTimer = setTimeout(() => { node.hidden = true; }, NOTICE_MS);
 }
 
 /** 이름표 붙은 입력칸. */
@@ -68,12 +105,12 @@ export function openForm({ title, fields, submitLabel = '확인', danger = false
   return dialog;
 }
 
-/** 단추 하나로 API 를 부르고, 실패하면 알림 줄에 보인다. 성공하면 then 을 부른다. */
+/** 단추 하나로 API 를 부르고(run 은 그 단추를 받는다), 실패하면 알림 줄에 보인다. 성공하면 then 을 부른다. */
 export function action(label, run, { then, className = '', ariaLabel, disabled = false } = {}) {
   const node = button(label, async () => {
     node.disabled = true;
     try {
-      const result = await run();
+      const result = await run(node);
       then?.(result);
     } catch (err) {
       notify(errorText(err), 'bad');

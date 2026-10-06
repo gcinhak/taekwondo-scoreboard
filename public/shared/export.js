@@ -20,6 +20,8 @@ const ROUND_REASON = Object.freeze({
   superiority: '우세 판정', 'both-penalty': '양측 감점 한도', declared: '주심 선언',
 });
 export const roundReasonLabel = (reason) => ROUND_REASON[reason] ?? reason ?? '';
+/** 라운드 사유 코드 목록(관리 화면의 결과 고치기 선택칸). */
+export const ROUND_REASONS = Object.freeze(Object.keys(ROUND_REASON));
 export const resultName = (type) => RESULT_NAME[type] ?? '';
 const KIND = Object.freeze({
   score: '득점', turn: '회전 가산', penalty: '감점', cancel: '취소', unrecognized: '미인정 입력',

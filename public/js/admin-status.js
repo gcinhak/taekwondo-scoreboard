@@ -42,9 +42,12 @@ export async function statusTab(ctx) {
     }
   };
   await load();
-  const timer = setInterval(() => {
+  let busy = false;   // 앞 요청이 끝나기 전에는 다시 부르지 않는다(코트마다 코트 서버를 부르는 요청이다)
+  const timer = setInterval(async () => {
     if (!root.isConnected) { clearInterval(timer); return; }
-    load();
+    if (busy || document.hidden) return;   // 숨은 탭에서는 쉰다
+    busy = true;
+    try { await load(); } finally { busy = false; }
   }, REFRESH_MS);
   return root;
 }

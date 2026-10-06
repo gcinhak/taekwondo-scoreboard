@@ -1,10 +1,10 @@
 // 대회 목록과 대회 만들기(PRD F-01, F-05). 만든 직후에는 코트별 접속 정보(PIN·전광판 링크)를 이때만 보여 준다.
+import { MAX_COURTS } from '/shared/admin-view.js';
 import { kstDateTime } from '/shared/export.js';
 import { button, el } from './dom.js';
 import { issueSheet } from './admin-sheet.js';
 import { call, errorText, field, input, openForm, select } from './admin-ui.js';
 
-const MAX_COURTS = 8;
 const DEFAULT_COURTS = 2;
 const kstDate = (ms) => kstDateTime(ms).slice(0, 10);
 const today = () => kstDate(Date.now());
@@ -57,13 +57,13 @@ export async function listView(ctx) {
   try {
     const { tournaments } = await call('GET', '/api/admin/tournaments');
     const head = el('tr', {}, ['대회', '기간', '상태', '자동 삭제일'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
-    ctx.show(el('main', { className: 'wide' }, [
+    ctx.show(el('div', { className: 'wide' }, [
       el('div', { className: 'row between' }, [el('h2', { text: '대회' }), button('새 대회', () => createForm(ctx), { className: 'primary' })]),
       tournaments.length
         ? el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, tournaments.map(row))])
         : el('p', { className: 'hint', text: '아직 대회가 없습니다. [새 대회]로 만드십시오.' }),
     ]));
   } catch (err) {
-    ctx.show(el('main', { className: 'wide' }, [el('p', { className: 'error', text: errorText(err) }), button('다시 시도', () => listView(ctx))]));
+    ctx.show(el('div', { className: 'wide' }, [el('p', { className: 'error', text: errorText(err) }), button('다시 시도', () => listView(ctx))]));
   }
 }

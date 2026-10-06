@@ -30,14 +30,16 @@ function courtPage(tournamentName, court) {
  * @param {{ tournamentName: string, courts: object[], onClose: () => void, warning?: string }} p
  */
 export function issueSheet({ tournamentName, courts, onClose, warning }) {
-  return el('div', { className: 'sheet' }, [
+  const close = () => { sheet.remove(); onClose(); };   // 먼저 치워야 admin.js 의 '발급 화면을 떠날까요' 확인이 뜨지 않는다
+  const sheet = el('div', { className: 'sheet' }, [
     el('div', { className: 'sheet-help no-print' }, [
-      el('h1', { text: '접속 정보 발급' }),
+      el('h2', { text: '접속 정보 발급' }),
       el('p', { className: 'alert-band warn', text: 'PIN 과 전광판 링크는 지금만 볼 수 있습니다. 인쇄하거나 옮겨 적은 뒤 닫으십시오. 잃어버리면 재발급합니다.' }),
       ...(warning ? [el('p', { className: 'error', attrs: { role: 'alert' }, text: warning })] : []),
       el('p', { className: 'hint', text: '인쇄할 때는 머리글·바닥글을 끄십시오. 코트마다 한 장씩 나옵니다.' }),
-      el('div', { className: 'row' }, [button('인쇄', () => window.print(), { className: 'primary' }), button('닫기', onClose)]),
+      el('div', { className: 'row' }, [button('인쇄', () => window.print(), { className: 'primary' }), button('닫기', close)]),
     ]),
     ...courts.map((court) => courtPage(tournamentName, court)),
   ]);
+  return sheet;
 }

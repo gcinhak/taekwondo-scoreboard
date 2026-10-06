@@ -3,7 +3,7 @@
 import { $, button, el, replace } from './dom.js';
 import { detailView } from './admin-detail.js';
 import { listView } from './admin-list.js';
-import { call, errorText } from './admin-ui.js';
+import { SESSION_ENDED, call, errorText } from './admin-ui.js';
 
 const app = $('app');
 const who = $('who');
@@ -15,12 +15,27 @@ let email = null;
 
 const show = (...nodes) => replace(app, ...nodes);
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
+const sheetOpen = () => Boolean(app.querySelector('.sheet'));
+const SHEET_LEAVE = '발급 화면을 떠나면 PIN 과 전광판 링크를 다시 볼 수 없습니다(재발급해야 합니다). 떠날까요?';
+let generation = 0;     // 화면을 그릴 때마다 올린다 — 늦게 온 앞 화면의 응답이 새 화면을 덮지 않게
+let shownHash = location.hash;
+
+const safeDecode = (text) => { try { return decodeURIComponent(text); } catch { return null; } };
 
 function route() {
   if (!email) return;
-  const [, kind, id, tab] = location.hash.split('/');
-  if (kind === 't' && id) detailView({ show, go, id: decodeURIComponent(id), tab: tab ?? 'status' });
-  else listView({ show, go });
+  if (sheetOpen() && location.hash !== shownHash && !window.confirm(SHEET_LEAVE)) {
+    history.replaceState(null, '', shownHash || '#/');   // 주소만 되돌린다(hashchange 가 다시 나지 않는다)
+    return;
+  }
+  shownHash = location.hash;
+  generation += 1;
+  const mine = generation;
+  const guarded = (...nodes) => { if (mine === generation) show(...nodes); };
+  const [, kind, rawId, tab] = location.hash.split('/');
+  const id = rawId ? safeDecode(rawId) : null;
+  if (kind === 't' && id) detailView({ show: guarded, go, id, tab: tab ?? 'status' });
+  else listView({ show: guarded, go });
 }
 
 async function waitForGsi() {
@@ -46,7 +61,7 @@ async function showLogin(message = '') {
   who.hidden = true;
   const slot = el('div', { attrs: { id: 'gsi-button' } });
   const error = el('p', { className: 'error', attrs: { role: 'alert' }, text: message });
-  show(el('main', { className: 'narrow' }, [
+  show(el('div', { className: 'narrow' }, [
     el('h2', { text: '대회 관리자 로그인' }), el('p', { className: 'hint', text: '학교 Google 계정으로 로그인합니다. 대회 관리자 명단에 있는 계정만 들어올 수 있습니다.' }),
     slot, error,
   ]));
@@ -81,9 +96,11 @@ async function boot() {
     else showLogin();
   } catch (err) {
     if (err.status === 401 || err.status === 403) { showLogin(err.status === 403 ? errorText(err) : ''); return; }
-    show(el('main', { className: 'narrow' }, [el('p', { className: 'error', text: errorText(err) }), button('다시 시도', boot)]));
+    show(el('div', { className: 'narrow' }, [el('p', { className: 'error', text: errorText(err) }), button('다시 시도', boot)]));
   }
 }
 
 window.addEventListener('hashchange', route);
+window.addEventListener('beforeunload', (e) => { if (sheetOpen()) e.preventDefault(); });
+window.addEventListener(SESSION_ENDED, () => { if (email) showLogin('로그인이 끝났습니다. 다시 로그인하십시오.'); });
 boot();

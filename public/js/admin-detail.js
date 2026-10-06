@@ -16,13 +16,16 @@ const TABS = Object.freeze([
  */
 export async function detailView({ show, go, id, tab }) {
   const base = `#/t/${encodeURIComponent(id)}`;
-  const again = () => detailView({ show, go, id, tab });
+  const again = () => {   // 고친 뒤 다시 그릴 때 보던 자리를 지킨다(긴 경기 목록)
+    const y = window.scrollY;
+    return detailView({ show, go, id, tab }).then(() => window.scrollTo(0, y));
+  };
   show(el('p', { className: 'loading', text: '불러오고 있습니다.' }));
   let detail;
   try {
     detail = await call('GET', `/api/admin/tournaments/${encodeURIComponent(id)}`);
   } catch (err) {
-    show(el('main', { className: 'wide' }, [
+    show(el('div', { className: 'wide' }, [
       el('p', { className: 'error', text: err.status === 404 ? '대회를 찾을 수 없습니다(지워졌을 수 있습니다).' : errorText(err) }),
       el('div', { className: 'row' }, [el('a', { text: '대회 목록', attrs: { href: '#/' } }), button('다시 시도', again)]),
     ]));
@@ -34,7 +37,7 @@ export async function detailView({ show, go, id, tab }) {
     text: label, attrs: { href: `${base}/${key}`, ...(key === current[0] ? { 'aria-current': 'page' } : {}) },
   })));
   const body = el('section', { className: 'tab-body', attrs: { 'aria-label': current[1] } }, [el('p', { className: 'loading', text: '불러오고 있습니다.' })]);
-  show(el('main', { className: 'wide' }, [
+  show(el('div', { className: 'wide' }, [
     el('a', { className: 'back', text: '← 대회 목록', attrs: { href: '#/' } }),
     el('h2', { text: tournament.name }),
     el('p', { className: 'hint', text: `${tournament.startsOn}${tournament.endsOn === tournament.startsOn ? '' : ` ~ ${tournament.endsOn}`}${tournament.closedAt ? ' · 종료된 대회 — 접속 수단이 모두 막혔습니다' : ''}` }),

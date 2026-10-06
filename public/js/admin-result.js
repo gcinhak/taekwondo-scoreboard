@@ -1,6 +1,6 @@
 // 경기 결과 입력·고치기(PRD F-07, F-61, K19 ①) — 끝난 경기는 고치기(이력에 누가·언제·사유·고치기 전 값), 시작 전 경기는 수기 입력.
 // 둘 다 사유를 반드시 적는다. 서버는 보낸 라운드로 통째로 바꾸므로, 끝난 경기는 지금 결과(목록의 result)로 칸을 채워 둔다.
-import { resultName, roundReasonLabel } from '/shared/export.js';
+import { ROUND_REASONS, resultName, roundReasonLabel } from '/shared/export.js';
 import { NO_WINNER_TYPES, WIN_TYPES } from '/shared/match.js';
 import { el } from './dom.js';
 import { call, field, input, notify, openForm, select } from './admin-ui.js';
@@ -8,7 +8,6 @@ import { call, field, input, notify, openForm, select } from './admin-ui.js';
 const MAX_ROUNDS = 3;
 const TEXT_MAX = 200;
 const COLORS = Object.freeze([['', '없음'], ['chung', '청'], ['hong', '홍']]);
-const ROUND_REASONS = Object.freeze(['points', 'gap', 'penalty', 'tiebreak-turn', 'tiebreak-technique', 'superiority', 'both-penalty', 'declared']);
 const TYPE_OPTIONS = Object.freeze([...WIN_TYPES, ...NO_WINNER_TYPES].map((t) => [t, `${resultName(t)} (${t})`]));
 
 const num = (value, label) => input({ value: value === undefined ? '' : String(value), inputmode: 'numeric', 'aria-label': label });

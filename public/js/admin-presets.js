@@ -75,7 +75,7 @@ function presetRow(ctx, preset) {
 
 /** @param {{ detail: { presets: object[] }, closed: boolean }} ctx */
 export async function presetsTab(ctx) {
-  const head = el('tr', {}, ['프리셋', '주요 값', ''].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
+  const head = el('tr', {}, ['프리셋', '주요 값', '작업'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   return el('div', {}, [
     el('p', { className: 'hint', text: '내장 프리셋은 고칠 수 없습니다. 부문별 값(예: 중등부 1분 30초)은 [복사해 만들기]로 만드십시오. 이미 시작한 경기의 값은 바뀌지 않습니다.' }),
     el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, ctx.detail.presets.map((p) => presetRow(ctx, p)))]),
