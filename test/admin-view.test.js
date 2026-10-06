@@ -1,0 +1,82 @@
+// 대회 관리 화면의 표시 규칙(public/shared/admin-view.js) — 계획 Task 19, PRD F-02, F-05, F-06, K19 ⑥.
+import { describe, expect, it } from 'vitest';
+import {
+  PRESET_FIELDS, courtLinks, deviceSummary, fieldValue, matchStatusLabel, moveItem, phaseLabel, rulesFromForm,
+} from '../public/shared/admin-view.js';
+import { KTA_2026, WT_2026_06, validatePreset } from '../public/shared/preset.js';
+
+const ORIGIN = 'https://tkd.gvcs.site';
+
+describe('K19 ⑥ 현황의 단계 이름 — 코트 DO 의 단계를 대기·진행·휴식·종료로', () => {
+  it('단계마다 네 이름 중 하나, 닿지 않은 코트는 알 수 없음', () => {
+    expect(['idle', 'ready', 'round', 'round-end', 'rest', 'match-end', 'final'].map(phaseLabel))
+      .toEqual(['대기', '대기', '진행', '진행', '휴식', '종료', '종료']);
+    expect(phaseLabel(null)).toBe('알 수 없음');
+    expect(phaseLabel('뜻밖의 값')).toBe('알 수 없음');
+  });
+
+  it('경기 상태 이름(대기·진행·끝)', () => {
+    expect(['pending', 'live', 'done'].map(matchStatusLabel)).toEqual(['대기', '진행', '끝']);
+  });
+
+  it('연결 기기 요약 — 닿지 않으면 알 수 없음', () => {
+    expect(deviceSummary({ operator: 1, judge: 3, board: 2 })).toBe('운영자 1 · 부심 3 · 전광판 2');
+    expect(deviceSummary(null)).toBe('알 수 없음');
+  });
+});
+
+describe('F-05 코트 주소', () => {
+  it('부심·운영자 주소는 코드로, 전광판 링크는 키로 만든다(키는 발급 응답에만 있다)', () => {
+    const links = courtLinks(ORIGIN, { code: 'K7MP2Q', boardKey: 'k'.repeat(43) });
+    expect(links).toEqual({ judge: `${ORIGIN}/c/K7MP2Q`, operator: `${ORIGIN}/op/K7MP2Q`, board: `${ORIGIN}/b/${'k'.repeat(43)}` });
+  });
+
+  it('키가 없으면(전광판 키를 바꾸지 않은 재발급) 전광판 링크도 없다', () => {
+    expect(courtLinks(ORIGIN, { code: 'K7MP2Q' }).board).toBeNull();
+  });
+
+  it('주소에 쓸 수 없는 글자는 인코딩한다', () => {
+    expect(courtLinks(ORIGIN, { code: 'A B' }).judge).toBe(`${ORIGIN}/c/A%20B`);
+  });
+});
+
+describe('F-04 순서 바꾸기', () => {
+  it('한 칸 옮긴 새 배열을 돌려주고 원본은 그대로', () => {
+    const list = Object.freeze(['a', 'b', 'c']);
+    expect(moveItem(list, 2, -1)).toEqual(['a', 'c', 'b']);
+    expect(moveItem(list, 0, 1)).toEqual(['b', 'a', 'c']);
+    expect(list).toEqual(['a', 'b', 'c']);
+  });
+
+  it('끝을 넘어가면 그대로', () => {
+    expect(moveItem(['a', 'b'], 0, -1)).toEqual(['a', 'b']);
+    expect(moveItem(['a', 'b'], 1, 1)).toEqual(['a', 'b']);
+  });
+});
+
+describe('F-02 프리셋 편집 칸', () => {
+  it('시간은 초, 판정 창은 초(소수), 점수차가 없으면 빈칸으로 보인다', () => {
+    const byPath = Object.fromEntries(PRESET_FIELDS.map((f) => [f.path, f]));
+    expect(fieldValue(WT_2026_06, byPath.roundMs)).toBe('120');
+    expect(fieldValue(WT_2026_06, byPath.windowMs)).toBe('1');
+    expect(fieldValue(WT_2026_06, byPath['points.head'])).toBe('3');
+    expect(fieldValue(WT_2026_06, byPath.passiveTwoPoints)).toBe(true);
+    expect(fieldValue({ ...WT_2026_06, pointGap: null }, byPath.pointGap)).toBe('');
+  });
+
+  it('입력을 규칙 값으로 되돌리면 원본과 같고, 바꾼 칸만 바뀐 새 객체다', () => {
+    const values = Object.fromEntries(PRESET_FIELDS.map((f) => [f.path, fieldValue(KTA_2026, f)]));
+    expect(rulesFromForm(KTA_2026, values)).toEqual(KTA_2026);
+
+    const next = rulesFromForm(KTA_2026, { ...values, name: '중등부 1분 30초', roundMs: '90', pointGap: '', 'points.body': '3', windowMs: '1.2' });
+    expect(next).toMatchObject({ name: '중등부 1분 30초', roundMs: 90_000, pointGap: null, windowMs: 1_200, points: { ...KTA_2026.points, body: 3 } });
+    expect(KTA_2026.roundMs).toBe(120_000);
+    expect(validatePreset(next).ok).toBe(true);
+  });
+
+  it('숫자가 아닌 입력은 검사(validatePreset)에서 걸린다', () => {
+    const values = Object.fromEntries(PRESET_FIELDS.map((f) => [f.path, fieldValue(WT_2026_06, f)]));
+    const bad = rulesFromForm(WT_2026_06, { ...values, roundMs: '두 분' });
+    expect(validatePreset(bad).ok).toBe(false);
+  });
+});

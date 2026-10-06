@@ -1,0 +1,52 @@
+/* 대회 관리 화면(PRD F-01~F-07, F-72, F-73). 노트북·데스크톱 기준, 좁은 화면에서는 표가 가로로 넘친다(가로 스크롤). */
+.top { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 0.75rem 1rem; border-bottom: 1px solid var(--line); }
+.top h1 { font-size: 1.2rem; margin: 0; }
+.top .sub { font-weight: 400; color: var(--muted); margin-left: 0.4rem; }
+.who { display: flex; align-items: center; gap: 0.75rem; }
+.who button { min-height: 2.25rem; }
+
+.notice { margin: 0; padding: 0.5rem 1rem; font-weight: 700; color: #fff; background: var(--ok); }
+.notice.bad { background: var(--bad); }
+
+.wide { max-width: 72rem; margin: 0 auto; padding: 1rem; overflow-x: auto; }
+.row.between { justify-content: space-between; }
+.back { display: inline-block; margin-bottom: 0.25rem; }
+
+table.list { width: 100%; border-collapse: collapse; margin: 0.5rem 0 1rem; }
+table.list th, table.list td { text-align: left; padding: 0.45rem 0.5rem; border-bottom: 1px solid var(--line); vertical-align: middle; }
+table.list tr.closed td { color: var(--muted); }
+table.list td.actions { display: flex; gap: 0.35rem; flex-wrap: wrap; }
+table.list td.actions button { min-height: 2.25rem; padding: 0.25rem 0.6rem; }
+.code { letter-spacing: 0.08em; font-weight: 700; }
+
+.tabs { display: flex; gap: 0.25rem; border-bottom: 2px solid var(--line); margin: 0.5rem 0 1rem; flex-wrap: wrap; }
+.tabs a { padding: 0.5rem 1rem; text-decoration: none; color: var(--ink); border-radius: var(--radius) var(--radius) 0 0; }
+.tabs a[aria-current="page"] { background: var(--ink); color: #fff; }
+
+.admin-dialog { border: none; border-radius: var(--radius); padding: 1rem 1.25rem; width: min(32rem, 92vw); }
+.admin-dialog::backdrop { background: rgba(0, 0, 0, 0.45); }
+.admin-dialog h2 { margin-top: 0; }
+.admin-dialog .row { margin-top: 1rem; }
+.court-names { display: grid; grid-template-columns: repeat(auto-fill, minmax(8rem, 1fr)); gap: 0.4rem; }
+label .hint { display: block; font-weight: 400; }
+label.check { display: flex; gap: 0.5rem; align-items: flex-start; font-weight: 400; }
+label.check input { width: auto; margin-top: 0.3rem; order: -1; }
+
+/* 발급 인쇄용 한 장(F-05) */
+.sheet { max-width: 60rem; margin: 0 auto; padding: 1rem; }
+.sheet-page { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem; margin: 1rem 0; }
+.sheet-page h2 { margin-top: 0; }
+.sheet-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.sheet-block h3 { margin: 0 0 0.5rem; }
+.sheet-block .qr { width: 45mm; height: 45mm; display: block; }
+.sheet-block .url { font-family: ui-monospace, monospace; font-size: 0.85rem; word-break: break-all; margin: 0.4rem 0; }
+.sheet-block .pin { font-size: 1.6rem; font-weight: 800; letter-spacing: 0.08em; margin: 0.25rem 0; }
+.cut { border-top: 2px dashed #888; margin: 1.5rem 0 1rem; padding-top: 0.25rem; color: var(--muted); font-size: 0.85rem; }
+
+@page { size: A4; margin: 15mm; }
+@media print {
+  .top, .notice, .no-print { display: none !important; }
+  .sheet { padding: 0; max-width: none; }
+  .sheet-page { border: none; margin: 0; padding: 0; break-after: page; }
+  .sheet-page:last-child { break-after: auto; }
+}

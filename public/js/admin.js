@@ -1,0 +1,89 @@
+// 대회 관리 화면(PRD F-01~F-07, F-72, F-73 — 계획 Task 19). Google 계정으로 로그인한 대회 관리자만 쓴다(N-40).
+// 주소: #/ 대회 목록, #/t/<id>/<탭> 대회 하나(현황·경기·코트·프리셋·대회). 서버 API 는 계획서 M4 절의 'API(구현)'.
+import { $, button, el, replace } from './dom.js';
+import { detailView } from './admin-detail.js';
+import { listView } from './admin-list.js';
+import { call, errorText } from './admin-ui.js';
+
+const app = $('app');
+const who = $('who');
+const GSI_WAIT_MS = 10_000;
+const GSI_POLL_MS = 100;
+const clientId = document.querySelector('meta[name="google-client-id"]')?.content ?? '';
+let gsiReady = false;
+let email = null;
+
+const show = (...nodes) => replace(app, ...nodes);
+const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
+
+function route() {
+  if (!email) return;
+  const [, kind, id, tab] = location.hash.split('/');
+  if (kind === 't' && id) detailView({ show, go, id: decodeURIComponent(id), tab: tab ?? 'status' });
+  else listView({ show, go });
+}
+
+async function waitForGsi() {
+  const deadline = Date.now() + GSI_WAIT_MS;
+  while (!window.google?.accounts?.id) {
+    if (Date.now() > deadline) throw new Error('Google 로그인 스크립트를 불러오지 못했습니다. 네트워크를 확인하고 새로 고치십시오.');
+    await new Promise((r) => setTimeout(r, GSI_POLL_MS));
+  }
+  return window.google.accounts.id;
+}
+
+async function onCredential(response) {
+  try {
+    await call('POST', '/api/login', { credential: response.credential });
+    await boot();
+  } catch (err) {
+    showLogin(errorText(err));
+  }
+}
+
+async function showLogin(message = '') {
+  email = null;
+  who.hidden = true;
+  const slot = el('div', { attrs: { id: 'gsi-button' } });
+  const error = el('p', { className: 'error', attrs: { role: 'alert' }, text: message });
+  show(el('main', { className: 'narrow' }, [
+    el('h2', { text: '대회 관리자 로그인' }), el('p', { className: 'hint', text: '학교 Google 계정으로 로그인합니다. 대회 관리자 명단에 있는 계정만 들어올 수 있습니다.' }),
+    slot, error,
+  ]));
+  if (!clientId) { error.textContent = '이 서버에는 Google 로그인 설정(클라이언트 ID)이 아직 없습니다. 시스템 관리자에게 알려 주십시오.'; return; }
+  try {
+    const gsi = await waitForGsi();
+    if (!gsiReady) { gsi.initialize({ client_id: clientId, callback: onCredential, ux_mode: 'popup' }); gsiReady = true; }
+    gsi.renderButton(slot, { theme: 'outline', size: 'large', text: 'signin_with', locale: 'ko' });
+  } catch (err) {
+    error.textContent = errorText(err);
+  }
+}
+
+async function logout() {
+  try { await call('POST', '/api/logout'); } catch { /* 쿠키가 남아도 다음 확인에서 다시 묻는다 */ }
+  window.google?.accounts?.id?.disableAutoSelect?.();
+  showLogin();
+}
+
+function signedIn(address) {
+  email = address;
+  replace(who, el('span', { text: address }), button('로그아웃', logout));
+  who.hidden = false;
+  route();
+}
+
+async function boot() {
+  show(el('p', { className: 'loading', text: '확인하고 있습니다.' }));
+  try {
+    const me = await call('GET', '/api/me');
+    if (me.email) signedIn(me.email);
+    else showLogin();
+  } catch (err) {
+    if (err.status === 401 || err.status === 403) { showLogin(err.status === 403 ? errorText(err) : ''); return; }
+    show(el('main', { className: 'narrow' }, [el('p', { className: 'error', text: errorText(err) }), button('다시 시도', boot)]));
+  }
+}
+
+window.addEventListener('hashchange', route);
+boot();

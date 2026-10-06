@@ -1,0 +1,46 @@
+// 대회 하나 — 머리(이름·기간·종료 여부)와 탭(현황·경기·코트·프리셋·대회). 탭 내용은 탭별 모듈이 그린다.
+import { button, el, replace } from './dom.js';
+import { courtsTab } from './admin-courts.js';
+import { call, errorText } from './admin-ui.js';
+
+const soon = async () => el('p', { className: 'hint', text: '이 탭은 준비 중입니다.' });
+const TABS = Object.freeze([
+  ['status', '현황', soon], ['matches', '경기', soon], ['courts', '코트', courtsTab], ['presets', '프리셋', soon], ['manage', '대회', soon],
+]);
+
+/**
+ * @param {{ show: (...n:Node[]) => void, go: (hash:string) => void, id: string, tab: string }} p
+ */
+export async function detailView({ show, go, id, tab }) {
+  const base = `#/t/${encodeURIComponent(id)}`;
+  const again = () => detailView({ show, go, id, tab });
+  show(el('p', { className: 'loading', text: '불러오고 있습니다.' }));
+  let detail;
+  try {
+    detail = await call('GET', `/api/admin/tournaments/${encodeURIComponent(id)}`);
+  } catch (err) {
+    show(el('main', { className: 'wide' }, [
+      el('p', { className: 'error', text: err.status === 404 ? '대회를 찾을 수 없습니다(지워졌을 수 있습니다).' : errorText(err) }),
+      el('div', { className: 'row' }, [el('a', { text: '대회 목록', attrs: { href: '#/' } }), button('다시 시도', again)]),
+    ]));
+    return;
+  }
+  const { tournament } = detail;
+  const current = TABS.find(([key]) => key === tab) ?? TABS[0];
+  const nav = el('nav', { className: 'tabs', attrs: { 'aria-label': '대회 메뉴' } }, TABS.map(([key, label]) => el('a', {
+    text: label, attrs: { href: `${base}/${key}`, ...(key === current[0] ? { 'aria-current': 'page' } : {}) },
+  })));
+  const body = el('section', { className: 'tab-body', attrs: { 'aria-label': current[1] } }, [el('p', { className: 'loading', text: '불러오고 있습니다.' })]);
+  show(el('main', { className: 'wide' }, [
+    el('a', { className: 'back', text: '← 대회 목록', attrs: { href: '#/' } }),
+    el('h2', { text: tournament.name }),
+    el('p', { className: 'hint', text: `${tournament.startsOn}${tournament.endsOn === tournament.startsOn ? '' : ` ~ ${tournament.endsOn}`}${tournament.closedAt ? ' · 종료된 대회 — 접속 수단이 모두 막혔습니다' : ''}` }),
+    nav, body,
+  ]));
+  const ctx = { detail, id, base, show, go, reload: again, closed: Boolean(tournament.closedAt) };
+  try {
+    replace(body, await current[2](ctx));
+  } catch (err) {
+    replace(body, el('p', { className: 'error', text: errorText(err) }), button('다시 시도', again));
+  }
+}
