@@ -3,6 +3,7 @@
 import { toCsv } from '../../public/shared/csv.js';
 import { EVENT_HEADER, RESULT_HEADER, eventRows, resultRow } from '../../public/shared/export.js';
 import { NO_WINNER_TYPES, WIN_TYPES } from '../../public/shared/match.js';
+import { mergeMetrics, report } from '../../public/shared/metrics.js';
 import { COLORS } from '../../public/shared/tally.js';
 import { auditIfChanged } from './audit.js';
 import { HttpError } from './http.js';
@@ -106,6 +107,14 @@ export async function resultsCsv(db, tournamentId) {
 }
 
 /** 이벤트 CSV(이벤트 한 줄, 경기 순서 → 순번). 대회가 없으면 null. */
+/** 대회 단위 측정 요약(F-74, §12) — 측정 기록이 있는 경기를 합친다. 대회가 없으면 null. */
+export async function metricsReport(db, tournamentId) {
+  if (!(await db.prepare('SELECT id FROM tournaments WHERE id = ?').bind(tournamentId).first())) return null;
+  const { results } = await db.prepare('SELECT metrics FROM matches WHERE tournament_id = ? AND metrics IS NOT NULL').bind(tournamentId).all();
+  const stored = results.map((r) => parseResult(r.metrics)).filter(Boolean);
+  return { matches: stored.length, report: report(mergeMetrics(stored)) };
+}
+
 export async function eventsCsv(db, tournamentId) {
   if (!(await db.prepare('SELECT id FROM tournaments WHERE id = ?').bind(tournamentId).first())) return null;
   const { results } = await db.prepare(

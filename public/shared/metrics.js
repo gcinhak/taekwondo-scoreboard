@@ -97,6 +97,23 @@ export function report(m) {
   };
 }
 
+const ms = (s) => (s.count ? `p95 ${s.p95}ms · p99 ${s.p99}ms (${s.count}건)` : '—');
+const percent = (r) => (r === null ? '—' : `${Math.round(r * 100)}%`);
+
+/** 보고 → 화면 줄([이름, 값]) — 운영자 진단(F-64, C-131)과 대회 관리 현황이 함께 쓴다. §7.2·§12 목표와 견줘 읽는다. */
+export function metricLines(r) {
+  return [
+    ['입력→서버 수신', ms(r.pressLatency)],
+    ['정족수 마지막 누름→방송(서버)', ms(r.quorumDelay)],
+    ['묶음 안 부심 간 누름 간격', ms(r.spread)],
+    ['같은 부심 재입력 간격', ms(r.repress)],
+    ['미인정 입력 비율', r.unrecognizedRatio === null ? '—' : `${percent(r.unrecognizedRatio)} (인정 ${r.recognized} · 미인정 ${r.unrecognized})`],
+    ['늦어서 버린 입력', `${r.late}건`],
+    ['끊김', `${r.disconnects}번${r.downMs.count ? ` · 최대 ${Math.round(r.downMs.max / 100) / 10}초` : ''}`],
+    ['끊김 뒤 5초 안 복구', percent(r.recoveredWithin5s)],
+  ];
+}
+
 /** D1 에 남길 모양 — 개수와 표본만(진행 중 상태 — 최근 누름·끊긴 자리 — 는 버린다). mergeMetrics 가 다시 읽는다. */
 export const toStored = (m) => ({
   ...Object.fromEntries(COUNT_KEYS.map((k) => [k, m[k]])), ...Object.fromEntries(SAMPLE_KEYS.map((k) => [k, m[k]])),

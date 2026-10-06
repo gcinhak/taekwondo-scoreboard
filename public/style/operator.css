@@ -75,6 +75,15 @@ label.inline { display: inline-flex; gap: 0.25rem; align-items: center; margin: 
 .seat-row.empty .conn { color: var(--muted); }
 .seat-row button { min-height: 2rem; padding: 0 0.5rem; }
 
+/* 진단(F-64) */
+.diag-panel summary { cursor: pointer; font-weight: 700; }
+.diag-seats { list-style: none; margin: 0.5rem 0; padding: 0; }
+.diag-seats li { display: grid; grid-template-columns: 4rem 6rem 1fr; gap: 0.35rem; padding: 0.2rem 0; border-bottom: 1px solid var(--line); }
+.diag-seats .warn { color: var(--warn); font-weight: 700; }
+.diag-lines { display: grid; grid-template-columns: auto 1fr; gap: 0.15rem 0.75rem; margin: 0.5rem 0 0; font-size: 0.9rem; }
+.diag-lines dt { color: var(--muted); }
+.diag-lines dd { margin: 0; }
+
 /* 전광판(F-66) */
 .boards-panel ul { list-style: none; margin: 0; padding: 0; }
 .board-row { display: grid; grid-template-columns: 6.5rem 3rem 1fr auto; white-space: nowrap; gap: 0.35rem; align-items: center; padding: 0.3rem 0; border-bottom: 1px solid var(--line); }

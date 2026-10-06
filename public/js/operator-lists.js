@@ -1,5 +1,6 @@
 // 운영자 콘솔의 목록들 — 부심 자리(F-60, C-114), 이벤트 목록(F-55, F-54 ①③), 라운드 표(C-116), 대기 목록(F-50), 전광판(F-66).
 import { boardName } from '/shared/board-alerts.js';
+import { metricLines } from '/shared/metrics.js';
 import { eventRows, roundReasonLabel } from '/shared/export.js';
 import { activeEvents } from '/shared/tally.js';
 import { button, el } from './dom.js';
@@ -90,6 +91,27 @@ export function roundsTable(view) {
   return el('section', { className: 'panel rounds-panel', attrs: { 'aria-label': '라운드 표' } }, [
     el('h2', { text: '라운드' }), el('table', {}, [el('thead', {}, [head]), el('tbody', {}, body)]),
   ]);
+}
+
+/**
+ * 진단(F-64, C-131, F-60, J-12) — 자리별 왕복 지연·시각 보정 신뢰 여부와 이 경기의 구간별 측정. 접어 둔다(콘솔 공간).
+ * @param {{ diag: { seats: Record<string,{rtt:number|null, reliable:boolean}>, match: object } | null, open: boolean, onToggle: (open:boolean) => void }} p
+ */
+export function diagPanel({ diag, open, onToggle }) {
+  const seats = Object.entries(diag?.seats ?? {}).sort(([a], [b]) => Number(a) - Number(b)).map(([n, s]) => el('li', {}, [
+    el('strong', { text: `부심 ${n}` }),
+    el('span', { className: 'num', text: s.rtt === null ? '왕복 —' : `왕복 ${s.rtt}ms` }),
+    el('span', { className: s.reliable ? '' : 'warn', text: s.reliable ? '시각 보정 됨' : '시각 보정 못 믿음(받은 시각을 씀)' }),
+  ]));
+  const lines = diag ? metricLines(diag.match) : [];
+  const details = el('details', { className: 'panel diag-panel' }, [
+    el('summary', { text: '진단' }),
+    seats.length ? el('ul', { className: 'diag-seats' }, seats) : el('p', { className: 'hint', text: '앉은 부심이 없습니다.' }),
+    el('dl', { className: 'diag-lines' }, lines.flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { className: 'num', text: v })])),
+  ]);
+  details.open = open;
+  details.addEventListener('toggle', () => onToggle(details.open));
+  return details;
 }
 
 /**

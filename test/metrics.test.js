@@ -1,7 +1,7 @@
 // 측정 기록(public/shared/metrics.js) — 계획 Task 20, PRD F-74, §7.2, §12, C-83, C-117.
 import { describe, expect, it } from 'vitest';
 import {
-  MAX_SAMPLES, createMetrics, mergeMetrics, observeLink, observeOutcome, observePress, report, summarize, toStored,
+  MAX_SAMPLES, createMetrics, mergeMetrics, metricLines, observeLink, observeOutcome, observePress, report, summarize, toStored,
 } from '../public/shared/metrics.js';
 
 const T = 1_000_000;
@@ -78,6 +78,19 @@ describe('F-74 경기 단위 측정', () => {
     const m = Object.freeze(createMetrics());
     expect(() => observePress(m, press(1, T))).not.toThrow();
     expect(m.presses).toBe(0);
+  });
+});
+
+describe('C-131 보고를 화면 줄로', () => {
+  it('구간별 p95·p99 와 비율을 사람이 읽는 줄로 만든다(값이 없으면 —)', () => {
+    let m = observePress(observePress(createMetrics(), press(1, T)), press(2, T + 100));
+    m = observeOutcome(m, { out: [scored([1, 2])], pressedAt: T + 100, now: T + 160 });
+    const lines = Object.fromEntries(metricLines(report(m)));
+
+    expect(lines['입력→서버 수신']).toBe('p95 40ms · p99 40ms (2건)');
+    expect(lines['정족수 마지막 누름→방송(서버)']).toBe('p95 60ms · p99 60ms (1건)');
+    expect(lines['미인정 입력 비율']).toBe('0% (인정 1 · 미인정 0)');
+    expect(lines['끊김 뒤 5초 안 복구']).toBe('—');
   });
 });
 

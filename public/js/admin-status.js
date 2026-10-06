@@ -2,6 +2,7 @@
 // 5초마다 다시 읽는다. 탭을 떠나면(요소가 문서에서 빠지면) 멈춘다. 코트 서버에 닿지 않으면 '알 수 없음'.
 import { deviceSummary, phaseLabel } from '/shared/admin-view.js';
 import { kstDateTime } from '/shared/export.js';
+import { metricLines } from '/shared/metrics.js';
 import { el, replace } from './dom.js';
 import { call, errorText } from './admin-ui.js';
 
@@ -24,12 +25,28 @@ function table(courts) {
   ])))]);
 }
 
+/** 대회 단위 측정 요약(F-74, §12) — 끝난 경기의 기록을 합친 값. 목표: 입력→전광판 p95 300·p99 600ms, 끊김 뒤 5초 안 복구 95%. */
+async function metricsSection(id) {
+  const box = el('section', { className: 'metrics', attrs: { 'aria-label': '측정 요약' } }, [el('h3', { text: '측정 요약(끝난 경기)' })]);
+  try {
+    const { matches, report } = await call('GET', `/api/admin/tournaments/${encodeURIComponent(id)}/metrics`);
+    if (matches === 0) { box.append(el('p', { className: 'hint', text: '아직 측정 기록이 있는 경기가 없습니다.' })); return box; }
+    box.append(
+      el('p', { className: 'hint', text: `${matches}경기 · 목표: 입력→전광판 p95 300ms·p99 600ms(§7.2 — 서버 쪽 값에 전광판까지의 네트워크가 더해진다), 끊김 뒤 5초 안 복구 95%(§12)` }),
+      el('dl', { className: 'metric-lines' }, metricLines(report).flatMap(([k, v]) => [el('dt', { text: k }), el('dd', { className: 'num', text: v })])),
+    );
+  } catch (err) {
+    box.append(el('p', { className: 'error', text: errorText(err) }));
+  }
+  return box;
+}
+
 /** @param {{ id: string }} ctx */
 export async function statusTab(ctx) {
   const path = `/api/admin/tournaments/${encodeURIComponent(ctx.id)}/status`;
   const body = el('div');
   const stamp = el('p', { className: 'hint', attrs: { 'aria-live': 'off' } });
-  const root = el('div', {}, [stamp, body]);
+  const root = el('div', {}, [stamp, body, await metricsSection(ctx.id)]);
   const load = async () => {
     try {
       const { courts, at } = await call('GET', path);

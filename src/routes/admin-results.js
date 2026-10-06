@@ -64,6 +64,10 @@ async function remove({ request, env, actor, now, id }) {
 /** [메서드, 경로, 처리기] — admin.js 의 경로 표에 합친다. */
 export const RESULT_ROUTES = Object.freeze([
   ['GET', /^\/api\/admin\/tournaments\/([^/]+)\/status$/, status],
+  ['GET', /^\/api\/admin\/tournaments\/([^/]+)\/metrics$/, async ({ env, id }) => {   // 측정 요약(F-74)
+    const summary = await results.metricsReport(env.DB, id);
+    return summary ? json(summary) : fail('not_found');
+  }],
   ['GET', /^\/api\/admin\/tournaments\/([^/]+)\/export\/results\.csv$/, exporter(results.resultsCsv, 'results.csv')],
   ['GET', /^\/api\/admin\/tournaments\/([^/]+)\/export\/events\.csv$/, exporter(results.eventsCsv, 'events.csv')],
   ['POST', /^\/api\/admin\/tournaments\/([^/]+)\/close$/, close],

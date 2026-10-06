@@ -8,7 +8,7 @@ import { CLOSE, clientNow, connect } from './conn.js';
 import { $, api, button, el, replace } from './dom.js';
 import { joinView } from './judge-views.js';
 import { adjustDialog, matchInfoDialog, resultDialog, settingsDialog } from './operator-dialogs.js';
-import { boardsPanel, eventList, queuePanel, roundsTable, seatsPanel } from './operator-lists.js';
+import { boardsPanel, diagPanel, eventList, queuePanel, roundsTable, seatsPanel } from './operator-lists.js';
 import { clockPanel, phasePanel, scorePanel } from './operator-panels.js';
 import { forgetToken, loadToken, saveToken } from './tokens.js';
 
@@ -27,6 +27,7 @@ const state = {
   token: loadToken('operator', courtCode), view: null, meta: null, events: [], matchId: null, status: 'connecting',
   lights: {}, tests: {}, toast: '', toastTone: '', reason: REASONS[0], penaltyRound: 'auto', alertKeys: [],
   seenBoards: {},   // 이번 세션에 본 전광판(id → 마지막 항목) — 사라지면 끊김으로 알린다(C-130)
+  diagOpen: false,  // 진단 패널을 펼쳤는지(다시 그려도 그대로)
 };
 const boardsNow = () => mergeBoards(state.view?.boards ?? [], state.seenBoards);
 let conn = null;
@@ -144,6 +145,7 @@ function render() {
           onEdit: (m) => matchInfoDialog({ match: m, presets: view.presets ?? [], act }),
           onExtra: () => matchInfoDialog({ presets: view.presets ?? [], act }),
         }),
+        diagPanel({ diag: view.diag, open: state.diagOpen, onToggle: (open) => { state.diagOpen = open; } }),
         boardsPanel({
           boards: boardsNow(),
           onFlip: (b) => act({ type: 'board-flip', board: b.id, flipped: !b.flipped }),

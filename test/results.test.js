@@ -101,6 +101,27 @@ describe('C-122 끝난 경기 결과 수정 (F-07)', () => {
   });
 });
 
+describe('F-74 대회 단위 측정 요약 (계획 Task 20 — §12 지표)', () => {
+  it('끝난 경기들의 측정 기록을 합쳐 보고하고, 기록이 없는 경기는 건너뛴다', async () => {
+    const { tournament, done } = await seeded();
+    const stored = { presses: 4, late: 1, recognized: 2, unrecognized: 0, disconnects: 1, recovered: 1,
+      pressLatency: [30, 40, 50, 60], quorumDelay: [20, 25], spread: [100, 150], repress: [], downMs: [2_000] };
+    await env.DB.prepare('UPDATE matches SET metrics = ? WHERE id = ?').bind(JSON.stringify(stored), done.id).run();
+
+    const res = await api('GET', `/api/admin/tournaments/${tournament.id}/metrics`);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      matches: 1,
+      report: { presses: 4, late: 1, recognized: 2, recoveredWithin5s: 1, pressLatency: { count: 4, max: 60 }, quorumDelay: { p95: 25 } },
+    });
+  });
+
+  it('없는 대회는 404', async () => {
+    expect((await api('GET', '/api/admin/tournaments/nope/metrics')).status).toBe(404);
+  });
+});
+
 describe('C-79 결과 수기 입력 (F-61)', () => {
   it('시작 전 경기에 결과만 넣으면 끝난 경기가 되고 결과 파일에 수기 입력으로 나온다', async () => {
     const { tournament, pending } = await seeded();

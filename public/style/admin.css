@@ -59,6 +59,10 @@ table.status td.phase.round, table.status td.phase.round-end { color: var(--ok);
 table.status td.phase.rest { color: var(--warn); }
 table.status tr.unknown td { color: var(--muted); }
 .manage h3 { margin: 1.5rem 0 0.25rem; }
+.metrics h3 { margin: 1.5rem 0 0.25rem; }
+.metric-lines { display: grid; grid-template-columns: max-content 1fr; gap: 0.2rem 1rem; }
+.metric-lines dt { color: var(--muted); }
+.metric-lines dd { margin: 0; }
 .notice { cursor: pointer; }
 
 /* 발급 인쇄용 한 장(F-05) */
