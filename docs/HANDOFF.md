@@ -1,4 +1,4 @@
-# 세션 인계 — 2026-10-06(다섯 번째 세션 — 계획한 구현 M1~M7 끝, 운영 배포됨, 열린 항목 `AGENTS.md`·K1~K22 닫음)
+# 세션 인계 — 2026-10-06(다섯 번째 세션 — 열린 항목 `AGENTS.md`·K1~K22 닫음, 첫 화면·접속 안내지 디자인, 화면 용어 정리)
 
 새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(끝의 '구현 결정' K1~K22) 순서로 읽고 시작합니다.
 **사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md` — 긴 작업·영어 도구 출력 뒤에 영어로 새는 일이 이 프로젝트에서 세 번 있었다. 답을 내기 전에 언어를 확인한다).
@@ -8,22 +8,24 @@
 ## 1. 지금 상태
 
 - **저장소:** main, 원격 **github.com/gcinhak/gvcs-tkd-scoreboard-cf**(비공개, 2026-10-06 만듦 — 형제 앱과 같은 계정). 커밋 뒤 `git push`. `AGENTS.md` 는 `CLAUDE.md` 를 가리키는 심볼릭 링크다(2026-10-06 사용자 결정 — 다른 도구도 같은 지침을 읽는다. 내용은 `CLAUDE.md` 만 고친다).
-- **운영:** `https://tkd.gvcs.site`(Cloudflare 계정 GVCSMG_ official, D1 `tkd` APAC, Durable Object `CourtRoom`, 크론 03:00 KST). 마지막 배포 버전 `1c01787d`(관리 화면 새 디자인) = main 코드. 비밀 `PIN_SECRET`·`SESSION_SECRET` 은 wrangler secret 에 있고 **바꾸지 않는다**(바꾸면 모든 코트의 PIN 이 무효). 운영 첫 로그인은 됨(inhak@). 운영 부하 시험은 하지 않기로 함(사용자 — 로컬 8코트 × 10분 결과로 갈음).
-- **계획:** PRD `docs/PRD.md` v0.3 승인. 계획서 M1~M7 모두 끝 — M6(측정·진단, 보안 점검, 부하, 종단, 커버리지 97%)과 M7 운영 배포까지. 그 뒤 사용자 요청으로 **사용자 매뉴얼**(앱 `/manual/`)과 **관리 화면 디자인 개선**을 했다(계획 밖, 계획서 M7 줄에 적음).
-- **시험:** `npm test` 650건(단위·통합, workerd 풀), `npm run test:e2e` 8건(Playwright, 설치된 Chrome). 커버리지 문장 97%.
+- **운영:** `https://tkd.gvcs.site`(Cloudflare 계정 GVCSMG_ official, D1 `tkd` APAC, Durable Object `CourtRoom`, 크론 03:00 KST). 마지막 배포 버전 `1c01787d`(관리 화면 새 디자인). **다섯 번째 세션의 첫 화면·접속 안내지·용어 변경은 아직 배포하지 않았다**(커밋·배포는 사용자 지시 대기 — 2절 1번). 비밀 `PIN_SECRET`·`SESSION_SECRET` 은 wrangler secret 에 있고 **바꾸지 않는다**(바꾸면 모든 코트의 PIN 이 무효). 운영 첫 로그인은 됨(inhak@). 운영 부하 시험은 하지 않기로 함(사용자 — 로컬 8코트 × 10분 결과로 갈음).
+- **계획:** PRD `docs/PRD.md` v0.3 승인. 계획서 M1~M7 모두 끝 — M6(측정·진단, 보안 점검, 부하, 종단, 커버리지 97%)과 M7 운영 배포까지. 그 뒤 사용자 요청으로 **사용자 매뉴얼**(앱 `/manual/`)과 **관리 화면 디자인 개선**을 했고, 다섯 번째 세션에 **첫 화면 디자인**, **접속 안내지(인쇄 양식)**, **화면 용어 정리**를 했다(계획 밖, 계획서 M7 줄에 적음).
+- **시험:** `npm test` 656건(단위·통합, workerd 풀), `npm run test:e2e` 8건(Playwright, 설치된 Chrome). 커버리지 문장 97%.
+- **화면 용어(2026-10-06 사용자 — "개발 용어가 아니라 일반적인 태권도 용어로"):** 대응표는 PRD 머리의 '화면 용어' 줄. 화면·서버 오류 문구·매뉴얼·인쇄물은 기록원(옛 운영자)·기록원 화면·규칙(옛 프리셋, 내장은 '공식')·득점 인정 인원(옛 정족수)·인정 시간·기록원 직접 입력(옛 간이 모드)·경기 기록(옛 이벤트)·연결 점검(옛 진단)·시간 수정(옛 보정)·양 선수를 쓴다. PRD·계획서·코드 식별자·주소(`/op/`, `presets`, `operator`)·시험 이름은 원래 용어 그대로. 새 문구를 쓸 때도 이 대응표를 따른다. 라운드는 그대로(KTA '회전'은 회전 발차기 단추와 겹침).
 - **코드 지도:**
   - 판정 핵심(순수, `public/shared/`): `preset.js`(WT 2026-06·KTA 2026 프리셋), `timer.js`, `tally.js`(점수·라운드 판정), `judging.js`(정족수 묶음), `match.js`(경기 진행 리듀서), `protocol.js`(WebSocket 메시지 검사·역할 보기), `metrics.js`, `conn-policy.js`(재접속·하트비트 판단), `csv.js`·`match-list.js`·`export.js`·`admin-view.js`·`display.js`·`board-alerts.js`·`judge-input.js`·`qr.js`.
   - 서버: `src/worker.js`(라우팅·CSRF·화면 HTML·robots), `src/court-room.js`(코트 DO — 내부 경로 `/connect`·`/join`·`/kick`·`/wipe`·`/queue`·`/summary`), `src/routes/{join,auth,admin,admin-matches,admin-results}.js`, `src/lib/*`(`tournaments`·`matches`·`results`·`preset-store`·`cleanup`·`court-calls`·`audit`·`db`·`pins`·`devices`·`seats`·`session`·`admin-auth`·`google-auth`·`jwks`·`http`·`pages`·`boards`). 이전 `migrations/0001_init.sql`·`0002_metrics.sql`.
-  - 화면(`public/js/`, 바닐라 JS, DOM 은 `dom.js` 의 `el`·`textContent` 만): `home.js`, `judge*.js`, `operator*.js`, `board*.js`, `admin*.js`, `conn.js`, `join-flow.js`(부심·운영자 공용 PIN 흐름), `tokens.js`, `qr-node.js`. HTML 은 `src/pages/*.html`(Worker 가 nonce 를 넣어 CSP 와 함께 내보냄), 스타일 `public/style/`(`admin.css` 는 2026-10-06 전면 개편 — 판·상태 알약·붙는 머리·떠 있는 알림·밑줄 탭, 조작 색은 먹 하나).
+  - 화면(`public/js/`, 바닐라 JS, DOM 은 `dom.js` 의 `el`·`textContent` 만): `home.js`, `judge*.js`, `operator*.js`, `board*.js`, `admin*.js`(`admin-sheet.js` 접속 안내지 — 글은 `admin-view.js` 의 `courtSlips`), `conn.js`, `join-flow.js`(부심·운영자 공용 PIN 흐름), `tokens.js`, `qr-node.js`. HTML 은 `src/pages/*.html`(Worker 가 nonce 를 넣어 CSP 와 함께 내보냄), 스타일 `public/style/`(`base.css` 에 밝은 판 색 묶음(`.page-admin, .page-home`)·청홍 표식 `.brand-mark`, `admin.css` 는 판·상태 알약·붙는 머리·떠 있는 알림·밑줄 탭·접속 안내지 인쇄(`@page sheet` 여백 0, 쪽 높이 272mm), `home.css` 첫 화면).
   - 정적 자산 `public/`: `_headers`(보안 머리, `/manual/*` CSP), `manual/`(매뉴얼 원본 `index.html`·`manual.css`·사진 31장·합성 CSV).
   - 스크립트: `scripts/dev/`(로컬 시드·운영자 흉내), `scripts/load/`(부하 시험), `scripts/e2e/`(종단 시험 spec·helpers), `scripts/manual/`(`capture.mjs` 사진 찍기, `build.mjs` 문서·공유 조각 생성).
-- **매뉴얼:** 원본은 `public/manual/index.html` 하나. 앱 `https://tkd.gvcs.site/manual/` 로 나가고 첫 화면·부심/운영자 PIN 화면·운영자 콘솔 머리·관리 화면 머리에 '사용 안내' 링크가 있다. `docs/MANUAL.md` 는 `node scripts/manual/build.mjs` 가 만든다(직접 고치지 않는다). 공유 페이지 https://claude.ai/artifact/4UURLZ13qMzCZB9VnJFYNn (비공개 — 사용자가 공유 메뉴로 나눈다)는 `build.mjs --artifact <조각 경로>` 로 만든 조각을 그 url 로 다시 게시(`files` 에 `manual.css` 와 사진). **화면이 바뀌면:** 로컬 dev 에서 '2026-1 TEST' 대회를 지우고(아래 '로컬 확인 방법') `node scripts/manual/capture.mjs` → `index.html` 글 고치기 → `build.mjs` → 배포·재게시.
+- **매뉴얼:** 원본은 `public/manual/index.html` 하나. 앱 `https://tkd.gvcs.site/manual/` 로 나가고 첫 화면·부심/기록원 PIN 화면·기록원 화면 머리·관리 화면 머리에 '사용 안내' 링크가 있다. 사진 31장은 다섯 번째 세션 끝 화면으로 다시 찍었다. `docs/MANUAL.md` 는 `node scripts/manual/build.mjs` 가 만든다(직접 고치지 않는다). 공유 페이지 https://claude.ai/artifact/4UURLZ13qMzCZB9VnJFYNn (비공개 — 사용자가 공유 메뉴로 나눈다, 다섯 번째 세션 변경은 아직 재게시 전 — 배포한 뒤에 한다)는 `build.mjs --artifact <조각 경로>` 로 만든 조각을 그 url 로 다시 게시(`files` 에 `manual.css` 와 사진). **화면이 바뀌면:** 로컬 dev 에서 '2026-1 TEST' 대회를 지우고(아래 '로컬 확인 방법') `node scripts/manual/capture.mjs` → `index.html` 글 고치기 → `build.mjs` → 배포·재게시.
 - **관행:** 마일스톤·큰 변경마다 독립 코드 리뷰(`ecc:code-reviewer` 에이전트, 백그라운드)를 돌려 지적을 고친다. 모든 기능은 PRD §13 의 TC·C 를 시험으로 먼저 옮기고(RED) 구현한다(GREEN). PRD 와 어긋나면 코드로 우회하지 않고 계획서 끝 '구현 결정'에 적어 확인을 받는다. 선수 이름은 합성만.
 
 ## 2. 다음 세션이 할 일
 
 계획된 구현은 없다. 사용자 지시가 오면 그것부터. 열려 있는 항목(`AGENTS.md` 와 구현 결정 K1~K22 는 2026-10-06 다섯 번째 세션에서 닫았다):
 
+0. **커밋·배포·재게시 대기(다섯 번째 세션 끝):** 첫 화면·접속 안내지·화면 용어 변경과 다시 찍은 매뉴얼 사진·`docs/MANUAL.md` 가 작업 트리에 있다(시험 656·종단 8 통과, 독립 리뷰 HIGH 0 — MEDIUM 1·LOW 4 반영). 사용자가 시키면 커밋(나눌 단위: 첫 화면 / 접속 안내지 / 용어 / 매뉴얼 사진·문서) → 푸시 → 운영 배포(`CLAUDE.md` '명령'의 deploy) → 운영 첫 화면·안내지 확인 → 공유 매뉴얼 재게시.
 1. **현장 점검(사용자가 추후에, 계획서 M7):** 실기기 점검(D)·네트워크 장애 훈련(N)·지연 측정(L)·가독성(V)·안내문·리허설(R). PRD §14.3 실측 결과로 기본값을 조정한다. 운영 부하 시험을 하기로 바뀌면 `LOAD_ADMIN_COOKIE=__Host-tkd_session=<관리 화면 쿠키 값> node scripts/load/run.mjs --base https://tkd.gvcs.site`(무료 한도를 다른 학교 앱과 나눠 쓰므로 규모는 사용자와 정한다).
 2. **있을 법한 다음 요청:** 승자 자동 진출·대진표(PRD Q8 로 범위 밖, F-08 '이후') — 요청이 오면 PRD 변경안부터. 관리자 명단 추가는 `wrangler.jsonc` 의 `ADMIN_EMAILS`(배포 필요).
 3. **되풀이되면 고칠 것:** `test/security.test.js` C-93 '틀린 요청…' 시험이 한 번 흔들렸다(14개 요청을 병렬로 보냄 — 다시 돌리면 통과). 되풀이되면 `Promise.all` 을 차례 실행으로.
