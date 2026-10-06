@@ -31,10 +31,12 @@ const HSTS = 'max-age=31536000'; // 이 호스트만 — includeSubDomains 는 g
 export const BASE_HEADERS = Object.freeze({ 'x-content-type-options': 'nosniff', 'strict-transport-security': HSTS });
 
 export class HttpError extends Error {
-  constructor(code, message) {
+  /** fields: 칸별 오류 문구(입력 검사 — 예: 프리셋 범위). 입력값은 담지 않는다. */
+  constructor(code, message, fields) {
     super(code);
     this.code = code;
     this.userMessage = message;
+    this.fields = fields;
   }
 }
 
@@ -45,9 +47,10 @@ export function json(data, status = 200, headers = {}) {
   });
 }
 
-export function fail(code, message, headers) {
+export function fail(code, message, headers, fields) {
   const status = CODE_STATUS[code] ?? 500;
-  return json({ error: { code, message: message || MESSAGES[code] || MESSAGES.server_error } }, status, headers);
+  const error = { code, message: message || MESSAGES[code] || MESSAGES.server_error, ...(fields ? { fields } : {}) };
+  return json({ error }, status, headers);
 }
 
 const mediaType = (request) => (request.headers.get('content-type') || '').split(';')[0].trim().toLowerCase();

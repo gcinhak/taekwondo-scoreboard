@@ -6,10 +6,9 @@
 import { findCourtByCode } from '../lib/courts.js';
 import { issueDevice } from '../lib/devices.js';
 import { fail, json, readJson } from '../lib/http.js';
-import { attemptPolicy, lockDuration, verifyPin } from '../lib/pins.js';
+import { attemptPolicy, lockDuration, pinSecretOk, verifyPin } from '../lib/pins.js';
 
 const ROLES = new Set(['operator', 'judge']);
-const MIN_SECRET_CHARS = 32;
 const MAX_BODY_BYTES = 1_024;
 const COURT_MAX_FAILURES = 30;        // 코트·역할 합산 — 틀린 시도 30번이면 잠근다
 const IPV6_PREFIX_GROUPS = 4;         // /64
@@ -25,7 +24,7 @@ export function clientBucket(ip) {
 
 /** Worker 쪽: 형식을 보고 코트를 찾은 뒤, 확인은 그 코트의 DO 에 맡긴다. */
 export async function join(request, env) {
-  if (typeof env.PIN_SECRET !== 'string' || env.PIN_SECRET.length < MIN_SECRET_CHARS) return fail('server_error');
+  if (!pinSecretOk(env)) return fail('server_error');
   const { code, role, pin } = await readJson(request, MAX_BODY_BYTES);
   if (!ROLES.has(role) || typeof pin !== 'string') return fail('invalid');
   const court = await findCourtByCode(env.DB, code);

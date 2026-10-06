@@ -1,6 +1,6 @@
 // 태권도 전광판 — Cloudflare Worker (tkd). 주소 tkd.gvcs.site(PRD Q20).
 // 계정 GVCSMG_ official(gvcs.site zone). 계정이 둘이라 비대화형 wrangler 는 CLOUDFLARE_ACCOUNT_ID 로 지정한다.
-// PIN_SECRET(32자 이상)은 wrangler secret 으로 둔다. 크론은 M4 에서 더한다(docs/plans/2026-10-06-tkd-m1-m7.md).
+// PIN_SECRET·SESSION_SECRET(각각 32자 이상)은 wrangler secret 으로 둔다. 크론은 M4 에서 더한다(docs/plans/2026-10-06-tkd-m1-m7.md).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tkd",
@@ -12,6 +12,13 @@
   "preview_urls": false,
   "dev": { "host": "localhost" },
   "assets": { "directory": "./public" },
+  // 대회 관리자(PRD D1, Q16) — 학교 Google 계정 + 허용 명단. 명단은 쉼표 목록, 바꾸면 다음 요청부터 반영된다.
+  "vars": {
+    "ALLOWED_DOMAIN": "gvcs-mg.org",
+    "ADMIN_EMAILS": "admin@example.org",          // 부트스트랩 관리자
+    // Google OAuth 웹 클라이언트 ID — 아직 받지 않았다(HANDOFF 3절). 비어 있으면 로그인은 500 으로 닫힌다.
+    "GOOGLE_CLIENT_ID": ""
+  },
   "d1_databases": [
     {
       "binding": "DB",

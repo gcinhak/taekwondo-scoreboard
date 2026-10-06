@@ -4,6 +4,7 @@ const PIN_SPACE = 1_000_000;
 const PIN_RE = /^\d{6}$/;
 const UINT32_RANGE = 0x1_0000_0000;
 export const MAX_FAILURES = 5;
+const MIN_SECRET_CHARS = 32;
 const BASE_LOCK_MS = 60_000;          // 첫 잠금 1분
 const MAX_LOCK_MS = 30 * 60_000;      // 되풀이되면 2배씩, 상한 30분
 
@@ -29,6 +30,9 @@ export function safeEqual(a, b) {
   for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
+
+/** 서버 비밀이 있고 충분히 긴지 — 짧으면 PIN 을 만들지도 확인하지도 않는다. */
+export const pinSecretOk = (env) => typeof env.PIN_SECRET === 'string' && env.PIN_SECRET.length >= MIN_SECRET_CHARS;
 
 export const hashPin = (pin, secret, courtId, role) => hmacHex(secret, `${courtId}:${role}:${pin}`);
 

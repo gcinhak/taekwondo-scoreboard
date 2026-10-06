@@ -1,3 +1,4 @@
+import { SELF } from 'cloudflare:test';
 import { beforeAll, describe, expect, it } from 'vitest';
 import { SESSION_COOKIE, currentAdmin, isAdminEmail } from '../src/lib/admin-auth.js';
 import { signSession } from '../src/lib/session.js';
@@ -86,5 +87,58 @@ describe('요청마다 관리자 확인 (N-40)', () => {
 
   it('세션 비밀이 짧으면 어떤 요청도 받지 않는다', async () => {
     await expect(currentAdmin(new Request('https://tkd.gvcs.site/'), { ...ENV, SESSION_SECRET: 'short' })).rejects.toMatchObject({ code: 'server_error' });
+  });
+});
+
+// Worker 를 거친 경로 — 설정 값은 vitest.config.js 의 합성 바인딩(관리자 boot@gvcs-mg.org).
+describe('로그인 경로 연결 (계획 Task 11)', () => {
+  const BINDING_SECRET = 'test-session-secret-0123456789abcdef';
+  const site = (path, init = {}) => SELF.fetch(`https://tkd.gvcs.site${path}`, init);
+  const post = (path, body = {}, headers = {}) =>
+    site(path, { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  const cookieOf = async (email) => `${SESSION_COOKIE}=${await signSession(email, BINDING_SECRET, 600)}`;
+
+  it('/api/login 은 잘못된 토큰을 401로 거부하고 쿠키를 주지 않는다', async () => {
+    const res = await post('/api/login', { credential: 'not-a-token' });
+
+    expect(res.status).toBe(401);
+    expect(res.headers.get('set-cookie')).toBeNull();
+  });
+
+  it('/api/logout 은 쿠키를 지운다', async () => {
+    const res = await post('/api/logout');
+
+    expect(res.status).toBe(200);
+    expect(res.headers.get('set-cookie')).toMatch(/^__Host-tkd_session=; .*Max-Age=0$/);
+  });
+
+  it('/api/me 는 로그인한 관리자의 이메일을 돌려주고, 쿠키가 없으면 401', async () => {
+    const res = await site('/api/me', { headers: { cookie: await cookieOf('boot@gvcs-mg.org') } });
+
+    expect(await res.json()).toEqual({ email: 'boot@gvcs-mg.org' });
+    expect((await site('/api/me')).status).toBe(401);
+  });
+
+  it('C-92 /api/admin/* 는 쿠키가 없으면 401, 명단 밖이면 403', async () => {
+    expect((await site('/api/admin/tournaments')).status).toBe(401);
+    expect((await post('/api/admin/tournaments')).status).toBe(401);
+    const outsider = await site('/api/admin/tournaments', { headers: { cookie: await cookieOf('other@gvcs-mg.org') } });
+    expect(outsider.status).toBe(403);
+  });
+
+  it('C-92 관리자라도 없는 관리 경로는 404', async () => {
+    const res = await site('/api/admin/없는-경로', { headers: { cookie: await cookieOf('boot@gvcs-mg.org') } });
+
+    expect(res.status).toBe(404);
+  });
+
+  it('다른 사이트에서 온 로그인·관리 요청은 인증보다 먼저 거부한다', async () => {
+    expect((await post('/api/login', { credential: 'x' }, { 'sec-fetch-site': 'cross-site' })).status).toBe(400);
+    expect((await post('/api/admin/tournaments', {}, { 'sec-fetch-site': 'cross-site' })).status).toBe(400);
+  });
+
+  it('로그인·로그아웃은 POST, 내 정보는 GET 만 받는다', async () => {
+    expect((await site('/api/login')).status).toBe(404);
+    expect((await post('/api/me')).status).toBe(404);
   });
 });
