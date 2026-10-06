@@ -1,0 +1,51 @@
+// PIN(PRD §4.3, F-15) — 숫자 6자리. 서버 비밀(PIN_SECRET)로 코트·역할과 함께 HMAC 해 저장한다.
+// 6자리는 경우의 수가 작아 해시만으로는 지킬 수 없으므로, 잠금(attemptPolicy)이 1차 방어다.
+const PIN_SPACE = 1_000_000;
+const PIN_RE = /^\d{6}$/;
+const UINT32_RANGE = 0x1_0000_0000;
+const MAX_FAILURES = 5;
+const BASE_LOCK_MS = 60_000;          // 첫 잠금 1분
+const MAX_LOCK_MS = 30 * 60_000;      // 되풀이되면 2배씩, 상한 30분
+
+/** 치우침 없는 6자리 PIN. */
+export function generatePin() {
+  const limit = Math.floor(UINT32_RANGE / PIN_SPACE) * PIN_SPACE;
+  const buf = new Uint32Array(1);
+  do crypto.getRandomValues(buf); while (buf[0] >= limit);
+  return String(buf[0] % PIN_SPACE).padStart(6, '0');
+}
+
+const toHex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+
+async function hmacHex(secret, message) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return toHex(await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(message)));
+}
+
+/** 시간이 입력에 따라 달라지지 않는 문자열 비교. */
+export function safeEqual(a, b) {
+  if (typeof a !== 'string' || typeof b !== 'string' || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i += 1) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+export const hashPin = (pin, secret, courtId, role) => hmacHex(secret, `${courtId}:${role}:${pin}`);
+
+export async function verifyPin(pin, hash, secret, courtId, role) {
+  if (typeof pin !== 'string' || !PIN_RE.test(pin)) return false;
+  return safeEqual(await hashPin(pin, secret, courtId, role), hash);
+}
+
+/** 잠금 규칙(F-15, C-66) — pin_attempts 행을 받아 새 행을 돌려주는 순수 함수. 행이 없으면 null. */
+export const attemptPolicy = Object.freeze({
+  isLocked: (row, now) => Boolean(row) && now < row.locked_until,
+  recordFailure(row, now) {
+    const base = row ?? { failures: 0, lockouts: 0, locked_until: 0, updated_at: now };
+    const failures = base.failures + 1;
+    if (failures < MAX_FAILURES) return { ...base, failures, updated_at: now };
+    const lockouts = base.lockouts + 1;
+    const lockMs = Math.min(BASE_LOCK_MS * 2 ** (lockouts - 1), MAX_LOCK_MS);
+    return { failures: 0, lockouts, locked_until: now + lockMs, updated_at: now };
+  },
+});

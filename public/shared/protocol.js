@@ -1,0 +1,110 @@
+// WebSocket 메시지 형식(계획 Task 9). 기기 → 서버 메시지를 역할별로 검사해, 정한 필드만 담은 새 객체로 돌려준다.
+// 권한은 서버가 검사한다(N-40) — 부심은 누름만, 운영자는 명령만, 전광판은 읽기만. 모르는 필드·프로토타입 키·
+// 숫자가 아닌 시각은 모두 거부한다. 운영자 명령으로 부심 누름(press)을 흉내 낼 수 없다.
+
+export const MAX_MESSAGE_CHARS = 4_096;
+export const ROLES = Object.freeze(['operator', 'judge', 'board']);
+
+const TEXT_MAX = 200;
+const ROUNDS = 3;
+const MAX_SEAT = 4;
+const ID_RE = /^[A-Za-z0-9:_-]{1,64}$/;
+const TOKEN_RE = /^[A-Za-z0-9_-]{43}$/; // 32바이트 base64url
+const RESULT_TYPES = new Set(['PTF', 'RSC', 'WDR', 'DSQ', 'DQB', 'NONE', 'DDQ', 'DWR', 'DDB']);
+
+const oneOf = (...values) => (v) => values.includes(v);
+const isText = (v) => typeof v === 'string' && v.trim().length > 0 && v.length <= TEXT_MAX;
+const isInt = (min, max) => (v) => Number.isInteger(v) && v >= min && v <= max;
+const V = Object.freeze({
+  id: (v) => typeof v === 'string' && ID_RE.test(v),
+  token: (v) => typeof v === 'string' && TOKEN_RE.test(v),
+  time: (v) => typeof v === 'number' && Number.isFinite(v),
+  color: oneOf('chung', 'hong'),
+  button: oneOf('head', 'body', 'punch', 'turn'),
+  tech: oneOf('head', 'body', 'punch'),
+  seat: isInt(1, MAX_SEAT),
+  round: isInt(1, ROUNDS),
+  ms: isInt(0, 600_000),
+  count: isInt(0, 10),
+  bool: (v) => typeof v === 'boolean',
+  text: isText,
+  winner: (v) => v === null || v === 'chung' || v === 'hong',
+  note: (v) => v === null || isText(v),
+  object: (v) => v !== null && typeof v === 'object' && !Array.isArray(v),
+});
+const req = (check) => ({ check, required: true });
+const opt = (check) => ({ check, required: false });
+
+const MESSAGES = Object.freeze({
+  hello: { roles: ROLES, fields: { token: req(V.token), clientAt: req(V.time) } },
+  pong: { roles: ROLES, fields: { t0: req(V.time), clientAt: req(V.time) } },
+  resync: { roles: ROLES, fields: {} },
+  press: { roles: ['judge'], fields: { id: req(V.id), color: req(V.color), button: req(V.button), clientAt: req(V.time) } },
+  'test-press': { roles: ['judge'], fields: { id: req(V.id), button: req(V.button) } },
+  claim: { roles: ['judge'], fields: { seat: req(V.seat) } },
+  cmd: { roles: ['operator'], fields: { id: req(V.id), command: req(V.object) } },
+});
+
+// 운영자 명령 — match.js 의 HANDLERS 와 같은 목록에서 press 만 뺀 것
+const COMMANDS = Object.freeze({
+  start: {}, stop: {}, undo: {}, 'skip-rest': {},
+  adjust: { remainingMs: req(V.ms) },
+  kyeshi: { action: req(oneOf('start', 'stop', 'add', 'end')), ms: opt(V.ms) },
+  penalty: { color: req(V.color), passive: opt(V.bool), round: opt(V.round) },
+  quick: { color: req(V.color), tech: req(V.tech), turn: req(V.bool), delta: req(oneOf(1, -1)), round: opt(V.round), reason: req(V.text) },
+  cancel: { eventId: req(V.id), part: opt(oneOf('turn')), reason: req(V.text) },
+  accept: { eventId: req(V.id), reason: req(V.text) },
+  settings: { solo: opt(V.bool), judges: opt(V.count), quorum: opt(V.count) },
+  'solo-score': { color: req(V.color), tech: req(V.tech), turn: opt(V.bool) },
+  'confirm-round': { round: opt(V.round), winner: opt(V.winner) },
+  'confirm-match': { resultType: opt((v) => RESULT_TYPES.has(v)), winner: opt(V.winner), note: opt(V.note) },
+});
+
+/** 객체의 필드를 규격에 맞춰 검사하고, 규격에 있는 필드만 담은 새 객체를 돌려준다. 맞지 않으면 null. */
+function pickFields(obj, type, fields) {
+  const keys = Object.keys(obj).filter((k) => k !== 'type');
+  if (keys.some((k) => !Object.hasOwn(fields, k))) return null;
+  const out = { type };
+  for (const [name, { check, required }] of Object.entries(fields)) {
+    if (!Object.hasOwn(obj, name)) {
+      if (required) return null;
+    } else if (check(obj[name])) {
+      out[name] = obj[name];
+    } else {
+      return null;
+    }
+  }
+  return out;
+}
+
+function parseCommand(command) {
+  const type = command.type;
+  if (typeof type !== 'string' || !Object.hasOwn(COMMANDS, type)) return null;
+  return pickFields(command, type, COMMANDS[type]);
+}
+
+const invalid = { ok: false, code: 'invalid' };
+
+/**
+ * @param {string} raw 받은 글자 그대로
+ * @param {'operator'|'judge'|'board'} role 서버가 토큰으로 정한 역할
+ * @returns {{ok:true, msg:object} | {ok:false, code:'invalid'|'forbidden'|'too_large'}}
+ */
+export function parseClientMessage(raw, role) {
+  if (typeof raw !== 'string') return invalid;
+  if (raw.length > MAX_MESSAGE_CHARS) return { ok: false, code: 'too_large' };
+  let data;
+  try {
+    data = JSON.parse(raw);
+  } catch {
+    return invalid;
+  }
+  if (!V.object(data) || typeof data.type !== 'string' || !Object.hasOwn(MESSAGES, data.type)) return invalid;
+  const spec = MESSAGES[data.type];
+  if (!spec.roles.includes(role)) return { ok: false, code: 'forbidden' };
+  const msg = pickFields(data, data.type, spec.fields);
+  if (!msg) return invalid;
+  if (msg.type !== 'cmd') return { ok: true, msg };
+  const command = parseCommand(msg.command);
+  return command ? { ok: true, msg: { ...msg, command } } : invalid;
+}
