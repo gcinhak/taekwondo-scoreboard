@@ -1,7 +1,7 @@
 # 세션 인계 — 2026-10-06(세 번째 구현 세션 끝)
 
 새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(M6·M7 절, 끝의 '구현 결정' K1~K21) 순서로 읽고 시작합니다.
-**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 0번(M6 — Task 나누기부터)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
+**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 0번(M6 Task 20 측정·진단)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
 **사용자 요청(2026-10-06):** 대화가 80% 이상 차면 새 세션에서 이어 갈 수 있게 정리(커밋·이 문서 갱신)하고 알린다.
 
 ## 1. 지금 상태
@@ -17,7 +17,7 @@
 
 ## 2. 다음 세션이 할 일(순서대로)
 
-0. **M6(측정·보안·부하·종단)을 시작한다.** M5는 끝(리뷰 반영까지). 계획서 M6 절은 한 줄뿐이므로 먼저 M4처럼 Task 로 나눠 계획서에 적는다(예: Task 20 진단 화면·측정 F-64·F-74, Task 21 보안 점검 스크립트 S — C-66·C-92~C-95, Task 22 부하 시험 P — C-57·C-91, Task 23 화면 종단 시험 E — 도구 K6 결정(Playwright 개발 의존성 vs Chrome 헤드리스 스크립트), Task 24 커버리지). 각 Task 는 PRD §13 의 TC·C 를 시험으로 먼저 옮긴다.
+0. **M6(측정·보안·부하·종단).** M5는 끝(리뷰 반영까지). M6 은 계획서에 Task 20~24 로 나눠 적었다(Task 20 측정·진단 F-74·F-64 → 21 보안 S → 22 부하 P → 23 종단 E(도구 K6 — 사용자 확인 대기, 제안은 Playwright 개발 의존성) → 24 커버리지·남은 LOW). Task 20 부터 — `public/shared/metrics.js` 시험을 먼저 쓴다.
    - **M5 리뷰에서 남긴 LOW(M6 에서 함께):** 부심·운영자 `#app` 의 `aria-live` 가 patch 마다 화면 전체를 다시 읽게 함(화면 전체 다시 그리기 — 대회 관리 화면은 뺐다), `judge.js`·`operator.js` 의 참여 흐름·표 중복, 운영자 '이 기기에서 나가기'(토큰 폐기 — F-13 요구는 아님), `conn.js` 재접속·ack 로직을 순수 모듈로 떼어 시험(L8), C-76 시험에 프리셋 유지·중복 id 사례.
    - **관리 화면 로컬 확인:** 클라이언트 ID가 없으므로 `node --input-type=module -e "import { signSession } from './src/lib/session.js'; console.log(await signSession('boot@gvcs-mg.org', '<.dev.vars 의 SESSION_SECRET>', 7200));"`로 합성 세션 값을 만들어 `/admin` 페이지에서 `document.cookie = '__Host-tkd_session=<값>; Path=/; Secure; SameSite=Lax'` 로 넣고 새로 고친다(127.0.0.1 에서도 붙는다). 모듈은 캐시되므로 코드를 고친 뒤에는 캐시를 무시하고 새로 고친다.
    - **로컬 확인 방법:** `.dev.vars`(합성 비밀 — gitignore, 없으면 만든다: `PIN_SECRET`·`SESSION_SECRET` 32자 이상, `ADMIN_EMAILS=boot@gvcs-mg.org`, 세션 비밀은 `scripts/dev/seed.mjs` 안의 값과 같게) → `npx wrangler d1 migrations apply tkd --local` → `npx wrangler dev --port 8787 --ip 127.0.0.1`(백그라운드) → `node scripts/dev/seed.mjs`(합성 대회·경기, 코드·PIN 출력) → `node scripts/dev/op.mjs '[{"type":"load","matchId":"101"},{"type":"start"}]' 30`(운영자 흉내, 끝나도 프로세스가 남으면 `pkill -f op.mjs`). 화면은 Chrome DevTools MCP 로 연다(부심 844×390, 운영자 1366×768, 전광판 1280×720). 정족수 2를 채우려면 부심 화면을 두 개(`isolatedContext` 를 달리) 연다.
