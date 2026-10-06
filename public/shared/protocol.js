@@ -74,6 +74,9 @@ const COMMANDS = Object.freeze({
   'confirm-match': { resultType: opt((v) => RESULT_TYPES.has(v)), winner: opt(V.winner), note: opt(V.note) },
 });
 
+/** 운영자 명령 이름 전부 — 보안 점검(C-92)이 명령마다 다른 역할의 거부를 확인한다. */
+export const COMMAND_TYPES = Object.freeze(Object.keys(COMMANDS));
+
 /** 객체의 필드를 규격에 맞춰 검사하고, 규격에 있는 필드만 담은 새 객체를 돌려준다. 맞지 않으면 null. */
 function pickFields(obj, type, fields) {
   const keys = Object.keys(obj).filter((k) => k !== 'type');

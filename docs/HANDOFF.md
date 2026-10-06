@@ -1,13 +1,13 @@
-# 세션 인계 — 2026-10-06(세 번째 구현 세션 끝 — 다음은 네 번째 세션)
+# 세션 인계 — 2026-10-06(네 번째 구현 세션 진행 중)
 
 새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(M6·M7 절, 끝의 '구현 결정' K1~K22) 순서로 읽고 시작합니다.
-**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 0번(M6 Task 21 보안 점검)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
+**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 0번(M6 Task 22 부하 시험)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
 **사용자 요청(2026-10-06):** 대화가 80% 이상 차면 새 세션에서 이어 갈 수 있게 정리(커밋·이 문서 갱신)하고 알린다.
 
 ## 1. 지금 상태
 
 - PRD `docs/PRD.md` **v0.3 승인(2026-10-06).** 구현 계획 `docs/plans/2026-10-06-tkd-m1-m7.md`.
-- **M1~M5 끝, M6 Task 20 끝, 커밋됨(main).** 로컬 D1 에는 이전 `0002_metrics.sql` 까지 적용함(새로 만들면 `npx wrangler d1 migrations apply tkd --local`). 배포 전(운영 D1·DO·도메인 없음). `npm test` 591건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
+- **M1~M5 끝, M6 Task 20·21 끝, 커밋됨(main).** 로컬 D1 에는 이전 `0002_metrics.sql` 까지 적용함(새로 만들면 `npx wrangler d1 migrations apply tkd --local`). 배포 전(운영 D1·DO·도메인 없음). `npm test` 627건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
   - M5 화면: `public/js/`(`home`·`judge*`·`operator*`·`board*`·`admin*`·`qr-node`·`conn`·`dom`·`tokens`), `public/style/`, `src/pages/*.html`. 화면 쪽 순수 로직은 `public/shared/`(`display.js`·`board-alerts.js`·`admin-view.js`·`qr.js` 등)에 두고 시험한다 — `public/js` 는 브라우저 확인.
   - 대회 관리 화면(`/admin`)의 구조는 계획서 Task 19 줄. 로컬 확인은 아래 '로컬 확인 방법'의 합성 관리자 세션으로.
   - M1 판정 핵심 `public/shared/`: `preset.js`, `timer.js`, `tally.js`, `judging.js`, `clock-sync.js`. M2 `public/shared/match.js`(경기 진행 리듀서).
@@ -17,7 +17,7 @@
 
 ## 2. 다음 세션이 할 일(순서대로)
 
-0. **M6(측정·보안·부하·종단).** M5는 끝. M6 은 계획서에 Task 20~24 로 나눠 적었고 **Task 20(측정·진단) 끝**(2026-10-06). 다음은 **Task 21 보안 점검**(`test/security.test.js` — C-92 권한 표 X 칸 전수, C-93 오류·로그에 이름·PIN·키 없음, C-94, C-95 정적 검사) → 22 부하 P → 23 종단 E(도구 K6 — 사용자 확인 대기, 제안은 Playwright 개발 의존성) → 24 커버리지·남은 LOW.
+0. **M6(측정·보안·부하·종단).** M5는 끝. M6 은 계획서에 Task 20~24 로 나눠 적었고 **Task 20(측정·진단)·Task 21(보안 점검 — `test/security.test.js`, 리뷰 MEDIUM 3·LOW 반영) 끝**(2026-10-06). 다음은 **Task 22 부하 P**(설계: `scripts/load/run.mjs` — 코트 N × 12대, 부심 3명이 1초마다 같은 기술을 눌러 초당 3회, 청·홍 번갈아, 운영자가 라운드가 끝나기 전 멈춤·시간 되돌림·시작으로 10분 유지, ack 에 서버 처리 ms(`took`)를 실어 N-22, 정족수 마지막 누름→전광판 점수 지연, 오류·유실, C-57 한 코트에 잘못된·과다 메시지) → 23 종단 E(도구 K6 — 사용자 확인 대기, 제안은 Playwright 개발 의존성) → 24 커버리지·남은 LOW.
    - **M5 리뷰에서 남긴 LOW(M6 에서 함께):** 부심·운영자 `#app` 의 `aria-live` 가 patch 마다 화면 전체를 다시 읽게 함(화면 전체 다시 그리기 — 대회 관리 화면은 뺐다), `judge.js`·`operator.js` 의 참여 흐름·표 중복, 운영자 '이 기기에서 나가기'(토큰 폐기 — F-13 요구는 아님), `conn.js` 재접속·ack 로직을 순수 모듈로 떼어 시험(L8), C-76 시험에 프리셋 유지·중복 id 사례.
    - **관리 화면 로컬 확인:** 사람이 볼 때는 `http://localhost:8787/admin` 에서 실제 Google 로그인(inhak@)을 쓴다. 도구(Chrome DevTools MCP)로 자동 확인할 때는 `node --input-type=module -e "import { signSession } from './src/lib/session.js'; console.log(await signSession('boot@gvcs-mg.org', '<.dev.vars 의 SESSION_SECRET>', 7200));"`로 합성 세션 값을 만들어 `/admin` 페이지에서 `document.cookie = '__Host-tkd_session=<값>; Path=/; Secure; SameSite=Lax'` 로 넣고 새로 고친다(127.0.0.1 에서도 붙는다). 모듈은 캐시되므로 코드를 고친 뒤에는 캐시를 무시하고 새로 고친다.
    - **로컬 확인 방법:** `.dev.vars`(합성 비밀 — gitignore, 없으면 만든다: `PIN_SECRET`·`SESSION_SECRET` 32자 이상, `ADMIN_EMAILS=boot@gvcs-mg.org,admin@example.org`(바꾸면 개발 서버를 다시 띄운다), 세션 비밀은 `scripts/dev/seed.mjs` 안의 값과 같게) → `npx wrangler d1 migrations apply tkd --local` → `npx wrangler dev --port 8787 --ip 127.0.0.1`(백그라운드) → `node scripts/dev/seed.mjs`(합성 대회·경기, 코드·PIN 출력) → `node scripts/dev/op.mjs '[{"type":"load","matchId":"101"},{"type":"start"}]' 30`(운영자 흉내, 끝나도 프로세스가 남으면 `pkill -f op.mjs`). 화면은 Chrome DevTools MCP 로 연다(부심 844×390, 운영자 1366×768, 전광판 1280×720). 정족수 2를 채우려면 부심 화면을 두 개(`isolatedContext` 를 달리) 연다.
@@ -36,6 +36,8 @@
 - 시험의 합성 비밀은 `vitest.config.js`(PIN·세션 비밀, 관리자 `boot@gvcs-mg.org`). 관리 API 시험 도우미는 `test/admin-helpers.js`(`api`·`adminFetch`·`createTournament`·`join`·`connectOperator`). 시험 데이터는 합성 이름만.
 - `Response.text()`는 UTF-8 BOM을 떼어 버린다 — BOM 확인은 바이트로(`test/results.test.js`의 `csvOf`).
 - **로컬 workerd 는 `webSocketClose` 중에도 그 소켓을 `getWebSockets()`에 남긴다**(브라우저 탭 닫기). 시험의 `ws.close()`로는 재현되지 않아, `runInDurableObject`로 열린 소켓에 `webSocketClose`를 직접 불러 재현한다(`court-room.test.js` 마지막 C-130 시험). 소켓 목록을 쓰는 새 코드는 닫히는 소켓을 빼고 계산한다.
+- **관측 로그(`wrangler.jsonc` `observability`)는 꺼 둔다** — 켜면 요청 주소(`/b/<키>`·`/ws/board/<키>`)가 기록되어 N-41 과 어긋난다(Task 21 리뷰).
+- 시험 풀(`SELF`)은 정적 자산(`public/`)을 내주지 않는다 — 시험할 응답은 Worker 가 만든다(`/robots.txt` 가 그렇다).
 - Chrome DevTools MCP 는 도구 호출 사이가 3초를 넘기도 한다 — 짧게 떴다 사라지는 표시(강조·버저 시험 배지)는 페이지 안 `MutationObserver`로 시각을 기록해 잰다. 네트워크 끊김은 `emulate`의 `Offline`으로.
 - 커밋: 사용자가 시킬 때. 형식 `<type>: <한국어 설명>`, 끝에 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. 마일스톤·Task 단위로 나누되, 각 커밋이 혼자서도 시험을 통과하게 한다.
 - 형제 앱 참고: `~/dev/projects/gvcs-signage-cf`(로그인 화면·HTTP 도우미·QR·CSP `page()`·크론·배포 절차).

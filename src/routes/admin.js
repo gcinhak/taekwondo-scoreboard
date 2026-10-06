@@ -61,8 +61,8 @@ async function deletePreset({ env, actor, now, id }) {
   return (await presets.deletePreset(env.DB, { presetId: id, actor, now })) ? json({ ok: true }) : fail('not_found');
 }
 
-/** [메서드, 경로, 처리기]. 경로의 첫 묶음이 대상 id 다(형식은 D1 조회가 걸러 낸다 — 없으면 404). */
-const ROUTES = Object.freeze([
+/** [메서드, 경로, 처리기]. 경로의 첫 묶음이 대상 id 다(형식은 D1 조회가 걸러 낸다 — 없으면 404). 보안 점검(C-92)이 경로마다 무권한 거부를 확인한다. */
+export const ROUTES = Object.freeze([
   ['GET', /^\/api\/admin\/tournaments$/, async ({ env }) => json({ tournaments: await tournaments.listTournaments(env.DB) })],
   ['POST', /^\/api\/admin\/tournaments$/, createTournament],
   ['GET', /^\/api\/admin\/tournaments\/([^/]+)$/, getTournament],

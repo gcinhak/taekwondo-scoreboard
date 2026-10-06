@@ -42,10 +42,9 @@ const until = async (done) => {
   while (!done() && Date.now() < deadline) await new Promise((r) => setTimeout(r, 25));
 };
 
-/** 운영자로 참여해 WebSocket 으로 붙은 기기 — 메시지를 보내고, 조건에 맞는 메시지나 끊김을 기다린다. */
-export async function connectOperator(court) {
-  const { token } = await (await join(court.code, 'operator', court.operatorPin)).json();
-  const res = await SELF.fetch(`${BASE}/ws/court/${court.code}`, { headers: { upgrade: 'websocket' } });
+/** WebSocket 으로 붙은 기기 — 메시지를 보내고, 조건에 맞는 메시지나 끊김을 기다린다. hello 는 부르는 쪽이 보낸다. */
+export async function openSocket(path) {
+  const res = await SELF.fetch(`${BASE}${path}`, { headers: { upgrade: 'websocket' } });
   const ws = res.webSocket;
   ws.accept();
   const inbox = [];
@@ -59,7 +58,17 @@ export async function connectOperator(court) {
     expect(i).toBeGreaterThanOrEqual(0);
     return inbox.splice(0, i + 1)[i];
   };
-  send({ type: 'hello', token, clientAt: Date.now() });
-  await take((m) => m.type === 'welcome');
   return { send, take, waitClosed: async () => { await until(() => closedCode !== null); return closedCode; } };
 }
+
+/** 운영자·부심으로 참여해 hello 까지 마친 기기. */
+export async function connectDevice(court, role) {
+  const pin = role === 'operator' ? court.operatorPin : court.judgePin;
+  const { token } = await (await join(court.code, role, pin)).json();
+  const device = await openSocket(`/ws/court/${court.code}`);
+  device.send({ type: 'hello', token, clientAt: Date.now() });
+  await device.take((m) => m.type === 'welcome');
+  return { ...device, token };
+}
+
+export const connectOperator = (court) => connectDevice(court, 'operator');

@@ -10,7 +10,7 @@ import { currentAdmin } from './lib/admin-auth.js';
 import { runCleanup } from './lib/cleanup.js';
 import { findCourtByBoardKey, findCourtByCode, findCourtInfo, isBoardKey, isCourtCode } from './lib/courts.js';
 import { HttpError, fail, guardMutation, json } from './lib/http.js';
-import { page } from './lib/pages.js';
+import { page, robots } from './lib/pages.js';
 import { handleAdmin } from './routes/admin.js';
 import { login, logout, me } from './routes/auth.js';
 import { join } from './routes/join.js';
@@ -68,6 +68,7 @@ async function route(request, env) {
   if (pathname.startsWith('/api/admin/')) return routeAdmin(request, env);
   const info = request.method === 'GET' && COURT_INFO.exec(pathname);
   if (info) return courtInfo(env, info[1]);
+  if (pathname === '/robots.txt' && READ_METHODS.has(request.method)) return robots();
   const html = READ_METHODS.has(request.method) ? routePage(pathname, env) : null;
   if (html) return html;
   const isWs = request.method === 'GET' && (COURT_WS.test(pathname) || BOARD_WS.test(pathname));

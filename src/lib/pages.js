@@ -34,6 +34,13 @@ const adminCsp = (nonce) => [
 
 const escapeAttr = (s) => String(s).replace(/[&"<>]/g, (c) => ({ '&': '&amp;', '"': '&quot;', '<': '&lt;', '>': '&gt;' })[c]);
 
+const ROBOTS_TXT = 'User-agent: *\nDisallow: /\n';
+
+/** 검색 로봇 — 어떤 화면도 수집하지 않게 한다. 전광판 링크에 키가 들어 있다(N-42, C-94). */
+export const robots = () => new Response(ROBOTS_TXT, {
+  headers: { 'content-type': 'text/plain; charset=utf-8', ...BASE_HEADERS, 'cache-control': 'public, max-age=86400' },
+});
+
 /**
  * @param {string} html src/pages/*.html — __NONCE__·__CLIENT_ID__ 를 치환한다(치환 값은 함수로 넘겨 `$&` 같은 패턴이 해석되지 않게)
  * @param {object} env
