@@ -1,13 +1,14 @@
-# 세션 인계 — 2026-10-06(두 번째 구현 세션 끝)
+# 세션 인계 — 2026-10-06(세 번째 구현 세션)
 
-새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(M5 절 — 특히 **Task 18의 '남은 것'**, 끝의 '구현 결정' K1~K19) 순서로 읽고 시작합니다.
-**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 0번(M5 Task 18 마무리 — 운영자 콘솔의 전광판 패널·경고, 전광판 브라우저 확인)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
+새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(M5 절 — 특히 **Task 19**, 끝의 '구현 결정' K1~K19) 순서로 읽고 시작합니다.
+**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 0번(M5 Task 19 대회 관리 화면)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
 **사용자 요청(2026-10-06):** 대화가 80% 이상 차면 새 세션에서 이어 갈 수 있게 정리(커밋·이 문서 갱신)하고 알린다.
 
 ## 1. 지금 상태
 
 - PRD `docs/PRD.md` **v0.3 승인(2026-10-06).** 구현 계획 `docs/plans/2026-10-06-tkd-m1-m7.md`.
-- **M1~M4 끝, M5 Task 15~17 끝·Task 18 진행 중, 커밋됨(main).** 배포 전(운영 D1·DO·도메인 없음). `npm test` 544건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
+- **M1~M4 끝, M5 Task 15~18 끝, 커밋됨(main).** 배포 전(운영 D1·DO·도메인 없음). `npm test` 553건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
+  - M5 화면: `public/js/`(`home`·`judge*`·`operator*`·`board*`·`conn`·`dom`·`tokens`), `public/style/`, `src/pages/*.html`. 화면 쪽 순수 로직은 `public/shared/`(`display.js`·`board-alerts.js` 등)에 두고 시험한다 — `public/js` 는 브라우저 확인.
   - M1 판정 핵심 `public/shared/`: `preset.js`, `timer.js`, `tally.js`, `judging.js`, `clock-sync.js`. M2 `public/shared/match.js`(경기 진행 리듀서).
   - M3 `src/court-room.js`(코트 DO — 내부 경로 `/connect`·`/join`·`/kick`·`/wipe`·`/queue`·`/summary`), `src/routes/join.js`, `public/shared/protocol.js`, `migrations/0001_init.sql`.
   - M4 대회 관리 API(모두 `/api/admin/*`, `currentAdmin` 통과 필수): `src/routes/{admin,admin-matches,admin-results,auth}.js`, `src/lib/{tournaments,preset-store,matches,results,cleanup,court-calls,audit,db}.js`, 공용 `public/shared/{csv,match-list,export}.js`. 경로 목록은 계획서 Task 12~14의 'API(구현)' 줄. 크론 매일 03:00 KST(D14).
@@ -15,11 +16,10 @@
 
 ## 2. 다음 세션이 할 일(순서대로)
 
-0. **M5 진행 상황(2026-10-06):** Task 15(화면 골격·연결 모듈)·16(참여·부심)·17(운영자 콘솔) 끝, **Task 18(전광판) 진행 중** — 서버 쪽과 전광판 화면은 커밋됨. 남은 일을 이 순서로:
-   1. **Task 18 마무리**(계획서 Task 18 '남은 것'): 운영자 콘솔에 전광판 패널(`view.boards` — 목록·좌우 바꾸기 `board-flip`·버저 시험 `board-buzz`)과 경고(전광판 없음·끊김·소리 꺼짐 — C-130, F-25)를 `public/js/operator.js`(alerts)·`operator-lists.js`에 더하고, 전광판을 브라우저로 확인(강조·휴식·종료·대기·좌우·버저·끊김·4:3·4K).
-   2. **Task 19 대회 관리 화면**(`public/js/admin.js` 아직 없음 — `src/pages/admin.html` 은 있다). Google 로그인(GIS — 클라이언트 ID 빈 값이면 안내만), M4 API 전부.
-   3. 운영자의 경기 정보 수정·번외 경기(F-50 일부, C-76 — 서버 명령부터).
-   4. M5 끝나면 독립 코드 리뷰(`ecc:code-reviewer`) → 반영 → 커밋 → M6.
+0. **M5 진행 상황(2026-10-06):** Task 15(화면 골격·연결 모듈)·16(참여·부심)·17(운영자 콘솔)·18(전광판 — 운영자 콘솔 전광판 패널·경고 포함, 브라우저 확인 끝) 끝. 남은 일을 이 순서로:
+   1. **Task 19 대회 관리 화면**(`public/js/admin.js` 아직 없음 — `src/pages/admin.html`(GIS 스크립트·`google-client-id` 메타 포함)과 `public/style/admin.css` 링크는 있다). Google 로그인(GIS — 클라이언트 ID 빈 값이면 안내만), M4 API 전부. 한 파일이 커지지 않게 화면별 모듈로 나누고(목록·대회 상세·코트 발급과 인쇄·CSV 가져오기·현황·결과), 나눈 단위마다 커밋한다. 로컬에서는 클라이언트 ID가 없으므로 `scripts/dev/seed.mjs`의 세션 쿠키를 브라우저에 넣어 확인한다(`__Host-` 쿠키라 http 에서는 안 붙을 수 있다 — 안 되면 확인 방법부터 정한다).
+   2. 운영자의 경기 정보 수정·번외 경기(F-50 일부, C-76 — 서버 명령부터).
+   3. M5 끝나면 독립 코드 리뷰(`ecc:code-reviewer`) → 반영 → 커밋 → M6.
    - **로컬 확인 방법:** `.dev.vars`(합성 비밀 — gitignore, 없으면 만든다: `PIN_SECRET`·`SESSION_SECRET` 32자 이상, `ADMIN_EMAILS=boot@gvcs-mg.org`, 세션 비밀은 `scripts/dev/seed.mjs` 안의 값과 같게) → `npx wrangler d1 migrations apply tkd --local` → `npx wrangler dev --port 8787 --ip 127.0.0.1`(백그라운드) → `node scripts/dev/seed.mjs`(합성 대회·경기, 코드·PIN 출력) → `node scripts/dev/op.mjs '[{"type":"load","matchId":"101"},{"type":"start"}]' 30`(운영자 흉내, 끝나도 프로세스가 남으면 `pkill -f op.mjs`). 화면은 Chrome DevTools MCP 로 연다(부심 844×390, 운영자 1366×768, 전광판 1280×720). 정족수 2를 채우려면 부심 화면을 두 개(`isolatedContext` 를 달리) 연다.
 1. **M5 화면** — 계획서 M5 절. 전광판(F-20~F-29), 부심(F-40~F-48), 운영자 콘솔(F-50~F-66), 참여(F-10·F-11), **대회 관리 화면**(M4 API를 쓰는 화면: 대회 만들기·코트·프리셋 편집·발급과 인쇄용 한 장(QR — 형제 앱 `public/shared/qr.js` 복사)·CSV 가져오기 미리보기(`decodeCsv`→`parseCsv`→`/matches/import` `dryRun`)·현황(5초 간격)·결과 수정·내보내기·종료·삭제(두 번 확인 + 대회 이름)). HTML은 `src/pages/*.html`(요청별 CSP nonce — 형제 앱 `page()`), DOM은 `createElement`·`textContent`만(N-46).
    - 먼저 확인 시나리오(E 시험 대상 C 항목)를 적고 하나씩 통과시킨다. 시험 도구는 K6(M6에서 정함) — M5는 Chrome 헤드리스 스크린샷과 수동 점검.
@@ -37,6 +37,8 @@
 - 시험: `npm test`(전체), `npx vitest run test/<파일>`, `npm run test:cov`(커버리지 — `public/shared` 90%, 나머지 80%). 통합 시험(`court-room`·`admin`·`matches`·`results`)은 실제 시간 대기가 있어 `timeout 300` 정도로 돌린다.
 - 시험의 합성 비밀은 `vitest.config.js`(PIN·세션 비밀, 관리자 `boot@gvcs-mg.org`). 관리 API 시험 도우미는 `test/admin-helpers.js`(`api`·`adminFetch`·`createTournament`·`join`·`connectOperator`). 시험 데이터는 합성 이름만.
 - `Response.text()`는 UTF-8 BOM을 떼어 버린다 — BOM 확인은 바이트로(`test/results.test.js`의 `csvOf`).
+- **로컬 workerd 는 `webSocketClose` 중에도 그 소켓을 `getWebSockets()`에 남긴다**(브라우저 탭 닫기). 시험의 `ws.close()`로는 재현되지 않아, `runInDurableObject`로 열린 소켓에 `webSocketClose`를 직접 불러 재현한다(`court-room.test.js` 마지막 C-130 시험). 소켓 목록을 쓰는 새 코드는 닫히는 소켓을 빼고 계산한다.
+- Chrome DevTools MCP 는 도구 호출 사이가 3초를 넘기도 한다 — 짧게 떴다 사라지는 표시(강조·버저 시험 배지)는 페이지 안 `MutationObserver`로 시각을 기록해 잰다. 네트워크 끊김은 `emulate`의 `Offline`으로.
 - 커밋: 사용자가 시킬 때. 형식 `<type>: <한국어 설명>`, 끝에 `Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>`. 마일스톤·Task 단위로 나누되, 각 커밋이 혼자서도 시험을 통과하게 한다.
 - 형제 앱 참고: `~/dev/projects/gvcs-signage-cf`(로그인 화면·HTTP 도우미·QR·CSP `page()`·크론·배포 절차).
 
