@@ -3,3 +3,6 @@
   Strict-Transport-Security: max-age=31536000
   X-Robots-Tag: noindex, nofollow
   Referrer-Policy: no-referrer
+
+/manual/*
+  Content-Security-Policy: default-src 'none'; img-src 'self' data:; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'

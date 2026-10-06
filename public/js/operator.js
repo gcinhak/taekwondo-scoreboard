@@ -94,6 +94,7 @@ function header(view) {
   return el('header', { className: 'top-bar' }, [
     el('strong', { text: view?.court?.name ?? '' }),
     el('span', { className: 'match', text: m ? `제${m.number}경기 ${m.division || ''}` : '불러온 경기 없음' }),
+    el('a', { text: '사용 안내', className: 'guide', attrs: { href: '/manual/#operator', target: '_blank', rel: 'noopener' } }),
     el('span', { className: `conn ${state.status}`, text: CONN[state.status] ?? '' }),
     // 불러왔지만 시작하지 않은 경기(준비·이벤트 없음)만 고칠 수 있다 — 서버도 확인한다(F-50, C-76)
     button('경기 정보…', () => matchInfoDialog({ match: m, presets: view.presets ?? [], act }), {

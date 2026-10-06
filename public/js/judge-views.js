@@ -29,7 +29,7 @@ export function statusBar(view, status, onSettings) {
 }
 
 /** 참여 — 코트 이름 확인 → 부심 PIN(F-10). */
-export function joinView({ court, notice, onSubmit, label = '부심 PIN (숫자 6자리)' }) {
+export function joinView({ court, notice, onSubmit, label = '부심 PIN (숫자 6자리)', manual = '/manual/#judge' }) {
   const input = el('input', {
     attrs: { id: 'pin', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '6', pattern: '[0-9]*', 'aria-describedby': 'pin-error' },
   });
@@ -48,6 +48,7 @@ export function joinView({ court, notice, onSubmit, label = '부심 PIN (숫자 
     el('p', { className: 'hint', text: court ? court.tournament : '' }),
     ...(notice ? [el('p', { className: 'error', text: notice, attrs: { role: 'alert' } })] : []),
     form,
+    el('p', { className: 'hint' }, [el('a', { text: '사용 안내', attrs: { href: manual, target: '_blank', rel: 'noopener' } })]),
   ]);
 }
 

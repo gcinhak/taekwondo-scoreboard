@@ -3,6 +3,7 @@ body.page-operator { background: #f4f4f4; }
 .top-bar { display: flex; gap: 1rem; align-items: center; padding: 0.5rem 1rem; background: var(--ink); color: #fff; }
 .top-bar .match { flex: 1; }
 .top-bar .conn.open { color: #6fdc8c; }
+.top-bar .guide { color: #9ec5ff; font-size: 0.85rem; }
 .top-bar button { min-height: 2.25rem; }
 .toast { margin: 0; padding: 0.5rem 1rem; font-weight: 700; background: #fff3cd; color: #5a3d00; }
 .toast.bad { background: #fde2e1; color: #7a1a14; }

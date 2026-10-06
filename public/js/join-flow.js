@@ -30,7 +30,7 @@ export async function showJoin({ app, courtCode, role, label, notice, onJoined }
   };
   try {
     const court = await api('GET', `/api/court/${encodeURIComponent(courtCode)}`);
-    replace(app, joinView({ court, notice, onSubmit: join, ...(label ? { label } : {}) }));
+    replace(app, joinView({ court, notice, onSubmit: join, manual: `/manual/#${role === 'operator' ? 'operator' : 'judge'}`, ...(label ? { label } : {}) }));
   } catch (err) {
     replace(app, notFound(err));
   }

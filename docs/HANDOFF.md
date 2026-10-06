@@ -23,7 +23,7 @@
    - **로컬 확인 방법:** `.dev.vars`(합성 비밀 — gitignore, 없으면 만든다: `PIN_SECRET`·`SESSION_SECRET` 32자 이상, `ADMIN_EMAILS=boot@gvcs-mg.org,admin@example.org`(바꾸면 개발 서버를 다시 띄운다), 세션 비밀은 `scripts/dev/seed.mjs` 안의 값과 같게) → `npx wrangler d1 migrations apply tkd --local` → `npx wrangler dev --port 8787 --ip 127.0.0.1`(백그라운드) → `node scripts/dev/seed.mjs`(합성 대회·경기, 코드·PIN 출력) → `node scripts/dev/op.mjs '[{"type":"load","matchId":"101"},{"type":"start"}]' 30`(운영자 흉내, 끝나도 프로세스가 남으면 `pkill -f op.mjs`). 화면은 Chrome DevTools MCP 로 연다(부심 844×390, 운영자 1366×768, 전광판 1280×720). 정족수 2를 채우려면 부심 화면을 두 개(`isolatedContext` 를 달리) 연다.
 1. **M7(현장 — 사용자 수작업 포함).** 운영 배포는 끝(계획서 M7 줄). 운영 첫 로그인은 됨(2026-10-06), **운영 부하 시험은 하지 않기로 함**(사용자 — 로컬 결과로 갈음). 남은 것(사용자가 추후에): ② 운영 부하 시험(C-91 — 사용자가 관리 화면 쿠키 `__Host-tkd_session` 값을 주면 `LOAD_ADMIN_COOKIE=__Host-tkd_session=<값> node scripts/load/run.mjs --base https://tkd.gvcs.site`, 무료 한도(다른 학교 앱과 공유)를 쓰므로 규모는 사용자와 정한다) ③ 실기기 점검(D)·네트워크 훈련(N)·지연 측정(L)·가독성(V)·안내문·리허설(R) — 사람이 한다. **PIN_SECRET 은 바꾸지 않는다**(모든 PIN 이 무효가 된다). 로그를 볼 때는 `wrangler tail` 출력에서 요청 주소를 지운다(전광판 키 — N-41, 형제 앱 절차).
 
-2. **사용자 매뉴얼 — 끝(2026-10-06).** `docs/MANUAL.md`(역할별, 사진 `docs/manual/` 31장) + 웹 페이지(원본 `docs/manual/web.html`, 게시 https://claude.ai/artifact/4UURLZ13qMzCZB9VnJFYNn — 비공개, 사용자가 공유 메뉴로 나눈다). 화면이 바뀌면 `node scripts/manual/capture.mjs`(로컬 dev, 대회 '2026-1 TEST' 를 새로 만든다 — 같은 이름이 남아 있으면 목록 사진에 같이 찍히니 먼저 지운다)로 다시 찍고 MANUAL.md·web.html 을 고친 뒤 같은 파일로 다시 게시한다.
+2. **사용자 매뉴얼 — 끝(2026-10-06, 보강·앱 게시까지).** 원본은 `public/manual/index.html`(+`manual.css`, 사진 31장, 합성 CSV) 하나이고 앱의 `https://tkd.gvcs.site/manual/` 로 나간다(정적 자산, `_headers` 의 `/manual/*` CSP). 첫 화면·부심/운영자 PIN 화면·운영자 콘솔 머리·관리 화면 머리에 '사용 안내' 링크. `docs/MANUAL.md` 는 `node scripts/manual/build.mjs` 가 원본에서 만든다(직접 고치지 않는다). 공유 페이지(https://claude.ai/artifact/4UURLZ13qMzCZB9VnJFYNn — 비공개)는 `node scripts/manual/build.mjs --artifact <조각 경로>` 로 만든 조각을 그 url 로 다시 게시(`files` 에 manual.css·사진). 화면이 바뀌면: 로컬 dev 에서 '2026-1 TEST' 를 지우고 `node scripts/manual/capture.mjs` → index.html 글 고치기 → build.mjs → 배포·재게시. 종단 시험 `scripts/e2e/manual.spec.js` 가 페이지·링크를 확인한다.
 
 ## 3. 사용자에게 받을 것·확인 대기
 
@@ -35,6 +35,7 @@
 
 - **새 파일·첫 편집 게이트(ECC GateGuard 훅):** `Write`로 처음 만드는 파일과 세션에서 **처음 고치는 파일(Edit)**은 첫 시도가 거부된다. 거부 메시지가 요구하는 사실(가져다 쓰는 곳·영향 API·데이터 형식·사용자 지시 원문)을 답에 적고 **같은 호출을 다시** 하면 통과한다. 여러 편집을 한 번에 보내면 첫 것만 막히고 나머지는 적용되므로, 막힌 것만 다시 한다. 첫 Bash 명령, 명령 안에 `DELETE` 같은 글자가 있을 때도 같은 식이다.
 - 화면 종단 시험: `npm run test:e2e`(설치된 Chrome, `.dev.vars` 필요 — 8789 포트에 wrangler dev 를 따로 띄우고 `.wrangler/e2e` 를 매번 지운다). 단추 이름의 연속 공백(`확정  [Enter]`)은 접근성 이름에서 한 칸으로 합쳐진다 — 정규식으로 찾는다.
+- `test/security.test.js` 의 C-93 '틀린 요청…' 시험이 한 번 흔들렸다(14개 요청을 병렬로 보냄 — 다시 돌리면 통과). 되풀이되면 그 시험의 `Promise.all` 을 차례 실행으로 바꾼다.
 - 시험: `npm test`(전체), `npx vitest run test/<파일>`, `npm run test:cov`(커버리지 — `public/shared` 90%, 나머지 80%). 통합 시험(`court-room`·`admin`·`matches`·`results`)은 실제 시간 대기가 있어 `timeout 300` 정도로 돌린다.
 - 시험의 합성 비밀은 `vitest.config.js`(PIN·세션 비밀, 관리자 `boot@gvcs-mg.org`). 관리 API 시험 도우미는 `test/admin-helpers.js`(`api`·`adminFetch`·`createTournament`·`join`·`connectOperator`). 시험 데이터는 합성 이름만.
 - `Response.text()`는 UTF-8 BOM을 떼어 버린다 — BOM 확인은 바이트로(`test/results.test.js`의 `csvOf`).

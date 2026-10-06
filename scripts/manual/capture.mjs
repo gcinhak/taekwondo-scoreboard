@@ -1,5 +1,5 @@
 // 사용자 매뉴얼 캡처(docs/MANUAL.md) — 로컬 wrangler dev 위에서 '2026-1 TEST' 대회를 화면으로 만들고 경기 하나를 끝까지 진행하며
-// 화면마다 docs/manual/*.png 로 찍는다. 다시 찍을 때도 이 스크립트를 그대로 돌린다(화면이 바뀌면 매뉴얼 사진도 같이 바꾼다).
+// 화면마다 public/manual/*.png 로 찍는다(앱의 /manual/ 과 docs/MANUAL.md 가 같은 사진을 쓴다). 다시 찍을 때도 이 스크립트를 그대로 돌린다(화면이 바뀌면 매뉴얼 사진도 같이 바꾼다).
 // 선수 이름은 합성 값만 쓴다(N-45). 캡처에 찍히는 PIN·전광판 링크는 로컬 값이라 운영에서는 통하지 않는다.
 //
 // 준비: .dev.vars(SESSION_SECRET, ADMIN_EMAILS 에 boot@gvcs-mg.org) → npm run migrate:local → npx wrangler dev --port 8787
@@ -12,7 +12,7 @@ import { signSession } from '../../src/lib/session.js';
 
 const { values: opts } = parseArgs({ options: { base: { type: 'string', default: 'http://localhost:8787' } } });
 const BASE = opts.base.replace(/\/$/, '');
-const OUT = new URL('../../docs/manual/', import.meta.url);
+const OUT = new URL('../../public/manual/', import.meta.url);
 const TOURNAMENT = '2026-1 TEST';
 const VIEWPORT = Object.freeze({
   admin: { width: 1280, height: 860 }, operator: { width: 1366, height: 768 }, board: { width: 1280, height: 720 },

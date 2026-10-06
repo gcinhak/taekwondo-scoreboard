@@ -1,109 +1,14 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<link rel="icon" href="data:,">
 <title>태권도 전광판 사용자 매뉴얼</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&family=IBM+Plex+Mono:wght@500&display=swap">
-<style>
-/* 레이아웃: 넓은 화면은 왼쪽 목차 + 본문 한 단, 좁은 화면은 한 단(목차는 위). 청·홍은 경기장 색 그대로 역할 표시에만 쓴다. */
-:root {
-  --bg: #f5f6f8;
-  --paper: #ffffff;
-  --ink: #16191f;
-  --muted: #5b6270;
-  --line: #d9dde4;
-  --chung: #0b4fb3;
-  --hong: #a3121c;
-  --chung-soft: #e6eefb;
-  --hong-soft: #fbe9ea;
-  --warn-bg: #fff4dc;
-  --warn-ink: #6b4a00;
-  --code-bg: #eef0f4;
-  --font-body: 'IBM Plex Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
-  --font-mono: 'IBM Plex Mono', ui-monospace, 'SFMono-Regular', Menlo, monospace;
-}
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --bg: #111318; --paper: #191c22; --ink: #e8eaee; --muted: #a2a9b6; --line: #2c313b;
-    --chung: #6fa3f2; --hong: #f07a83; --chung-soft: #172238; --hong-soft: #331a1d;
-    --warn-bg: #2f2612; --warn-ink: #f0cf87; --code-bg: #232731; color-scheme: dark;
-  }
-}
-:root[data-theme="dark"] {
-  --bg: #111318; --paper: #191c22; --ink: #e8eaee; --muted: #a2a9b6; --line: #2c313b;
-  --chung: #6fa3f2; --hong: #f07a83; --chung-soft: #172238; --hong-soft: #331a1d;
-  --warn-bg: #2f2612; --warn-ink: #f0cf87; --code-bg: #232731; color-scheme: dark;
-}
-
-* { box-sizing: border-box; }
-body { background: var(--bg); color: var(--ink); font-family: var(--font-body); font-size: 16px; line-height: 1.7; padding-inline: 16px; padding-block: 0 64px; }
-a { color: var(--chung); }
-a:focus-visible, button:focus-visible { outline: 2px solid var(--chung); outline-offset: 2px; }
-
-.wrap { max-width: 1120px; margin: 0 auto; display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 40px; }
-@media (max-width: 860px) { .wrap { grid-template-columns: minmax(0, 1fr); gap: 0; } }
-
-header.top { max-width: 1120px; margin: 0 auto; padding-block: 40px 28px; border-bottom: 1px solid var(--line); margin-bottom: 32px; }
-.brand { display: flex; align-items: center; gap: 10px; font-size: 13px; letter-spacing: 0.06em; color: var(--muted); }
-.flag { display: inline-flex; height: 12px; width: 28px; border-radius: 2px; overflow: hidden; }
-.flag i { flex: 1; } .flag i:first-child { background: var(--chung); } .flag i:last-child { background: var(--hong); }
-h1 { font-size: clamp(28px, 4vw, 38px); line-height: 1.25; margin: 10px 0 8px; text-wrap: balance; font-weight: 700; }
-.lede { color: var(--muted); margin: 0; max-width: 62ch; }
-.lede code { font-size: 14px; }
-
-nav.toc { position: sticky; top: env(safe-area-inset-top, 0px); align-self: start; padding-top: 4px; font-size: 14px; }
-nav.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
-nav.toc a { display: block; padding: 5px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; border-left: 3px solid transparent; }
-nav.toc a:hover { background: var(--paper); }
-nav.toc .sub a { padding-left: 22px; color: var(--muted); font-size: 13px; }
-nav.toc .r-admin { border-left-color: var(--ink); }
-nav.toc .r-board, nav.toc .r-judge { border-left-color: var(--chung); }
-nav.toc .r-op { border-left-color: var(--hong); }
-@media (max-width: 860px) {
-  nav.toc { position: static; margin-bottom: 28px; padding: 12px; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
-  nav.toc .sub { display: none; }
-}
-
-main { min-width: 0; }
-main > section { margin-bottom: 56px; }
-h2 { font-size: 26px; line-height: 1.3; margin: 0 0 6px; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; text-wrap: balance; }
-h3 { font-size: 19px; margin: 36px 0 8px; text-wrap: balance; }
-p, li { max-width: 68ch; }
-.role { font-size: 12px; font-weight: 700; letter-spacing: 0.05em; padding: 3px 9px; border-radius: 999px; }
-.role.admin { background: var(--code-bg); color: var(--ink); }
-.role.op { background: var(--hong-soft); color: var(--hong); }
-.role.judge, .role.board { background: var(--chung-soft); color: var(--chung); }
-.where { color: var(--muted); font-size: 14px; margin: 0 0 12px; }
-
-figure { margin: 16px 0 24px; }
-figure img { display: block; width: auto; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--paper); }
-figure.phone img { max-width: min(100%, 560px); }
-figure.narrow img { max-width: min(100%, 320px); }
-figcaption { font-size: 13px; color: var(--muted); margin-top: 6px; }
-.pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
-.pair figure { margin: 0; }
-@media (max-width: 640px) { .pair { grid-template-columns: minmax(0, 1fr); } }
-
-.note { background: var(--warn-bg); color: var(--warn-ink); padding: 12px 16px; border-radius: 8px; max-width: 68ch; font-size: 15px; }
-.note strong { color: inherit; }
-
-.flow { counter-reset: step; list-style: none; padding: 0; display: grid; gap: 10px; }
-.flow li { counter-increment: step; display: grid; grid-template-columns: 30px minmax(0, 1fr); gap: 10px; align-items: start; }
-.flow li::before { content: counter(step); font-variant-numeric: tabular-nums; font-weight: 700; font-size: 14px; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--paper); border: 1px solid var(--line); }
-
-.table-wrap { overflow-x: auto; margin: 12px 0 20px; }
-table { border-collapse: collapse; font-size: 15px; min-width: 100%; background: var(--paper); border: 1px solid var(--line); border-radius: 8px; }
-th, td { text-align: left; padding: 9px 12px; border-bottom: 1px solid var(--line); vertical-align: top; }
-th { font-size: 13px; color: var(--muted); font-weight: 500; letter-spacing: 0.03em; }
-tr:last-child td { border-bottom: 0; }
-
-code { font-family: var(--font-mono); font-size: 0.88em; background: var(--code-bg); padding: 1px 5px; border-radius: 4px; }
-kbd { font-family: var(--font-mono); font-size: 13px; padding: 2px 7px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 5px; background: var(--paper); white-space: nowrap; }
-.btn { font-weight: 500; white-space: nowrap; }
-.btn::before { content: '['; color: var(--muted); } .btn::after { content: ']'; color: var(--muted); }
-
-footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); padding-top: 20px; color: var(--muted); font-size: 13px; }
-@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
-</style>
-
+<link rel="stylesheet" href="manual.css">
+</head>
+<body>
 <header class="top">
   <div class="brand"><span class="flag" aria-hidden="true"><i></i><i></i></span>GVCS 태권도 겨루기 전광판</div>
   <h1>태권도 전광판 사용자 매뉴얼</h1>
@@ -114,16 +19,19 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
   <nav class="toc" aria-label="목차">
     <ol>
       <li><a href="#overview">한눈에 보기</a></li>
+      <li><a href="#checklist">준비 점검표</a></li>
       <li><a class="r-admin" href="#admin">1. 대회 관리자</a></li>
-      <li class="sub"><a href="#admin-new">대회 만들기·인쇄</a></li>
+      <li class="sub"><a href="#admin-issue">접속 정보 인쇄</a></li>
       <li class="sub"><a href="#admin-matches">경기 목록(대진)</a></li>
       <li class="sub"><a href="#admin-during">대회 중·뒤</a></li>
       <li><a class="r-board" href="#board">2. 전광판</a></li>
       <li><a class="r-op" href="#operator">3. 운영자(기록원)</a></li>
       <li class="sub"><a href="#op-keys">단축키</a></li>
+      <li class="sub"><a href="#op-run">경기 진행</a></li>
       <li class="sub"><a href="#op-confirm">확정과 되돌리기</a></li>
       <li><a class="r-judge" href="#judge">4. 부심</a></li>
-      <li><a href="#trouble">5. 문제가 생기면</a></li>
+      <li><a href="#rules">5. 규칙 요약과 용어</a></li>
+      <li><a href="#trouble">6. 문제가 생기면</a></li>
     </ol>
   </nav>
 
@@ -133,12 +41,13 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
       <div class="table-wrap"><table>
         <thead><tr><th>누가</th><th>기기</th><th>들어가는 곳</th><th>하는 일</th></tr></thead>
         <tbody>
-          <tr><td><span class="role admin">대회 관리자</span></td><td>노트북</td><td><code>/admin</code> · 학교 Google 계정</td><td>대회·코트·규칙·경기 목록 준비, 접속 정보 인쇄, 현황·결과 수정, 내보내기·삭제</td></tr>
-          <tr><td><span class="role op">운영자</span></td><td>노트북(코트마다)</td><td>코트 주소 + 운영자 PIN</td><td>경기 불러오기, 시계, 감점·정정, 라운드·경기 확정</td></tr>
+          <tr><td><span class="role admin">대회 관리자</span></td><td>노트북</td><td><code>tkd.gvcs.site/admin</code> · 학교 Google 계정</td><td>대회·코트·규칙·경기 목록 준비, 접속 정보 인쇄, 현황·결과 수정, 내보내기·삭제</td></tr>
+          <tr><td><span class="role op">운영자(기록원)</span></td><td>노트북(코트마다)</td><td>코트 주소 + 운영자 PIN</td><td>경기 불러오기, 시계, 감점·정정, 라운드·경기 확정</td></tr>
           <tr><td><span class="role judge">부심</span></td><td>휴대폰(가로)</td><td>QR + 부심 PIN</td><td>득점 버튼 누르기(자기 자리만)</td></tr>
           <tr><td><span class="role board">전광판</span></td><td>TV·모니터에 연결한 기기</td><td>전광판 링크(로그인 없음)</td><td>관중에게 점수·시계 표시</td></tr>
         </tbody>
       </table></div>
+      <p>주심은 지금처럼 경기장에서 선언하고, 운영자가 그 선언(감점·정정·결과)을 콘솔에 입력합니다. 시스템은 기록하고 보여 줄 뿐 판정하지 않습니다.</p>
       <ol class="flow">
         <li><span><strong>대회 전(관리자)</strong> — 대회 만들기 → (필요하면) 프리셋 → 경기 목록 등록 → 코트별 접속 정보 인쇄</span></li>
         <li><span><strong>대회 당일(코트마다)</strong> — 전광판 켜기 → 운영자 들어가기 → 부심 자리 잡기 → 경기 불러오기 → 진행 → 확정 → 다음 경기</span></li>
@@ -147,11 +56,31 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
       </ol>
     </section>
 
+    <section id="checklist">
+      <h2>준비 점검표</h2>
+      <h4>대회 전 — 관리자</h4>
+      <ul class="check">
+        <li><span>대회를 만들고 접속 정보를 <strong>그 자리에서 인쇄</strong>했다(코트마다 한 장, 운영자 PIN 부분은 잘라 따로 보관).</span></li>
+        <li><span>부문별로 규칙이 다르면 프리셋을 복사해 만들었다(예: 중등부 1분 30초).</span></li>
+        <li><span>경기 목록을 넣었다. 다음 라운드 경기는 선수 칸을 비워 미리 넣었다.</span></li>
+        <li><span>기기: 코트마다 운영자 노트북 1대(+예비), 전광판용 기기 1~2대(TV·HDMI), 부심 휴대폰 3대(+예비), 충전기·멀티탭.</span></li>
+        <li><span>모든 기기의 절전·화면 꺼짐을 끄고, 부심 휴대폰은 가로 고정·방해 금지로 두었다.</span></li>
+        <li><span>와이파이: 모든 기기가 같은 망에 붙고, 코트 자리에서 신호가 충분하다.</span></li>
+        <li><span>리허설: 부심 시험 입력이 운영자 콘솔에 보이고, 전광판에서 <span class="btn">시작</span>을 누른 뒤 버저 시험이 울린다.</span></li>
+      </ul>
+      <h4>당일 — 코트마다(운영자)</h4>
+      <ul class="check">
+        <li><span>전광판을 켜고 <span class="btn">시작</span>을 눌렀다 → 콘솔 '전광판' 패널에 ‘연결 · 소리 켜짐’.</span></li>
+        <li><span>부심 3명이 자리를 잡았다(모두 ‘연결’) → 시험 입력이 자리 옆에 보인다.</span></li>
+        <li><span>첫 경기를 불러와 전광판의 선수 이름·소속을 확인했다 → 주심 신호에 <kbd>Space</kbd>.</span></li>
+      </ul>
+    </section>
+
     <section id="admin">
       <h2>1. 대회 관리자 <span class="role admin">노트북</span></h2>
 
       <h3>로그인</h3>
-      <p><code>tkd.gvcs.site/admin</code> 에서 Google 로 로그인합니다. 학교 계정(@gvcs-mg.org) 가운데 관리자 명단에 있는 사람만 들어갑니다.</p>
+      <p><code>tkd.gvcs.site/admin</code> 에서 Google 로 로그인합니다. 학교 계정(@gvcs-mg.org) 가운데 관리자 명단에 있는 사람만 들어갑니다. 명단은 배포 설정에 있어서 관리자를 더 넣으려면 개발 담당자에게 요청합니다.</p>
       <figure><img src="a01-login.png" alt="대회 관리 로그인 화면" loading="lazy"></figure>
 
       <h3 id="admin-new">대회 만들기</h3>
@@ -161,16 +90,16 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
         <figure><img src="a03-new.png" alt="새 대회 입력 창" loading="lazy"><figcaption>새 대회</figcaption></figure>
       </div>
 
-      <h3>접속 정보 인쇄</h3>
-      <p class="note"><strong>만든 직후 한 번만 보입니다.</strong> 서버에는 암호화한 값만 남으므로 이 화면에서 바로 <span class="btn">인쇄</span>하십시오. 잃어버리면 재발급해야 합니다.</p>
+      <h3 id="admin-issue">접속 정보 인쇄</h3>
+      <p class="note"><strong>만든 직후 한 번만 보입니다.</strong> 서버에는 암호화한 값만 남으므로 이 화면에서 바로 <span class="btn">인쇄</span>하십시오. 인쇄할 때는 브라우저의 머리글·바닥글을 끕니다. 잃어버리면 재발급해야 합니다.</p>
       <figure><img src="a04-issue-sheet.png" alt="코트별 부심 QR·PIN, 전광판 QR·링크, 운영자 PIN 이 나온 접속 정보 발급 화면" loading="lazy"><figcaption>코트마다 한 장. 점선 아래(운영자 PIN)는 잘라서 운영자에게만 줍니다.</figcaption></figure>
       <ul>
         <li>부심은 QR 을 찍고 부심 PIN 을 넣습니다. 전광판 링크는 그 자체가 열쇠이니 채팅·문서에 붙이지 마십시오.</li>
-        <li>'코트' 탭의 <span class="btn">재발급…</span>은 이전 PIN·링크를 즉시 막고 연결된 기기를 끊습니다.</li>
+        <li>'코트' 탭의 <span class="btn">재발급…</span>은 이전 PIN·링크를 즉시 막고 연결된 기기를 끊습니다. 경기 중에는 하지 마십시오.</li>
       </ul>
 
       <h3>코트와 규칙 프리셋</h3>
-      <p>'코트' 탭에서 이름 바꾸기, 코트 추가(8면까지), 재발급을 합니다. 새 대회에는 <strong>WT 2026-06</strong>(기본)과 <strong>KTA 2026</strong> 프리셋이 들어 있습니다. 부문별 규칙(예: 중등부 1분 30초)은 내장 프리셋을 <span class="btn">복사해 만들기</span>로 복사해 고칩니다. 경기가 시작되면 그 경기의 규칙은 고정됩니다.</p>
+      <p>'코트' 탭에서 이름 바꾸기, 코트 추가(8면까지), 재발급을 합니다. 새 대회에는 <strong>WT 2026-06</strong>(기본)과 <strong>KTA 2026</strong> 프리셋이 들어 있습니다(차이는 <a href="#rules">규칙 요약</a>). 부문별 규칙(예: 중등부 1분 30초)은 내장 프리셋을 <span class="btn">복사해 만들기</span>로 복사해 고칩니다. 경기가 시작되면 그 경기의 규칙은 고정됩니다.</p>
       <div class="pair">
         <figure><img src="a05-courts.png" alt="코트 탭" loading="lazy"><figcaption>코트</figcaption></figure>
         <figure><img src="a06-presets.png" alt="프리셋 탭" loading="lazy"><figcaption>프리셋</figcaption></figure>
@@ -187,7 +116,7 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
         <li><span><span class="btn">파일 선택</span>으로 고르면 미리보기가 나옵니다. 오류가 있으면 줄 번호로 알려 주고 아무것도 넣지 않습니다.</span></li>
         <li><span>오류가 없으면 <span class="btn">N경기 넣기</span>를 누릅니다.</span></li>
       </ol>
-      <figure><img src="a08-csv-preview.png" alt="CSV 미리보기 — 5경기, 오류 없음" loading="lazy"><figcaption>예시 파일은 저장소의 <code>docs/manual/2026-1-TEST-matches.csv</code>. 103번(결승)은 선수 칸을 비워 둔 경기입니다.</figcaption></figure>
+      <figure><img src="a08-csv-preview.png" alt="CSV 미리보기 — 5경기, 오류 없음" loading="lazy"><figcaption>예시 파일: <a href="2026-1-TEST-matches.csv">2026-1-TEST-matches.csv</a>. 103번(결승)은 선수 칸을 비워 둔 경기입니다.</figcaption></figure>
       <div class="table-wrap"><table>
         <thead><tr><th>칸</th><th>규칙</th></tr></thead>
         <tbody>
@@ -196,10 +125,10 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
           <tr><td>부문</td><td>비워도 됨. 40자까지</td></tr>
           <tr><td>청·홍 이름·소속</td><td>비워도 됨(다음 라운드). 40자까지</td></tr>
           <tr><td>프리셋</td><td>비우면 기본 프리셋. 적으면 있는 프리셋 이름과 같게</td></tr>
-          <tr><td>한도</td><td>한 번에 1,000줄. 파일 안에서 번호가 겹치면 그 줄들은 모두 오류</td></tr>
+          <tr><td>한도</td><td>한 번에 1,000줄(1MB). 파일 안에서 번호가 겹치면 그 줄들은 모두 오류</td></tr>
         </tbody>
       </table></div>
-      <p>목록은 코트별 진행 순서대로 보입니다. 시작 전 경기는 ↑↓(순서), <span class="btn">고치기</span>(선수 이름 채우기·코트 옮기기), <span class="btn">지우기</span>를 할 수 있습니다.</p>
+      <p>목록은 코트별 진행 순서대로 보입니다. 시작 전 경기는 ↑↓(순서), <span class="btn">고치기</span>(선수 이름 채우기·코트 옮기기), <span class="btn">지우기</span>를 할 수 있습니다. 시작한 경기는 고칠 수 없습니다.</p>
       <figure><img src="a09-matches.png" alt="코트별 경기 목록" loading="lazy"></figure>
 
       <h3 id="admin-during">대회 중 — 현황과 결과 고치기</h3>
@@ -208,7 +137,7 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
       <p>끝난 경기는 '경기' 탭의 <span class="btn">결과 고치기</span>로 승자·결과 유형·라운드 점수를 고칩니다. <strong>고치는 사유를 꼭 적어야</strong> 하며 이력이 남습니다. 전광판 없이 치른 경기는 <span class="btn">결과 입력</span>으로 수기 입력합니다.</p>
       <figure><img src="a11-result-edit.png" alt="결과 고치기 창" loading="lazy"></figure>
 
-      <h3>대회 뒤 — 내보내기·종료·삭제</h3>
+      <h3 id="admin-after">대회 뒤 — 내보내기·종료·삭제</h3>
       <figure><img src="a12-manage.png" alt="대회 탭 — 내보내기, 대회 종료, 삭제" loading="lazy"></figure>
       <ol class="flow">
         <li><span><strong>내보내기</strong> — 결과 CSV(경기 한 줄)와 이벤트 CSV(득점·감점·정정 전부). 엑셀에서 바로 열립니다. 선수 이름이 들어 있으니 학교 규정대로 보관합니다.</span></li>
@@ -230,8 +159,8 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
       </div>
       <figure><img src="b06-final.png" alt="경기 결과 — 홍 승, 주심직권승" loading="lazy"><figcaption>경기 결과(다음 경기를 불러올 때까지)</figcaption></figure>
       <ul>
-        <li>득점·감점이 들어오면 그 색 쪽에 잠깐 강조(+2, 감점 등)가 뜹니다.</li>
-        <li>연결이 끊기면 마지막 점수를 그대로 두고 3초 뒤 '연결 끊김'을 띄웁니다. 다시 연결되면 저절로 맞춰집니다.</li>
+        <li>득점·감점이 들어오면 그 색 쪽에 잠깐 강조(+2, 감점 등)가 뜹니다. 마지막 10초에는 시계가 강조됩니다.</li>
+        <li>연결이 끊기면 마지막 점수를 그대로 두고 3초 뒤 '연결 끊김'을 띄우며, 10초가 지나면 시계를 흐리게 합니다. 다시 연결되면 저절로 맞춰집니다.</li>
         <li>한 코트에 전광판을 둘 두고 서로 반대 방향(청·홍 좌우)으로 놓을 수 있습니다. 운영자 콘솔에서 바꿉니다.</li>
         <li>기기의 절전·화면 꺼짐을 미리 꺼 두십시오.</li>
       </ul>
@@ -239,7 +168,7 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
 
     <section id="operator">
       <h2>3. 운영자(기록원) <span class="role op">노트북</span></h2>
-      <p class="where">인쇄물 점선 아래의 운영자 주소를 열고 운영자 PIN 을 넣습니다. 한 번 들어온 기기는 다음부터 PIN 없이 들어옵니다.</p>
+      <p class="where">인쇄물 점선 아래의 운영자 주소를 열고 운영자 PIN 을 넣습니다. 한 번 들어온 브라우저는 다음부터 PIN 없이 들어옵니다(다른 브라우저·시크릿 창은 다시 PIN).</p>
       <figure><img src="o01-join.png" alt="운영자 PIN 입력" loading="lazy"></figure>
 
       <h3>콘솔 구성</h3>
@@ -247,7 +176,7 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
       <ul>
         <li><strong>왼쪽</strong> 시계(시작·정지, 보정, 계시)와 진행(확정·되돌리기)</li>
         <li><strong>가운데</strong> 청·홍 점수, 감점, 점수 정정(+/−), 라운드 표</li>
-        <li><strong>오른쪽</strong> 부심 자리(연결·방금 누른 것·시험 입력), 다음 경기(불러오기·고치기·번외 경기), 진단, 전광판</li>
+        <li><strong>오른쪽</strong> 부심 자리(연결·방금 누른 것·시험 입력), 다음 경기(불러오기·고치기·번외 경기), 진단, 전광판(좌우 바꾸기·버저 시험)</li>
         <li><strong>아래</strong> 이벤트 목록(취소·인정). 위쪽 줄에는 경고(부심 정족수 부족, 전광판 끊김·소리 꺼짐, 내 연결 끊김)가 뜹니다.</li>
       </ul>
 
@@ -262,39 +191,44 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
         </tbody>
       </table></div>
 
-      <h3>경기 진행</h3>
+      <h3 id="op-run">경기 진행</h3>
       <ol class="flow">
         <li><span>부심이 모두 '연결'인지 봅니다. 부심이 누른 시험 입력이 자리 옆에 표시됩니다.</span></li>
         <li><span>다음 경기에서 <span class="btn">불러오기</span> — 전광판에 선수가 뜹니다. 시작 전이면 <span class="btn">경기 정보…</span>로 이름·소속·프리셋을 고칠 수 있습니다.</span></li>
-        <li><span><span class="btn">시작</span> / <kbd>Space</kbd> 로 시계를 엽니다. 부심 입력이 정족수(기본 3명 중 2명)만큼 같은 기술로 들어오면 점수가 오릅니다.</span></li>
+        <li><span>주심 신호에 <span class="btn">시작</span> / <kbd>Space</kbd>. 부심 입력이 1초 안에 정족수(기본 3명 중 2명)만큼 같은 기술로 들어오면 점수가 오릅니다. 정족수를 못 채운 입력은 '미인정'으로 이벤트 목록에 남습니다.</span></li>
       </ol>
       <figure><img src="o03-console-running.png" alt="운영자 콘솔 — 경기 중" loading="lazy"></figure>
       <ul>
-        <li><strong>감점</strong>은 주심 선언에 따라 <span class="btn">감점</span> / <kbd>Q</kbd>·<kbd>P</kbd>. 상대에게 1점이 갑니다. 마지막 10초에는 <span class="btn">소극 감점(+2)</span>이 나옵니다(WT 2026-06).</li>
-        <li><strong>정정</strong>은 주심 지시에 따라 '정정 사유'를 고른 뒤 +/− 를 누르거나 이벤트 목록에서 <span class="btn">취소</span>합니다. 모든 정정은 사유와 함께 기록됩니다.</li>
+        <li><strong>감점</strong>은 주심 선언에 따라 <span class="btn">감점</span> / <kbd>Q</kbd>·<kbd>P</kbd>. 상대에게 1점이 갑니다. 마지막 10초에는 <span class="btn">소극 감점(+2)</span>이 나옵니다(WT 2026-06 프리셋만). 휴식 중에 들어온 감점은 '정정 사유' 옆에서 직전·다음 라운드 가운데 고릅니다.</li>
+        <li><strong>정정</strong>은 주심 지시에 따라 '정정 사유'를 고른 뒤 +/− 를 누르거나, 이벤트 목록에서 <span class="btn">취소</span>(회전이 붙은 득점은 <span class="btn">회전만 취소</span>)합니다. 부심 소집 뒤 미인정 입력을 인정하기로 했으면 그 줄의 <span class="btn">인정</span>. 모든 정정은 사유와 함께 기록됩니다.</li>
+        <li><strong>부상·중단</strong>은 <kbd>Space</kbd> 로 시계를 멈춘 뒤 <span class="btn">계시 시작</span>(1분 계시 시계, <span class="btn">1분 연장</span>, <span class="btn">계시 끝</span>). 전광판에 '계시'가 표시됩니다.</li>
         <li>시계가 멈춘 동안 <span class="btn">보정…</span>으로 남은 시간을 맞춥니다.</li>
       </ul>
       <figure><img src="o04-adjust.png" alt="남은 시간 보정 창" loading="lazy"></figure>
 
       <h3 id="op-confirm">라운드와 경기 확정</h3>
-      <p>라운드 시간이 끝나면 마지막 입력을 잠깐 기다린 뒤 <strong>제시 승자</strong>가 나옵니다. 주심 선언과 같으면 <span class="btn">확정</span> / <kbd>Enter</kbd>, 다르면 <span class="btn">○ 승으로 고쳐 확정</span>. 그다음 휴식 시계가 돌고, 다음 라운드는 <span class="btn">시작</span>으로 엽니다.</p>
+      <p>라운드 시간이 끝나면 마지막 입력을 잠깐 기다린 뒤 <strong>제시 승자</strong>가 나옵니다. 점수차(15점)나 감점 한도(5개)에 닿으면 시간이 남아도 라운드가 끝납니다. 주심 선언과 같으면 <span class="btn">확정</span> / <kbd>Enter</kbd>, 다르면 <span class="btn">○ 승으로 고쳐 확정</span>. 동점을 규칙으로 가르지 못하면(우세 판정) 주심이 선언한 승자를 고릅니다. 그다음 휴식 시계가 돌고, 다음 라운드는 <span class="btn">시작</span>으로 엽니다.</p>
       <figure><img src="o05-round-end.png" alt="라운드 끝 — 제시 승자 확정" loading="lazy"></figure>
-      <p>2선승으로 끝나면 '경기 확정'이 제시됩니다. 주심직권승·기권승·실격승처럼 다른 결과는 <span class="btn">다른 결과 입력…</span>에서 유형·승자·메모를 골라 확정합니다.</p>
+      <p>2선승으로 끝나면 '경기 확정'이 제시됩니다. 주심직권승·기권승·실격승처럼 다른 결과는 <span class="btn">다른 결과 입력…</span>에서 유형·승자·메모를 골라 확정합니다(유형 목록은 <a href="#rules">규칙 요약</a>).</p>
       <div class="pair">
         <figure><img src="o06-result.png" alt="경기 결과 입력 창" loading="lazy"><figcaption>결과 입력</figcaption></figure>
         <figure><img src="o07-final.png" alt="경기 확정 뒤 콘솔 — 진단 펼침" loading="lazy"><figcaption>확정 뒤(진단을 펼친 모습)</figcaption></figure>
       </div>
       <p class="note">확정을 잘못했으면 <strong>다음 경기를 불러오기 전에</strong> <span class="btn">되돌리기</span>로 되돌립니다. 다음 경기를 불러올 때 한 번 더 묻습니다. 불러오면 앞 경기 확정은 더는 되돌릴 수 없고, 관리자가 결과 고치기로 고칩니다.</p>
+
+      <h3>그 밖에</h3>
       <ul>
         <li><span class="btn">번외 경기…</span>는 목록에 없는 시범·연습 경기를 바로 만들어 대기 목록 맨 앞에 세웁니다.</li>
-        <li>부심이 모자라면 시계를 멈춘 뒤 <span class="btn">부심 설정…</span>에서 부심 수·정족수를 줄이거나 <strong>간이 모드</strong>(운영자가 직접 득점)로 바꿉니다.</li>
-        <li>예비 노트북으로 같은 코트를 함께 열어 두어도 됩니다. 기기를 정리할 때는 <span class="btn">이 기기에서 나가기</span>.</li>
+        <li>부심이 모자라면 시계를 멈춘 뒤 <span class="btn">부심 설정…</span>에서 부심 수(2~4)·정족수를 줄이거나 <strong>간이 모드</strong>(운영자가 직접 득점)로 바꿉니다.</li>
+        <li>'전광판' 패널에서 전광판마다 <span class="btn">좌우 바꾸기</span>(관중석에서 본 청·홍 위치)와 <span class="btn">버저 시험</span>을 합니다.</li>
+        <li><span class="btn">진단</span>을 펼치면 부심 기기별 왕복 지연과 이 경기의 측정값이 보입니다. 지연이 크면 그 휴대폰의 와이파이를 확인합니다.</li>
+        <li>예비 노트북으로 같은 코트를 함께 열어 두어도 됩니다(둘 다 조작할 수 있습니다). 기기를 정리할 때는 <span class="btn">이 기기에서 나가기</span>.</li>
       </ul>
     </section>
 
     <section id="judge">
       <h2>4. 부심 <span class="role judge">휴대폰 가로</span></h2>
-      <p class="where">부심 QR 을 찍고 부심 PIN 을 넣은 뒤 자기 자리(부심 1~3)를 고릅니다. 다른 기기가 쓰는 자리는 고를 수 없고, 한 번 들어온 휴대폰은 다음부터 PIN 없이 같은 자리로 돌아옵니다.</p>
+      <p class="where">부심 QR 을 찍고 부심 PIN 을 넣은 뒤 자기 자리를 고릅니다(부심 1~3, 운영자가 부심 수를 4로 두면 4). 다른 기기가 쓰는 자리는 고를 수 없고, 끊긴 자리는 10초 뒤에 넘겨받을 수 있습니다. 한 번 들어온 휴대폰은 다음부터 PIN 없이 같은 자리로 돌아옵니다.</p>
       <div class="pair">
         <figure class="phone"><img src="j01-join.png" alt="부심 PIN 입력" loading="lazy"><figcaption>PIN 넣기</figcaption></figure>
         <figure class="phone"><img src="j02-seat.png" alt="부심 자리 고르기" loading="lazy"><figcaption>자리 고르기</figcaption></figure>
@@ -307,10 +241,10 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
       <figure class="phone"><img src="j03-wait.png" alt="대기 화면과 시험 입력" loading="lazy"></figure>
 
       <h3>채점</h3>
-      <p>라운드가 진행되는 동안 청·홍 각각 머리·몸통·주먹·회전 버튼을 누릅니다. 누르는 순간 반짝이고, 서버가 받으면 아래에 '전송됨 ✓' 이 뜹니다.</p>
+      <p>라운드가 진행되는 동안 청·홍 각각 머리·몸통·주먹 버튼을 누릅니다. 회전 기술이면 몸통·머리를 누른 뒤 2초 안에 <span class="btn">회전</span>을 함께 누릅니다. 누르는 순간 반짝이고, 서버가 받으면 아래에 '전송됨 ✓' 이 뜹니다.</p>
       <figure class="phone"><img src="j04-pad.png" alt="채점 패드 — 청·홍 머리·몸통·주먹·회전" loading="lazy"></figure>
       <ul>
-        <li>점수와 다른 부심의 입력은 부심 화면에 나오지 않습니다(독립 채점).</li>
+        <li>점수와 다른 부심의 입력은 부심 화면에 나오지 않습니다(독립 채점). 한 번 본 기술에 한 번만 누릅니다.</li>
         <li>라운드가 멈춘 동안에는 버튼이 흐려지고 눌러도 보내지 않습니다.</li>
         <li>'전송 실패'가 크게 뜨면 와이파이를 확인합니다. 화면 전체가 '연결이 끊겼습니다'로 덮이면 입력을 받지 않는 중이며, 다시 연결되면 저절로 풀립니다.</li>
       </ul>
@@ -320,8 +254,60 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
       <figure class="phone"><img src="j05-settings.png" alt="부심 설정" loading="lazy"></figure>
     </section>
 
+    <section id="rules">
+      <h2>5. 규칙 요약과 용어</h2>
+      <p>시스템이 알아서 계산하는 부분입니다. 규칙 원문은 WT 경기규칙(2026-06)과 KTA 2026 규칙을 따르고, 값은 프리셋에서 바꿀 수 있습니다.</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>항목</th><th>WT 2026-06 (기본)</th><th>KTA 2026</th></tr></thead>
+        <tbody>
+          <tr><td>라운드</td><td colspan="2">2분 × 3라운드, 2라운드 먼저 이기면 경기 끝(최종점수승) · 휴식 1분 · 계시 1분</td></tr>
+          <tr><td>득점</td><td colspan="2">주먹 1 · 몸통 2 · 머리 3 · 회전이 붙으면 몸통 4 · 머리 6</td></tr>
+          <tr><td>감점</td><td colspan="2">1개마다 상대에게 1점. 한쪽이 5개에 닿으면 그 라운드는 상대 승(양쪽 모두면 주심 선언)</td></tr>
+          <tr><td>점수차 조기 종료</td><td>15점</td><td>12점</td></tr>
+          <tr><td>마지막 10초 소극 감점 2점</td><td>켬</td><td>끔</td></tr>
+          <tr><td>부심·정족수</td><td colspan="2">부심 3명 가운데 2명이 1초 안에 같은 기술을 누르면 인정(회전은 2초)</td></tr>
+        </tbody>
+      </table></div>
+      <h4>라운드 승자를 제시하는 순서</h4>
+      <ol class="flow">
+        <li><span>한쪽이 감점 한도에 닿으면 상대 승. 양쪽 모두면 주심 선언을 입력합니다.</span></li>
+        <li><span>점수차가 한도에 닿으면 그 자리에서 라운드가 끝나고 앞선 쪽 승.</span></li>
+        <li><span>시간이 끝나면 점수가 높은 쪽 승.</span></li>
+        <li><span>동점이면 회전 득점이 많은 쪽 → 머리 → 몸통 → 주먹 → 상대 감점으로 얻은 점수 순으로 많은 쪽 승.</span></li>
+        <li><span>그래도 같으면 우세 판정 — 주심이 선언한 승자를 운영자가 고릅니다.</span></li>
+      </ol>
+      <h4>결과 유형</h4>
+      <div class="table-wrap"><table>
+        <thead><tr><th>코드</th><th>이름</th><th>언제</th></tr></thead>
+        <tbody>
+          <tr><td>PTF</td><td>최종점수승</td><td>2라운드를 먼저 이김(시스템이 제시)</td></tr>
+          <tr><td>RSC</td><td>주심직권승</td><td>주심이 경기를 중단하고 승자를 선언</td></tr>
+          <tr><td>WDR</td><td>기권승</td><td>상대가 기권</td></tr>
+          <tr><td>DSQ</td><td>실격승</td><td>상대가 실격</td></tr>
+          <tr><td>DQB</td><td>비스포츠맨쉽 실격승</td><td>상대가 비스포츠맨쉽 행위로 실격</td></tr>
+          <tr><td>NONE</td><td>승자 없음</td><td>그 밖의 승자 없는 결과 — 메모에 사유를 적음</td></tr>
+          <tr><td>DDQ / DWR / DDB</td><td>양측 실격 / 양측 기권 / 양측 비스포츠맨쉽 실격</td><td>양쪽 모두 해당</td></tr>
+        </tbody>
+      </table></div>
+      <h4>용어</h4>
+      <div class="table-wrap"><table>
+        <tbody>
+          <tr><td>청 / 홍</td><td>두 선수. 전광판·콘솔·부심 화면 모두 색으로 구별합니다.</td></tr>
+          <tr><td>정족수</td><td>득점을 인정하는 데 필요한 부심 수(기본 3명 중 2명).</td></tr>
+          <tr><td>미인정 입력</td><td>정족수를 못 채운 부심 입력. 이벤트 목록에 남고, 주심 지시로 인정할 수 있습니다.</td></tr>
+          <tr><td>간이 모드</td><td>부심 없이 운영자가 직접 득점을 넣는 방식. 연습·부심 부족 때.</td></tr>
+          <tr><td>번외 경기</td><td>목록에 없는 경기를 운영자가 즉석에서 만든 것. 결과 파일에 '번외'로 표시됩니다.</td></tr>
+          <tr><td>계시</td><td>부상 등으로 경기를 멈춘 동안 재는 1분 시계.</td></tr>
+          <tr><td>보정</td><td>주심 지시로 남은 시간을 맞추는 것. 이력에 남습니다.</td></tr>
+          <tr><td>프리셋</td><td>라운드 시간·점수·감점 한도 같은 규칙 값 묶음. 경기마다 하나씩 붙습니다.</td></tr>
+          <tr><td>재발급</td><td>코트의 PIN·전광판 링크를 새로 만드는 것. 이전 것은 즉시 막힙니다.</td></tr>
+          <tr><td>수기 입력</td><td>전광판 없이 치른 경기의 결과를 관리자가 직접 적는 것.</td></tr>
+        </tbody>
+      </table></div>
+    </section>
+
     <section id="trouble">
-      <h2>5. 문제가 생기면</h2>
+      <h2>6. 문제가 생기면</h2>
       <div class="table-wrap"><table>
         <thead><tr><th>증상</th><th>할 일</th></tr></thead>
         <tbody>
@@ -330,14 +316,21 @@ footer { max-width: 1120px; margin: 0 auto; border-top: 1px solid var(--line); p
           <tr><td>부심 화면 '다른 창에서 열렸습니다'</td><td>같은 휴대폰에서 창을 둘 열었습니다. 나중에 연 창을 씁니다</td></tr>
           <tr><td>부심 '전송 실패'</td><td>와이파이 확인. 운영자 콘솔의 부심 자리가 '끊김'이면 자리 비우기 후 다시 잡기</td></tr>
           <tr><td>'부심 연결이 정족수보다 적습니다'</td><td>시계를 시작할 수 없습니다. 부심 연결을 기다리거나 <span class="btn">부심 설정…</span>에서 부심 수를 줄이거나 간이 모드</td></tr>
+          <tr><td>운영자 노트북이 멈춤·고장</td><td>예비 노트북에서 운영자 주소 + PIN 으로 들어가면 같은 경기가 그대로 이어집니다(점수·시계는 서버에 있습니다)</td></tr>
+          <tr><td>경기 중 와이파이가 끊김</td><td>서버 시계는 계속 갑니다. 운영자 콘솔은 조작이 잠기고, 다시 연결되면 그대로 이어집니다. 그동안 들어온 부심 입력은 받지 않습니다</td></tr>
           <tr><td>전광판에 소리가 안 남</td><td>전광판에서 <span class="btn">시작</span>을 눌렀는지, 기기 음량. 운영자 콘솔 '전광판'의 <span class="btn">버저 시험</span></td></tr>
           <tr><td>전광판 '연결 끊김'</td><td>기기 네트워크 확인. 점수는 서버에 있으니 다시 연결되면 맞춰집니다</td></tr>
+          <tr><td>전광판 두 대의 청·홍 방향이 같음</td><td>운영자 콘솔 '전광판' 패널에서 한쪽만 <span class="btn">좌우 바꾸기</span></td></tr>
+          <tr><td>프리셋을 잘못 골랐음</td><td>시작 전이면 운영자 <span class="btn">경기 정보…</span>나 관리자 <span class="btn">고치기</span>에서 바꿉니다. 시작한 뒤에는 바꿀 수 없습니다</td></tr>
           <tr><td>결과를 잘못 확정함</td><td>다음 경기를 불러오기 전: 운영자 <span class="btn">되돌리기</span>. 그 뒤: 관리자 <span class="btn">결과 고치기</span>(사유 필수)</td></tr>
           <tr><td>다음 라운드 선수가 비어 있음</td><td>관리자 '경기' 탭 또는 운영자 대기 목록의 <span class="btn">고치기</span>로 이름을 채웁니다</td></tr>
+          <tr><td>관리자를 더 넣고 싶음</td><td>개발 담당자에게 요청합니다(배포 설정의 관리자 명단)</td></tr>
         </tbody>
       </table></div>
     </section>
   </main>
 </div>
 
-<footer>원본 문서: 저장소 <code>docs/MANUAL.md</code> · 사진 다시 찍기 <code>node scripts/manual/capture.mjs</code></footer>
+<footer>원본: 저장소 <code>public/manual/index.html</code> · 사진 다시 찍기 <code>node scripts/manual/capture.mjs</code> · 저장소 문서·공유 페이지 만들기 <code>node scripts/manual/build.mjs</code></footer>
+</body>
+</html>
