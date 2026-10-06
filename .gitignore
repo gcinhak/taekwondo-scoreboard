@@ -1,0 +1,19 @@
+# 로컬 시크릿·개발 환경
+.dev.vars
+.wrangler/
+node_modules/
+worker-configuration.d.ts
+coverage/
+
+# 화면 확인 스크린샷(로컬 전용)
+screens/
+
+# 개인정보 — 결과 CSV·D1 내보내기에는 선수 이름이 있다. 커밋하지 않는다.
+backup/
+exports/
+
+# 보조 에이전트의 임시 작업 트리
+.claude/worktrees/
+
+# macOS
+.DS_Store
