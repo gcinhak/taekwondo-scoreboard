@@ -26,7 +26,7 @@
 ## 3. 사용자에게 받을 것·확인 대기
 
 - **구현 결정 K1~K22**(계획서 끝) 확인 — K17(내장 프리셋 보호·코드 글자·두 PIN 다르게), K18(경기 목록 CSV 규칙), K19(결과 수정·수기 입력·종료·삭제, 알려진 한계 하나), K20(화면 주소 — 목록에 빠져 있던 것을 적음), K21(운영자의 경기 정보 수정·번외 경기 — 번외는 대기 목록 맨 앞, 프리셋을 바꾸면 부심 설정도 새 값으로), K22(측정 기록의 범위 — 서버가 잴 수 있는 구간만, 전광판까지는 M7 실측), K6 제안(화면 종단 시험 도구 — Playwright 개발 의존성). 답이 없으면 그대로 진행.
-- **Google OAuth 클라이언트 ID — 받음(2026-10-06, GCP GVCSMG official `tkd_scoreboard`, `wrangler.jsonc` 에 넣음).** 처음 확인 때 로컬(`http://localhost:8787`)에서 GIS 가 "origin is not allowed" 로 거절 — 승인된 JavaScript 원본 반영(몇 분~몇 시간)을 기다리거나 원본 목록을 확인한다. 로컬에서 실제 계정으로 들어가려면 `.dev.vars` 의 `ADMIN_EMAILS` 에 그 계정을 더한다(지금은 합성 boot@ 만). 형제 앱처럼 GCP GVCSMG official에 새 웹 클라이언트(승인 원본 `https://tkd.gvcs.site`·`http://localhost:8787`)를 만들어 받는다. 사용자 수작업. M5 대회 관리 화면을 실제로 띄워 보려면 필요(시험은 합성 서명 토큰으로 진행 가능).
+- **Google OAuth 클라이언트 ID — 받음(2026-10-06, GCP GVCSMG official `tkd_scoreboard`, `wrangler.jsonc` 에 넣음).** **로컬에서 실제 Google 로그인 확인 끝(2026-10-06, inhak@ — 대회 목록까지).** 로컬은 `http://localhost:8787` 로 연다(127.0.0.1 은 원본이 아니다). 로컬 관리자 명단은 `.dev.vars` 의 `ADMIN_EMAILS`(boot@·inhak@) — 바꾸면 개발 서버를 다시 띄워야 읽는다. 콘솔의 GSI "origin is not allowed"·COOP 경고는 로그인이 되어도 남는다(Google 쪽 경고). 형제 앱처럼 GCP GVCSMG official에 새 웹 클라이언트(승인 원본 `https://tkd.gvcs.site`·`http://localhost:8787`)를 만들어 받는다. 사용자 수작업. M5 대회 관리 화면을 실제로 띄워 보려면 필요(시험은 합성 서명 토큰으로 진행 가능).
 - PRD §14.2(대회 준비 때 정할 4건)·§14.3(현장 실측)은 구현을 막지 않는다.
 
 ## 4. 이 환경의 주의점
