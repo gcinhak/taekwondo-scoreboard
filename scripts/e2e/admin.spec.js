@@ -1,4 +1,4 @@
-// 대회 관리 화면 — 규칙 만들기(F-02: 공식 규칙의 값을 가져오거나 처음부터)와 탭 이름(대회 종료).
+// 대회 관리 화면 — 규칙 만들기(F-02: 공식 규칙의 값을 가져오거나 처음부터)와 탭(흐름 순서, 기본 현황, 대회 종료).
 import { expect, test } from '@playwright/test';
 import { createTournament, openAdmin } from './helpers.js';
 
@@ -11,8 +11,11 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   const errors = [];
   const { tournament } = await createTournament([]);
   const admin = await openAdmin(browser, errors);
-  await admin.goto(`/admin#/t/${tournament.id}/presets`);
-  await expect(admin.getByRole('navigation', { name: '대회 메뉴' }).getByRole('link')).toHaveText(['현황', '경기', '코트', '규칙', '대회 종료']);
+  await admin.goto(`/admin#/t/${tournament.id}`);   // 탭이 없으면 현황
+  const tabs = admin.getByRole('navigation', { name: '대회 메뉴' }).getByRole('link');
+  await expect(tabs).toHaveText(['코트', '규칙', '경기', '현황', '대회 종료']);   // 대회 관리 흐름 순서
+  await expect(admin.locator('nav.tabs a[aria-current="page"]')).toHaveText('현황');
+  await tabs.filter({ hasText: '규칙' }).click();
 
   // 공식 규칙 가져오기 — 기본 규칙(WT 2026-06)이 먼저 골라져 있다
   await admin.getByRole('button', { name: '규칙 만들기' }).click();
