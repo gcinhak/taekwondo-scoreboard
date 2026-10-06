@@ -1,7 +1,8 @@
 // 대회 관리 화면의 표시 규칙(public/shared/admin-view.js) — 계획 Task 19, PRD F-02, F-05, F-06, K19 ⑥.
 import { describe, expect, it } from 'vitest';
 import {
-  PRESET_FIELDS, courtLinks, courtSlips, deviceSummary, fieldValue, matchStatusLabel, moveItem, phaseLabel, rulesFromForm,
+  PRESET_FIELDS, courtLinks, courtSlips, deviceSummary, emptyFields, fieldValue, matchStatusLabel, moveItem, phaseLabel, ruleStarts, rulesFromForm,
+  rulesSummary,
 } from '../public/shared/admin-view.js';
 import { KTA_2026, WT_2026_06, validatePreset } from '../public/shared/preset.js';
 
@@ -123,5 +124,52 @@ describe('F-02 프리셋 편집 칸', () => {
     const values = Object.fromEntries(PRESET_FIELDS.map((f) => [f.path, fieldValue(WT_2026_06, f)]));
     const bad = rulesFromForm(WT_2026_06, { ...values, roundMs: '두 분' });
     expect(validatePreset(bad).ok).toBe(false);
+  });
+});
+
+describe('F-02 규칙 만들기 — 공식 규칙을 가져오거나 처음부터', () => {
+  const PRESETS = [
+    { id: 't-kta', name: 'KTA 2026', builtin: 'kta-2026', isDefault: false, rules: KTA_2026 },
+    { id: 't-wt', name: 'WT 2026-06', builtin: 'wt-2026-06', isDefault: true, rules: WT_2026_06 },
+    { id: 't-mid', name: '중등부 1분 30초', builtin: null, isDefault: false, rules: { ...KTA_2026, name: '중등부 1분 30초', roundMs: 90_000 } },
+  ];
+  const fill = (rules) => Object.fromEntries(PRESET_FIELDS.map((f) => [f.path, fieldValue(rules, f)]));
+
+  it('고를 것은 공식 규칙(기본 규칙이 먼저)과 처음부터 만들기 — 직접 만든 규칙은 고르는 창에 없다', () => {
+    const starts = ruleStarts(PRESETS);
+    expect(starts.map((s) => s.key)).toEqual(['t-wt', 't-kta', 'blank']);
+    expect(starts.map((s) => s.label)).toEqual(['WT 2026-06 가져오기', 'KTA 2026 가져오기', '처음부터 만들기']);
+  });
+
+  it('공식 규칙을 고르면 그 값이 채워지고 이름만 새로(복사본)', () => {
+    const [wt] = ruleStarts(PRESETS);
+    expect(wt.from).toBe('WT 2026-06');
+    expect(wt.base).toMatchObject({ ...WT_2026_06, name: 'WT 2026-06 복사본' });
+    expect(wt.summary).toBe(rulesSummary(WT_2026_06));
+  });
+
+  it('처음부터 만들기는 모든 칸이 비어 있다(체크칸은 꺼짐)', () => {
+    const blank = ruleStarts(PRESETS).at(-1);
+    for (const f of PRESET_FIELDS) expect(fieldValue(blank.base, f)).toBe(f.kind === 'bool' ? false : '');
+  });
+
+  it('처음부터 모든 칸을 채우면 검사를 통과하고, 한 칸이라도 비면 그 칸이 걸린다', () => {
+    const blank = ruleStarts(PRESETS).at(-1).base;
+    const values = { ...fill(KTA_2026), name: '초등부 1분' , roundMs: '60' };
+    expect(validatePreset(rulesFromForm(blank, values))).toMatchObject({ ok: true, value: { name: '초등부 1분', roundMs: 60_000, points: KTA_2026.points } });
+    const missing = validatePreset(rulesFromForm(blank, { ...values, restMs: '' }));
+    expect(missing.ok).toBe(false);
+    expect(Object.keys(missing.errors)).toEqual(['restMs']);
+  });
+
+  it('빈 칸 이름을 칸 순서대로 — 점수차승(비우면 사용 안 함)과 체크칸은 비어도 된다', () => {
+    const values = { ...fill(KTA_2026), roundMs: ' ', 'points.head': '', pointGap: '' };
+    expect(emptyFields(values)).toEqual(['라운드 시간', '머리']);
+    expect(emptyFields(fill(KTA_2026))).toEqual([]);
+  });
+
+  it('규칙 요약 한 줄 — 표와 고르는 창이 함께 쓴다', () => {
+    expect(rulesSummary(WT_2026_06)).toBe('라운드 120초 · 휴식 60초 · 점수차승 15점 · 감점 한도 5 · 부심 3명·인정 2명 · 마지막 10초 소극 감점 2점');
+    expect(rulesSummary({ ...KTA_2026, pointGap: null })).toContain('점수차승 없음');
   });
 });

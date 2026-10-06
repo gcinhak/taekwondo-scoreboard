@@ -78,6 +78,10 @@ async function adminSetup(browser) {
   await admin.goto(`${BASE}/admin#/t/${tournament.id}/presets`);
   await admin.getByRole('button', { name: /복사해 만들기$/ }).first().waitFor();
   await shot(admin, 'a06-presets');
+  await admin.getByRole('button', { name: '규칙 만들기' }).click();
+  await admin.getByRole('radiogroup', { name: '시작할 값' }).waitFor();
+  await shot(admin, 'a06-rule-start');
+  await admin.getByRole('button', { name: '취소' }).click();
 
   await admin.goto(`${BASE}/admin#/t/${tournament.id}/matches`);
   await admin.getByRole('button', { name: '경기 추가' }).click();

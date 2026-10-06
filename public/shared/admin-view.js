@@ -105,6 +105,31 @@ export const PRESET_FIELDS = Object.freeze([   // hint 의 범위는 preset.js �
   { path: 'repeatMs', label: '같은 부심 연속 누름 무시', unit: '초', scale: 1000, kind: 'number', hint: '0.15~1초, 0.05초 단위' },
 ]);
 
+const seconds = (ms) => `${ms / 1000}초`;
+
+/** 규칙 요약 한 줄(F-02) — 규칙 탭의 표와 '규칙 만들기'의 고르는 창이 함께 쓴다. */
+export function rulesSummary(r) {
+  return [`라운드 ${seconds(r.roundMs)}`, `휴식 ${seconds(r.restMs)}`, r.pointGap === null ? '점수차승 없음' : `점수차승 ${r.pointGap}점`,
+    `감점 한도 ${r.penaltyLimit}`, `부심 ${r.judges}명·인정 ${r.quorum}명`, r.passiveTwoPoints ? '마지막 10초 소극 감점 2점' : '마지막 10초 소극 감점 2점 없음'].join(' · ');
+}
+
+/** 처음부터 만들기 — 이름 말고는 값이 없어 모든 칸이 빈칸으로 열린다(점수차승 빈칸 = 사용 안 함). */
+const BLANK_START = Object.freeze({ key: 'blank', label: '처음부터 만들기', summary: '모든 값을 직접 정합니다.', base: Object.freeze({ name: '' }) });
+
+/**
+ * '규칙 만들기'에서 고를 출발점(F-02, D17) — 공식 규칙(기본 규칙이 먼저)의 값을 가져오거나 처음부터.
+ * 직접 만든 규칙을 다시 쓰려면 표의 [복사해 만들기]를 쓴다.
+ * @param {{ id: string, name: string, builtin: string|null, isDefault: boolean, rules: object }[]} presets
+ * @returns {{ key: string, label: string, summary: string, base: object, from?: string }[]} from = 가져온 공식 규칙의 이름
+ */
+export function ruleStarts(presets) {
+  const official = presets.filter((p) => p.builtin).sort((a, b) => Number(b.isDefault) - Number(a.isDefault));
+  return [
+    ...official.map((p) => ({ key: p.id, from: p.name, label: `${p.name} 가져오기`, summary: rulesSummary(p.rules), base: { ...p.rules, name: `${p.name} 복사본` } })),
+    BLANK_START,
+  ];
+}
+
 const getPath = (obj, path) => path.split('.').reduce((v, key) => v?.[key], obj);
 
 /** 한 자리만 바꾼 새 객체(중첩 포함 — 원본은 그대로). */
@@ -140,4 +165,11 @@ export function rulesFromForm(base, values) {
   return PRESET_FIELDS
     .filter((f) => Object.hasOwn(values, f.path))
     .reduce((rules, f) => setPath(rules, f.path, parseField(f, values[f.path])), base);
+}
+
+/** 비어 있는 칸의 이름(칸 순서대로) — 점수차승(비우면 사용 안 함)과 체크칸은 비어도 된다. 처음부터 만들 때 무엇을 채울지 먼저 알린다. */
+export function emptyFields(values) {
+  return PRESET_FIELDS
+    .filter((f) => f.kind !== 'bool' && f.kind !== 'gap' && String(values[f.path] ?? '').trim() === '')
+    .map((f) => f.label);
 }

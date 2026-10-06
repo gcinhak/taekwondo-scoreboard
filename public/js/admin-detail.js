@@ -8,7 +8,7 @@ import { statusTab } from './admin-status.js';
 import { call, errorText } from './admin-ui.js';
 
 const TABS = Object.freeze([
-  ['status', '현황', statusTab], ['matches', '경기', matchesTab], ['courts', '코트', courtsTab], ['presets', '규칙', presetsTab], ['manage', '대회', manageTab],
+  ['status', '현황', statusTab], ['matches', '경기', matchesTab], ['courts', '코트', courtsTab], ['presets', '규칙', presetsTab], ['manage', '대회 종료', manageTab],
 ]);
 
 /**
