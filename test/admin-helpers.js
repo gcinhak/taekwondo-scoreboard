@@ -49,7 +49,7 @@ export async function openSocket(path) {
   ws.accept();
   const inbox = [];
   let closedCode = null;
-  ws.addEventListener('message', (e) => inbox.push(JSON.parse(e.data)));
+  ws.addEventListener('message', (e) => { inbox.push(JSON.parse(e.data)); });
   ws.addEventListener('close', (e) => { closedCode = e.code; });
   const send = (m) => ws.send(JSON.stringify(m));
   const take = async (match) => {
