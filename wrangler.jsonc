@@ -1,0 +1,26 @@
+// 태권도 전광판 — Cloudflare Worker (tkd). 주소 tkd.gvcs.site(PRD Q20).
+// 계정 GVCSMG_ official(gvcs.site zone). 계정이 둘이라 비대화형 wrangler 는 CLOUDFLARE_ACCOUNT_ID 로 지정한다.
+// Durable Object(CourtRoom)·크론은 M3·M4 에서 더한다(docs/plans/2026-10-06-tkd-m1-m7.md).
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "tkd",
+  "main": "src/worker.js",
+  "compatibility_date": "2026-08-22",            // 테스트 풀(workerd)이 아는 날짜 — 풀이 올라가면 함께 올린다
+  "account_id": "<CLOUDFLARE_ACCOUNT_ID>",
+  "routes": [{ "pattern": "tkd.gvcs.site", "custom_domain": true }],
+  "workers_dev": false,
+  "preview_urls": false,
+  "dev": { "host": "localhost" },
+  "assets": { "directory": "./public" },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "tkd",
+      // 운영 D1 은 배포 때(M7) `wrangler d1 create tkd` 로 만들고 여기 id 를 바꾼다. 로컬 dev·시험은 이 id 의 로컬 사본을 쓴다.
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // 주소에 전광판 키가 들어가므로 자동 호출 로그를 남기지 않는다(PRD N-41).
+  "observability": { "enabled": false }
+}

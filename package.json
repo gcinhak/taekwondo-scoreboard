@@ -1,0 +1,17 @@
+{
+  "name": "gvcs-tkd-scoreboard-cf",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "test": "vitest run",
+    "test:cov": "vitest run --coverage"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-pool-workers": "^0.22.0",
+    "@vitest/coverage-istanbul": "^4.1.11",
+    "vitest": "^4.1.11",
+    "wrangler": "^4.144.0"
+  }
+}
