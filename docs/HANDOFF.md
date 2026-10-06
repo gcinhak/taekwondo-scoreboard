@@ -6,7 +6,7 @@
 ## 1. 지금 상태
 
 - PRD `docs/PRD.md` **v0.3 승인(2026-10-06).** 구현 계획 `docs/plans/2026-10-06-tkd-m1-m7.md`.
-- **M1~M4 끝, 커밋됨(main, 작업 트리 깨끗).** 배포 전(운영 D1·DO·도메인 없음). `npm test` 506건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
+- **M1~M4 끝, M5 Task 15·16 끝, 커밋됨(main).** 배포 전(운영 D1·DO·도메인 없음). `npm test` 532건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
   - M1 판정 핵심 `public/shared/`: `preset.js`, `timer.js`, `tally.js`, `judging.js`, `clock-sync.js`. M2 `public/shared/match.js`(경기 진행 리듀서).
   - M3 `src/court-room.js`(코트 DO — 내부 경로 `/connect`·`/join`·`/kick`·`/wipe`·`/queue`·`/summary`), `src/routes/join.js`, `public/shared/protocol.js`, `migrations/0001_init.sql`.
   - M4 대회 관리 API(모두 `/api/admin/*`, `currentAdmin` 통과 필수): `src/routes/{admin,admin-matches,admin-results,auth}.js`, `src/lib/{tournaments,preset-store,matches,results,cleanup,court-calls,audit,db}.js`, 공용 `public/shared/{csv,match-list,export}.js`. 경로 목록은 계획서 Task 12~14의 'API(구현)' 줄. 크론 매일 03:00 KST(D14).
@@ -14,6 +14,7 @@
 
 ## 2. 다음 세션이 할 일(순서대로)
 
+0. **M5 진행 상황(2026-10-06):** Task 15(화면 골격·연결 모듈)·Task 16(참여·부심 화면) 끝, 커밋됨. 다음은 **Task 17 운영자 콘솔** → Task 18 전광판 → Task 19 대회 관리 화면. 로컬 확인 방법: `.dev.vars`(합성 비밀, gitignore) + `npx wrangler d1 migrations apply tkd --local` + `npx wrangler dev --port 8787 --ip 127.0.0.1`, 시드·운영자 흉내 스크립트는 세션 scratchpad 에 있었다(`seed.mjs` — 관리자 쿠키를 `src/lib/session.js`로 서명해 대회·경기 생성, `op.mjs` — 운영자로 참여해 명령 전송). Chrome DevTools MCP 로 화면을 열어 확인했다.
 1. **M5 화면** — 계획서 M5 절. 전광판(F-20~F-29), 부심(F-40~F-48), 운영자 콘솔(F-50~F-66), 참여(F-10·F-11), **대회 관리 화면**(M4 API를 쓰는 화면: 대회 만들기·코트·프리셋 편집·발급과 인쇄용 한 장(QR — 형제 앱 `public/shared/qr.js` 복사)·CSV 가져오기 미리보기(`decodeCsv`→`parseCsv`→`/matches/import` `dryRun`)·현황(5초 간격)·결과 수정·내보내기·종료·삭제(두 번 확인 + 대회 이름)). HTML은 `src/pages/*.html`(요청별 CSP nonce — 형제 앱 `page()`), DOM은 `createElement`·`textContent`만(N-46).
    - 먼저 확인 시나리오(E 시험 대상 C 항목)를 적고 하나씩 통과시킨다. 시험 도구는 K6(M6에서 정함) — M5는 Chrome 헤드리스 스크린샷과 수동 점검.
 2. 그다음 M6(측정·보안·부하·종단) → M7(배포·현장). 계획서 각 절 참고.
