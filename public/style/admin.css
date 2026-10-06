@@ -32,6 +32,11 @@ label .hint { display: block; font-weight: 400; }
 label.check { display: flex; gap: 0.5rem; align-items: flex-start; font-weight: 400; }
 label.check input { width: auto; margin-top: 0.3rem; order: -1; }
 
+.tag { display: inline-block; margin-left: 0.4rem; padding: 0 0.4rem; border-radius: 4px; background: #eee; font-size: 0.8rem; font-weight: 700; }
+.admin-dialog:has(.preset-fields) { width: min(44rem, 94vw); }
+.preset-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+.preset-fields > label:first-child { grid-column: 1 / -1; }
+
 /* 발급 인쇄용 한 장(F-05) */
 .sheet { max-width: 60rem; margin: 0 auto; padding: 1rem; }
 .sheet-page { border: 1px solid var(--line); border-radius: var(--radius); padding: 1rem 1.25rem; margin: 1rem 0; }

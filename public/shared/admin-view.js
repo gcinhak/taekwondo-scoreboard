@@ -43,23 +43,23 @@ export function moveItem(list, index, delta) {
  * 프리셋 편집 칸(F-02, §5.6). path 는 규칙 값의 자리, scale 은 화면 단위 → 저장 단위(초 → ms).
  * kind: number(숫자), gap(빈칸이면 사용 안 함 — R-30), bool(체크), text(이름).
  */
-export const PRESET_FIELDS = Object.freeze([
-  { path: 'name', label: '이름', kind: 'text' },
-  { path: 'roundMs', label: '라운드 시간', unit: '초', scale: 1000, kind: 'number' },
-  { path: 'restMs', label: '휴식 시간', unit: '초', scale: 1000, kind: 'number' },
-  { path: 'kyeshiMs', label: '계시 시간', unit: '초', scale: 1000, kind: 'number' },
-  { path: 'pointGap', label: '점수차 승(비우면 사용 안 함)', unit: '점', scale: 1, kind: 'gap' },
-  { path: 'penaltyLimit', label: '감점 한도', unit: '개', scale: 1, kind: 'number' },
+export const PRESET_FIELDS = Object.freeze([   // hint 의 범위는 preset.js 의 검사 범위와 같다
+  { path: 'name', label: '이름', kind: 'text', hint: '40자까지, 같은 대회 안에서 겹치지 않게' },
+  { path: 'roundMs', label: '라운드 시간', unit: '초', scale: 1000, kind: 'number', hint: '30~180초, 10초 단위' },
+  { path: 'restMs', label: '휴식 시간', unit: '초', scale: 1000, kind: 'number', hint: '20~120초, 10초 단위' },
+  { path: 'kyeshiMs', label: '계시 시간', unit: '초', scale: 1000, kind: 'number', hint: '30~180초, 10초 단위' },
+  { path: 'pointGap', label: '점수차 승', unit: '점', scale: 1, kind: 'gap', hint: '5~30점, 비우면 사용 안 함' },
+  { path: 'penaltyLimit', label: '감점 한도', unit: '개', scale: 1, kind: 'number', hint: '3~10개' },
   { path: 'passiveTwoPoints', label: '마지막 10초 2점 규정', kind: 'bool' },
-  { path: 'points.punch', label: '주먹', unit: '점', scale: 1, kind: 'number' },
-  { path: 'points.body', label: '몸통', unit: '점', scale: 1, kind: 'number' },
-  { path: 'points.head', label: '머리', unit: '점', scale: 1, kind: 'number' },
-  { path: 'points.turnMultiplier', label: '회전 배수', unit: '배', scale: 1, kind: 'number' },
-  { path: 'judges', label: '부심 수', unit: '명', scale: 1, kind: 'number' },
-  { path: 'quorum', label: '정족수', unit: '명', scale: 1, kind: 'number' },
-  { path: 'windowMs', label: '판정 인정 창', unit: '초', scale: 1000, kind: 'number' },
-  { path: 'turnWindowMs', label: '회전 인정 창', unit: '초', scale: 1000, kind: 'number' },
-  { path: 'repeatMs', label: '연속 입력 무시 간격', unit: '초', scale: 1000, kind: 'number' },
+  { path: 'points.punch', label: '주먹', unit: '점', scale: 1, kind: 'number', hint: '1~10점' },
+  { path: 'points.body', label: '몸통', unit: '점', scale: 1, kind: 'number', hint: '1~10점' },
+  { path: 'points.head', label: '머리', unit: '점', scale: 1, kind: 'number', hint: '1~10점' },
+  { path: 'points.turnMultiplier', label: '회전 배수', unit: '배', scale: 1, kind: 'number', hint: '1~3배' },
+  { path: 'judges', label: '부심 수', unit: '명', scale: 1, kind: 'number', hint: '2~4명' },
+  { path: 'quorum', label: '정족수', unit: '명', scale: 1, kind: 'number', hint: '과반 이상, 부심 수 이하' },
+  { path: 'windowMs', label: '판정 인정 창', unit: '초', scale: 1000, kind: 'number', hint: '0.5~2초, 0.1초 단위' },
+  { path: 'turnWindowMs', label: '회전 인정 창', unit: '초', scale: 1000, kind: 'number', hint: '1~3초, 0.1초 단위' },
+  { path: 'repeatMs', label: '연속 입력 무시 간격', unit: '초', scale: 1000, kind: 'number', hint: '0.15~1초, 0.05초 단위' },
 ]);
 
 const getPath = (obj, path) => path.split('.').reduce((v, key) => v?.[key], obj);
