@@ -1,13 +1,13 @@
 # 세션 인계 — 2026-10-06(세 번째 구현 세션 끝)
 
-새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(M6·M7 절, 끝의 '구현 결정' K1~K21) 순서로 읽고 시작합니다.
-**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 0번(M6 Task 20 측정·진단)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
+새 세션은 이 문서 → `CLAUDE.md` → 계획서 `docs/plans/2026-10-06-tkd-m1-m7.md`(M6·M7 절, 끝의 '구현 결정' K1~K22) 순서로 읽고 시작합니다.
+**사용자에게는 한국어로 답합니다**(`~/.claude/CLAUDE.md`). 세션 시작 때 "2절 0번(M6 Task 21 보안 점검)부터 한다"고 한 줄로 알리고 바로 진행합니다 — 사용자는 "이어서 진행"을 원한다.
 **사용자 요청(2026-10-06):** 대화가 80% 이상 차면 새 세션에서 이어 갈 수 있게 정리(커밋·이 문서 갱신)하고 알린다.
 
 ## 1. 지금 상태
 
 - PRD `docs/PRD.md` **v0.3 승인(2026-10-06).** 구현 계획 `docs/plans/2026-10-06-tkd-m1-m7.md`.
-- **M1~M5 끝(M5 리뷰 반영까지), 커밋됨(main).** 배포 전(운영 D1·DO·도메인 없음). `npm test` 575건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
+- **M1~M5 끝, M6 Task 20 끝, 커밋됨(main).** 로컬 D1 에 이전 `0002_metrics.sql` 적용 필요(`npx wrangler d1 migrations apply tkd --local`). 배포 전(운영 D1·DO·도메인 없음). `npm test` 591건 통과(약 1분 — 통합 시험이 실제 WebSocket·실제 시간을 쓴다).
   - M5 화면: `public/js/`(`home`·`judge*`·`operator*`·`board*`·`admin*`·`qr-node`·`conn`·`dom`·`tokens`), `public/style/`, `src/pages/*.html`. 화면 쪽 순수 로직은 `public/shared/`(`display.js`·`board-alerts.js`·`admin-view.js`·`qr.js` 등)에 두고 시험한다 — `public/js` 는 브라우저 확인.
   - 대회 관리 화면(`/admin`)의 구조는 계획서 Task 19 줄. 로컬 확인은 아래 '로컬 확인 방법'의 합성 관리자 세션으로.
   - M1 판정 핵심 `public/shared/`: `preset.js`, `timer.js`, `tally.js`, `judging.js`, `clock-sync.js`. M2 `public/shared/match.js`(경기 진행 리듀서).
@@ -17,7 +17,7 @@
 
 ## 2. 다음 세션이 할 일(순서대로)
 
-0. **M6(측정·보안·부하·종단).** M5는 끝(리뷰 반영까지). M6 은 계획서에 Task 20~24 로 나눠 적었다(Task 20 측정·진단 F-74·F-64 → 21 보안 S → 22 부하 P → 23 종단 E(도구 K6 — 사용자 확인 대기, 제안은 Playwright 개발 의존성) → 24 커버리지·남은 LOW). Task 20 부터 — `public/shared/metrics.js` 시험을 먼저 쓴다.
+0. **M6(측정·보안·부하·종단).** M5는 끝. M6 은 계획서에 Task 20~24 로 나눠 적었고 **Task 20(측정·진단) 끝**(2026-10-06). 다음은 **Task 21 보안 점검**(`test/security.test.js` — C-92 권한 표 X 칸 전수, C-93 오류·로그에 이름·PIN·키 없음, C-94, C-95 정적 검사) → 22 부하 P → 23 종단 E(도구 K6 — 사용자 확인 대기, 제안은 Playwright 개발 의존성) → 24 커버리지·남은 LOW.
    - **M5 리뷰에서 남긴 LOW(M6 에서 함께):** 부심·운영자 `#app` 의 `aria-live` 가 patch 마다 화면 전체를 다시 읽게 함(화면 전체 다시 그리기 — 대회 관리 화면은 뺐다), `judge.js`·`operator.js` 의 참여 흐름·표 중복, 운영자 '이 기기에서 나가기'(토큰 폐기 — F-13 요구는 아님), `conn.js` 재접속·ack 로직을 순수 모듈로 떼어 시험(L8), C-76 시험에 프리셋 유지·중복 id 사례.
    - **관리 화면 로컬 확인:** 클라이언트 ID가 없으므로 `node --input-type=module -e "import { signSession } from './src/lib/session.js'; console.log(await signSession('boot@gvcs-mg.org', '<.dev.vars 의 SESSION_SECRET>', 7200));"`로 합성 세션 값을 만들어 `/admin` 페이지에서 `document.cookie = '__Host-tkd_session=<값>; Path=/; Secure; SameSite=Lax'` 로 넣고 새로 고친다(127.0.0.1 에서도 붙는다). 모듈은 캐시되므로 코드를 고친 뒤에는 캐시를 무시하고 새로 고친다.
    - **로컬 확인 방법:** `.dev.vars`(합성 비밀 — gitignore, 없으면 만든다: `PIN_SECRET`·`SESSION_SECRET` 32자 이상, `ADMIN_EMAILS=boot@gvcs-mg.org`, 세션 비밀은 `scripts/dev/seed.mjs` 안의 값과 같게) → `npx wrangler d1 migrations apply tkd --local` → `npx wrangler dev --port 8787 --ip 127.0.0.1`(백그라운드) → `node scripts/dev/seed.mjs`(합성 대회·경기, 코드·PIN 출력) → `node scripts/dev/op.mjs '[{"type":"load","matchId":"101"},{"type":"start"}]' 30`(운영자 흉내, 끝나도 프로세스가 남으면 `pkill -f op.mjs`). 화면은 Chrome DevTools MCP 로 연다(부심 844×390, 운영자 1366×768, 전광판 1280×720). 정족수 2를 채우려면 부심 화면을 두 개(`isolatedContext` 를 달리) 연다.
@@ -25,7 +25,7 @@
 
 ## 3. 사용자에게 받을 것·확인 대기
 
-- **구현 결정 K1~K21**(계획서 끝) 확인 — K17(내장 프리셋 보호·코드 글자·두 PIN 다르게), K18(경기 목록 CSV 규칙), K19(결과 수정·수기 입력·종료·삭제, 알려진 한계 하나), K20(화면 주소 — 목록에 빠져 있던 것을 적음), K21(운영자의 경기 정보 수정·번외 경기 — 번외는 대기 목록 맨 앞, 프리셋을 바꾸면 부심 설정도 새 값으로). 답이 없으면 그대로 진행.
+- **구현 결정 K1~K22**(계획서 끝) 확인 — K17(내장 프리셋 보호·코드 글자·두 PIN 다르게), K18(경기 목록 CSV 규칙), K19(결과 수정·수기 입력·종료·삭제, 알려진 한계 하나), K20(화면 주소 — 목록에 빠져 있던 것을 적음), K21(운영자의 경기 정보 수정·번외 경기 — 번외는 대기 목록 맨 앞, 프리셋을 바꾸면 부심 설정도 새 값으로), K22(측정 기록의 범위 — 서버가 잴 수 있는 구간만, 전광판까지는 M7 실측), K6 제안(화면 종단 시험 도구 — Playwright 개발 의존성). 답이 없으면 그대로 진행.
 - **Google OAuth 클라이언트 ID — 받음(2026-10-06, GCP GVCSMG official `tkd_scoreboard`, `wrangler.jsonc` 에 넣음).** 처음 확인 때 로컬(`http://localhost:8787`)에서 GIS 가 "origin is not allowed" 로 거절 — 승인된 JavaScript 원본 반영(몇 분~몇 시간)을 기다리거나 원본 목록을 확인한다. 로컬에서 실제 계정으로 들어가려면 `.dev.vars` 의 `ADMIN_EMAILS` 에 그 계정을 더한다(지금은 합성 boot@ 만). 형제 앱처럼 GCP GVCSMG official에 새 웹 클라이언트(승인 원본 `https://tkd.gvcs.site`·`http://localhost:8787`)를 만들어 받는다. 사용자 수작업. M5 대회 관리 화면을 실제로 띄워 보려면 필요(시험은 합성 서명 토큰으로 진행 가능).
 - PRD §14.2(대회 준비 때 정할 4건)·§14.3(현장 실측)은 구현을 막지 않는다.
 
