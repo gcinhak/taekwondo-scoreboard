@@ -18,8 +18,10 @@
   "vars": {
     "ALLOWED_DOMAIN": "gvcs-mg.org",
     "ADMIN_EMAILS": "admin@example.org",          // 부트스트랩 관리자
-    // Google OAuth 웹 클라이언트 ID — 아직 받지 않았다(HANDOFF 3절). 비어 있으면 로그인은 500 으로 닫힌다.
-    "GOOGLE_CLIENT_ID": ""
+    // Google OAuth 웹 클라이언트 ID(공개값 — 페이지에도 들어간다). GCP 'GVCSMG official' 프로젝트의 'tkd_scoreboard' 클라이언트,
+    // 승인된 JavaScript 원본 https://tkd.gvcs.site · http://localhost:8787 · http://localhost(로컬은 127.0.0.1 이 아니라 localhost 로 연다).
+    // 보안 비밀번호는 쓰지 않는다(ID 토큰만 검사). 비어 있으면 로그인은 500 으로 닫힌다.
+    "GOOGLE_CLIENT_ID": "<GOOGLE_CLIENT_ID>"
   },
   "d1_databases": [
     {
