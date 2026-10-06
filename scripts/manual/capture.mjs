@@ -1,0 +1,216 @@
+// 사용자 매뉴얼 캡처(docs/MANUAL.md) — 로컬 wrangler dev 위에서 '2026-1 TEST' 대회를 화면으로 만들고 경기 하나를 끝까지 진행하며
+// 화면마다 docs/manual/*.png 로 찍는다. 다시 찍을 때도 이 스크립트를 그대로 돌린다(화면이 바뀌면 매뉴얼 사진도 같이 바꾼다).
+// 선수 이름은 합성 값만 쓴다(N-45). 캡처에 찍히는 PIN·전광판 링크는 로컬 값이라 운영에서는 통하지 않는다.
+//
+// 준비: .dev.vars(SESSION_SECRET, ADMIN_EMAILS 에 boot@gvcs-mg.org) → npm run migrate:local → npx wrangler dev --port 8787
+// 실행: node scripts/manual/capture.mjs [--base http://localhost:8787]
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { parseArgs } from 'node:util';
+import { chromium } from '@playwright/test';
+import { signSession } from '../../src/lib/session.js';
+
+const { values: opts } = parseArgs({ options: { base: { type: 'string', default: 'http://localhost:8787' } } });
+const BASE = opts.base.replace(/\/$/, '');
+const OUT = new URL('../../docs/manual/', import.meta.url);
+const TOURNAMENT = '2026-1 TEST';
+const VIEWPORT = Object.freeze({
+  admin: { width: 1280, height: 860 }, operator: { width: 1366, height: 768 }, board: { width: 1280, height: 720 },
+  judge: { width: 844, height: 390 }, home: { width: 390, height: 760 },
+});
+// 합성 경기 목록 — 2코트, 다음 라운드(결승)는 선수 칸을 비워 둔다(앞 경기 승자를 사람이 채운다 — F-04)
+const CSV_ROWS = [
+  ['경기 번호', '코트', '부문', '청 이름', '청 소속', '홍 이름', '홍 소속', '프리셋'],
+  ['', '1코트', '남자 중등부 -45kg', '합성 청1', '가상중학교', '합성 홍1', '가상체육관', ''],
+  ['', '1코트', '남자 중등부 -45kg', '합성 청2', '가상중학교', '합성 홍2', '가상도장', ''],
+  ['', '1코트', '남자 중등부 -45kg 결승', '', '', '', '', ''],
+  ['', '2코트', '여자 고등부 -49kg', '합성 청3', '가상고등학교', '합성 홍3', '가상체육관', 'KTA 2026'],
+  ['', '2코트', '여자 고등부 -49kg', '합성 청4', '가상고등학교', '합성 홍4', '가상도장', 'KTA 2026'],
+];
+
+mkdirSync(OUT, { recursive: true });
+const shot = async (page, name, options = {}) => {
+  await page.waitForTimeout(400);   // 강조·글자 바뀜이 가라앉게
+  await page.screenshot({ path: new URL(`${name}.png`, OUT).pathname, ...options });
+  console.log('찍음', name);
+};
+
+async function sessionValue() {
+  const vars = readFileSync(new URL('../../.dev.vars', import.meta.url), 'utf8');
+  const secret = /^SESSION_SECRET=(.+)$/m.exec(vars)?.[1]?.trim();
+  if (!secret) throw new Error('.dev.vars 에 SESSION_SECRET 이 없습니다.');
+  return signSession('boot@gvcs-mg.org', secret, 3_600);
+}
+
+async function newPage(browser, role) {
+  const context = await browser.newContext({ viewport: VIEWPORT[role], deviceScaleFactor: 1, locale: 'ko-KR' });
+  const page = await context.newPage();
+  page.on('pageerror', (err) => console.error(`[${role}] 화면 오류:`, err.message));
+  return page;
+}
+
+/** 대회 관리 — 로그인 화면, 목록, 새 대회, 접속 정보 발급, 코트·프리셋 탭, CSV 가져오기, 경기 목록. */
+async function adminSetup(browser) {
+  const login = await newPage(browser, 'admin');
+  await login.goto(`${BASE}/admin`);
+  await shot(login, 'a01-login');
+  await login.context().close();
+
+  const admin = await newPage(browser, 'admin');
+  await admin.goto(`${BASE}/`);
+  const cookie = await sessionValue();
+  await admin.evaluate((v) => { document.cookie = `__Host-tkd_session=${v}; Path=/; Secure; SameSite=Lax`; }, cookie);
+  await admin.goto(`${BASE}/admin`);
+  await admin.getByRole('button', { name: '새 대회' }).waitFor();
+  await shot(admin, 'a02-list');
+
+  await admin.getByRole('button', { name: '새 대회' }).click();
+  await admin.getByLabel('대회 이름').fill(TOURNAMENT);
+  await shot(admin, 'a03-new');
+  const created = admin.waitForResponse((r) => r.url().endsWith('/api/admin/tournaments') && r.request().method() === 'POST');
+  await admin.getByRole('button', { name: '만들기' }).click();
+  const { tournament, courts } = await (await created).json();
+  await admin.getByText('✂ 여기서 잘라 아래는 운영자에게만 주십시오').first().waitFor();
+  await shot(admin, 'a04-issue-sheet', { fullPage: true });
+  await admin.getByRole('button', { name: '닫기' }).click();
+  await shot(admin, 'a05-courts');
+
+  await admin.goto(`${BASE}/admin#/t/${tournament.id}/presets`);
+  await admin.getByRole('button', { name: /복사해 만들기$/ }).first().waitFor();
+  await shot(admin, 'a06-presets');
+
+  await admin.goto(`${BASE}/admin#/t/${tournament.id}/matches`);
+  await admin.getByRole('button', { name: '경기 추가' }).click();
+  await shot(admin, 'a07-match-add');
+  await admin.getByRole('button', { name: '취소' }).click();
+
+  const csvPath = new URL('2026-1-TEST-경기목록.csv', OUT).pathname;
+  writeFileSync(csvPath, `﻿${CSV_ROWS.map((r) => r.join(',')).join('\r\n')}\r\n`);
+  await admin.getByText('CSV 로 한꺼번에 넣기').click();
+  await admin.getByLabel('CSV 파일 고르기').setInputFiles(csvPath);
+  await admin.getByRole('button', { name: /경기 넣기$/ }).waitFor();
+  await shot(admin, 'a08-csv-preview', { fullPage: true });
+  await admin.getByRole('button', { name: /경기 넣기$/ }).click();
+  await admin.getByRole('button', { name: /^제101경기 고치기$/ }).waitFor();
+  await shot(admin, 'a09-matches', { fullPage: true });
+  return { admin, tournament, court: courts[0] };
+}
+
+async function joinWithPin(page, path, pin) {
+  await page.goto(`${BASE}${path}`);
+  await page.locator('#pin').waitFor();
+  await page.locator('#pin').fill(pin);
+}
+
+/** 코트 1 — 첫 화면, 전광판, 운영자, 부심 셋으로 경기 하나를 끝까지. */
+async function runCourt(browser, court) {
+  const home = await newPage(browser, 'home');
+  await home.goto(`${BASE}/`);
+  await shot(home, 'h01-home');
+
+  const board = await newPage(browser, 'board');
+  await board.goto(`${BASE}/b/${court.boardKey}`);
+  await board.getByRole('button', { name: '시작' }).waitFor();
+  await shot(board, 'b01-start');
+  await board.getByRole('button', { name: '시작' }).click();
+  await board.locator('.overlay.idle').waitFor();
+  await shot(board, 'b02-idle');
+
+  const op = await newPage(browser, 'operator');
+  await joinWithPin(op, `/op/${court.code}`, court.operatorPin);
+  await shot(op, 'o01-join');
+  await op.getByRole('button', { name: '참여' }).click();
+  await op.getByRole('region', { name: '시계' }).waitFor();
+
+  const judges = [];
+  for (const seat of [1, 2, 3]) {
+    const j = await newPage(browser, 'judge');
+    await joinWithPin(j, `/c/${court.code}`, court.judgePin);
+    if (seat === 1) await shot(j, 'j01-join');
+    await j.getByRole('button', { name: '참여' }).click();
+    await j.getByRole('button', { name: new RegExp(`^부심 ${seat} — `) }).waitFor();
+    if (seat === 2) await shot(j, 'j02-seat');
+    await j.getByRole('button', { name: new RegExp(`^부심 ${seat} — `) }).click();
+    await j.locator('.seat-badge').getByText(`부심 ${seat}`).waitFor();
+    judges.push(j);
+  }
+  const [j1, j2] = judges;
+  await j1.getByRole('button', { name: '몸통' }).click();   // 시험 입력(F-16)
+  await j1.locator('.test-result').getByText(/전송됨/).waitFor();
+  await shot(j1, 'j03-wait');
+  await op.waitForTimeout(300);
+  await shot(op, 'o02-console-idle');
+
+  await op.getByRole('button', { name: '제101경기 불러오기' }).click();
+  await board.locator('.centre .number').getByText('제101경기').waitFor();
+  await shot(board, 'b03-ready');
+  await op.locator('body').press('Space');
+  await board.locator('.centre .clock.running').waitFor();
+  await j1.getByRole('button', { name: '청 몸통' }).click();
+  await j2.getByRole('button', { name: '청 몸통' }).click();
+  await j1.getByRole('button', { name: '홍 머리' }).click();
+  await j2.getByRole('button', { name: '홍 머리' }).click();
+  await board.locator('.side.hong .score').getByText('3').waitFor();
+  await shot(j1, 'j04-pad');
+  await op.locator('body').press('KeyQ');
+  await board.locator('.side.chung .foot').getByText('감점 1').waitFor();
+  await board.waitForTimeout(1_000);   // 강조가 끝난 화면
+  await shot(board, 'b04-running');
+  await shot(op, 'o03-console-running');
+
+  await j1.getByRole('button', { name: '설정' }).click();
+  await shot(j1, 'j05-settings');
+  await j1.getByRole('button', { name: '닫기' }).click();
+
+  // 라운드 끝 — 정지, 보정으로 1초, 시작 → 제시 승자 확정
+  await op.locator('body').press('Space');
+  await op.getByRole('button', { name: '보정…' }).click();
+  await shot(op, 'o04-adjust');
+  await op.getByRole('dialog').getByRole('textbox').fill('0:01');
+  await op.getByRole('dialog').getByRole('button', { name: '확인' }).click();
+  await op.locator('body').press('Space');
+  await op.getByRole('button', { name: /^확정\s+\[Enter\]$/ }).waitFor({ timeout: 10_000 });
+  await shot(op, 'o05-round-end');
+  await op.locator('body').press('Enter');
+  await board.locator('.overlay.rest').waitFor();
+  await shot(board, 'b05-rest');
+
+  // 경기 결과 — 2선승이 아닌 결과 유형으로 확정(주심직권승)
+  await op.getByRole('button', { name: '휴식 건너뛰기' }).click();
+  await op.getByRole('button', { name: '다른 결과 입력…' }).click();
+  const dialog = op.getByRole('dialog');
+  await dialog.getByRole('combobox', { name: '결과 유형' }).selectOption('RSC');
+  await dialog.getByRole('combobox', { name: '승자' }).selectOption('hong');
+  await dialog.getByRole('textbox', { name: '메모(선택)' }).fill('합성 메모 — 주심 선언');
+  await shot(op, 'o06-result');
+  await dialog.getByRole('button', { name: '확인' }).click();
+  await board.locator('.overlay.final').waitFor();
+  await shot(board, 'b06-final');
+  await op.getByText('진단', { exact: true }).click();
+  await shot(op, 'o07-final', { fullPage: true });
+  return { op, board, judges };
+}
+
+/** 대회 중·뒤의 관리 화면 — 현황, 결과 고치기, 대회 탭(내보내기·종료·삭제). */
+async function adminAfter(admin, tournament) {
+  await admin.goto(`${BASE}/admin#/t/${tournament.id}/status`);
+  await admin.getByRole('heading', { name: TOURNAMENT }).waitFor();
+  await admin.waitForTimeout(1_500);
+  await shot(admin, 'a10-status', { fullPage: true });
+  await admin.goto(`${BASE}/admin#/t/${tournament.id}/matches`);
+  await admin.getByRole('button', { name: '제101경기 결과 고치기' }).click();
+  await shot(admin, 'a11-result-edit');
+  await admin.getByRole('button', { name: '취소' }).click();
+  await admin.goto(`${BASE}/admin#/t/${tournament.id}/manage`);
+  await admin.getByRole('button', { name: '대회 삭제…' }).waitFor();
+  await shot(admin, 'a12-manage', { fullPage: true });
+}
+
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+try {
+  const { admin, tournament, court } = await adminSetup(browser);
+  await runCourt(browser, court);
+  await adminAfter(admin, tournament);
+  console.log(`끝 — 대회 '${TOURNAMENT}'(id ${tournament.id})는 로컬 D1 에 남겨 둔다.`);
+} finally {
+  await browser.close();
+}
