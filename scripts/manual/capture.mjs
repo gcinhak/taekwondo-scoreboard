@@ -5,6 +5,7 @@
 // 준비: .dev.vars(SESSION_SECRET, ADMIN_EMAILS 에 boot@gvcs-mg.org) → npm run migrate:local → npx wrangler dev --port 8787
 // 실행: node scripts/manual/capture.mjs [--base http://localhost:8787]
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { signSession } from '../../src/lib/session.js';
@@ -30,7 +31,7 @@ const CSV_ROWS = [
 mkdirSync(OUT, { recursive: true });
 const shot = async (page, name, options = {}) => {
   await page.waitForTimeout(400);   // 강조·글자 바뀜이 가라앉게
-  await page.screenshot({ path: new URL(`${name}.png`, OUT).pathname, ...options });
+  await page.screenshot({ path: fileURLToPath(new URL(`${name}.png`, OUT)), ...options });
   console.log('찍음', name);
 };
 
@@ -83,7 +84,7 @@ async function adminSetup(browser) {
   await shot(admin, 'a07-match-add');
   await admin.getByRole('button', { name: '취소' }).click();
 
-  const csvPath = new URL('2026-1-TEST-경기목록.csv', OUT).pathname;
+  const csvPath = fileURLToPath(new URL('2026-1-TEST-matches.csv', OUT));
   writeFileSync(csvPath, `﻿${CSV_ROWS.map((r) => r.join(',')).join('\r\n')}\r\n`);
   await admin.getByText('CSV 로 한꺼번에 넣기').click();
   await admin.getByLabel('CSV 파일 고르기').setInputFiles(csvPath);

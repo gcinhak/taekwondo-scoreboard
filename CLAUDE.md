@@ -30,6 +30,7 @@
 | 경로 | 내용 |
 |---|---|
 | `docs/HANDOFF.md` | 세션 인계 — 새 세션은 이것부터 |
+| `docs/MANUAL.md` | 사용자 매뉴얼(관리자·전광판·운영자·부심, 사진 `docs/manual/` — 다시 찍기 `node scripts/manual/capture.mjs`) |
 | `docs/plans/2026-10-06-tkd-m1-m7.md` | 구현 계획 — 아키텍처, 제약, 마일스톤 M1~M7, 구현 결정 K1~K6 |
 | `docs/PRD.md` | 요구사항. 번호 체계: Q(질문 결정), D(기본값), R(규칙), T(시계), S(동기화), J(다중 심판 판정), F(기능, [MVP]/[이후]), N(비기능), C(점검 사항), TC(시험 사례) |
 | `docs/research/wt-rules-research.md` | WT 2026-06-01 현행 규칙 검증 — 조항 번호·쪽수·원문 인용, KTA와의 차이, 문서 안의 불일치 |
