@@ -96,9 +96,64 @@ table.list td.actions button { min-height: 2rem; padding: 0.2rem 0.6rem; font-si
 label .hint { display: block; font-weight: 400; margin-top: 0.2rem; }
 label.check { display: flex; gap: 0.5rem; align-items: flex-start; font-weight: 400; }
 label.check input { width: auto; margin-top: 0.3rem; order: -1; }
-.admin-dialog:has(.preset-fields) { width: min(44rem, 94vw); }
-.preset-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
-.preset-fields > label:first-child { grid-column: 1 / -1; }
+
+/* 규칙 만들기·고치기 창(F-02) — 이름 아래에 묶음(fieldset)마다 한 줄 네 칸. 칸은 이름표 · 단위가 붙은 입력칸 · 범위 세 줄이고,
+   한 줄의 칸들은 subgrid 로 세 줄의 높이를 맞춘다(이름표가 접혀도 입력칸이 어긋나지 않게). 아래 칸(오류 문구 + 단추)은 창에 붙어 있어
+   창이 스크롤돼도 늘 보인다. 고칠 칸은 빨강(aria-invalid), 원래 값과 다른 칸은 '바뀜'. */
+.admin-dialog.rule-dialog { width: min(50rem, 94vw); padding-bottom: 0; scroll-padding-bottom: 9rem; }   /* Tab 으로 옮긴 칸이 붙은 아래 칸(오류 문구가 두 줄일 때 약 140px)에 가리지 않게 */
+.rule-dialog .intro { margin: 0; }
+.rule-form { display: grid; gap: 1.15rem; margin-top: 1rem; }
+.rule-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+.rule-group legend { padding: 0; margin-bottom: 0.5rem; font-size: 0.95rem; font-weight: 700; }
+.legend-note { margin-left: 0.3rem; font-size: 0.8rem; font-weight: 500; color: var(--muted); }
+.rule-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); gap: 0.8rem 1rem; }
+.rule-field { display: grid; align-content: start; row-gap: 0.3rem; min-width: 0; }
+.rule-grid > .rule-field { grid-row: span 3; grid-template-rows: subgrid; }
+.rule-grid > .kind-bool { grid-column: span 2; }
+.rule-grid > [data-field="windowMs"] { grid-column-start: 1; }   /* 부심 판정 — 사람(부심 수·인정 인원)과 시간(인정 시간들)을 줄로 나눈다 */
+.rule-form > .kind-text { max-width: 30rem; }
+.admin-dialog .rule-field label { margin: 0; font-size: 0.85rem; font-weight: 600; }
+.rule-field .hint { margin: 0; font-size: 0.78rem; line-height: 1.4; word-break: keep-all; }
+.with-unit { position: relative; display: flex; }
+.with-unit input { flex: 1 1 auto; min-width: 0; font-variant-numeric: tabular-nums; }
+.with-unit:has(.unit) input { border-radius: 8px 0 0 8px; }
+.with-unit .unit {
+  display: grid; place-items: center; flex: none; min-width: 2.4rem; padding: 0 0.55rem; border: 1px solid var(--line-strong); border-left: 0;
+  border-radius: 0 8px 8px 0; background: var(--panel-2); color: var(--muted); font-size: 0.85rem; font-weight: 600;
+}
+.rule-field.kind-text input { font-size: 1.02rem; font-weight: 600; }
+.admin-dialog label.check-box {
+  display: flex; align-items: center; gap: 0.6rem; margin: 0; padding: 0.45rem 0.75rem; border: 1px solid var(--line-strong); border-radius: 8px;
+  background: #fff; font-size: 0.9rem; font-weight: 600; cursor: pointer;
+}
+.check-box input { flex: none; width: 1.1rem; height: 1.1rem; margin: 0; padding: 0; accent-color: var(--ink); }
+.check-box:has(input:checked) { border-color: var(--ink); background: var(--panel-2); }
+.check-box:has(input:focus-visible) { outline: 2px solid var(--focus); outline-offset: 1px; }
+/* 바뀐 칸 — 입력칸 안 오른쪽(단위 앞)에 '바뀜', 테두리는 파랑. 읽기 프로그램에는 감춘다(값 자체가 읽힌다) */
+.changed-mark { display: none; }
+.rule-field.changed .changed-mark {
+  display: inline-flex; align-items: center; padding: 0 0.45rem; border-radius: 999px; background: var(--info-bg); color: var(--info-ink);
+  font-size: 0.72rem; font-weight: 700; line-height: 1.6; white-space: nowrap; pointer-events: none;
+}
+.with-unit .changed-mark { position: absolute; top: 50%; right: 2.85rem; transform: translateY(-50%); }
+.check-box .changed-mark { margin-left: auto; }
+.rule-field.changed input:not([type="checkbox"]), .rule-field.changed .unit, .rule-field.changed .check-box { border-color: var(--info-ink); }
+/* 고칠 칸 — 빨간 테두리·이름표·범위(바뀐 칸 표시보다 앞선다) */
+.rule-field.invalid label, .rule-field.invalid .hint { color: var(--bad-ink); }
+.rule-field.invalid .hint { font-weight: 600; }
+.rule-field.invalid input:not([type="checkbox"]) { border-color: var(--bad-ink); background: #fff8f7; }
+.rule-field.invalid .unit { border-color: var(--bad-ink); background: var(--bad-bg); color: var(--bad-ink); }
+.group-help { margin-top: 0.6rem; font-size: 0.82rem; color: var(--muted); }
+.group-help summary { width: max-content; cursor: pointer; font-weight: 600; }
+.group-help summary:hover { color: var(--ink); }
+.group-help ul { display: grid; gap: 0.2rem; margin: 0.45rem 0 0; padding-left: 1.1rem; word-break: keep-all; }
+.rule-dialog .dialog-foot {
+  position: sticky; bottom: 0; z-index: 2; margin: 1.25rem -1.6rem 0; padding: 0.85rem 1.6rem 1.1rem;
+  background: var(--panel); border-top: 1px solid var(--line); box-shadow: 0 -8px 16px -12px rgba(16, 20, 28, 0.35);
+}
+.rule-dialog .dialog-foot .error { margin: 0 0 0.7rem; padding: 0.5rem 0.75rem; border-radius: 8px; background: var(--bad-bg); color: var(--bad-ink); font-size: 0.9rem; }
+.rule-dialog .dialog-foot .error:empty { display: none; }
+.rule-dialog .dialog-actions { margin-top: 0; }
 
 /* 규칙 탭 머리 — 안내 글과 [규칙 만들기] */
 .tab-head { align-items: flex-start; gap: 0.75rem 1.5rem; margin-bottom: 0.9rem; }
@@ -113,6 +168,15 @@ label.check input { width: auto; margin-top: 0.3rem; order: -1; }
 .choice-text { display: grid; gap: 0.15rem; min-width: 0; }
 .choice-text strong { font-size: 1rem; }
 .choice-text .hint { font-size: 0.82rem; }
+/* 공식 규칙의 주요 값 꼬리표 — 기본 규칙과 다른 값은 노란 바탕·굵게(글로도 '강조한 값이 … 다릅니다').
+   이름은 rule-fact — 접속 안내지 조각의 .fact(display: contents)와 섞이면 PIN·주소 글자에 꼬리표 색·줄바꿈 막음이 내려간다. */
+.admin-dialog.rule-start { width: min(38rem, 94vw); }
+.choice-desc { display: grid; gap: 0.4rem; margin-top: 0.2rem; }
+.rule-facts { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.rule-fact { padding: 0 0.5rem; border: 1px solid var(--line); border-radius: 999px; background: var(--panel-2); color: var(--muted); font-size: 0.8rem; font-weight: 600; line-height: 1.7; white-space: nowrap; }
+.choice:has(input:checked) .rule-fact { background: #fff; }
+.rule-fact.differs, .choice:has(input:checked) .rule-fact.differs { border-color: #e2c25e; background: var(--warn-bg); color: var(--warn-ink); font-weight: 800; }
+.choice-text .diff-note { font-size: 0.78rem; }
 .pair-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
 .admin-dialog:has(.rounds-edit) { width: min(46rem, 96vw); }
 .rounds-edit { width: 100%; border-collapse: collapse; margin-top: 0.75rem; }
@@ -184,6 +248,7 @@ table.status tr.unknown td { color: var(--muted); }
   .wide { padding: 1rem 0.75rem 2rem; }
   .tab-body, .panel { padding: 0.9rem; border-radius: 10px; }
   .page-head h2 { font-size: 1.35rem; }
+  .rule-grid > .kind-bool { grid-column: 1 / -1; }   /* 한 줄에 한 칸뿐이면 두 칸 너비가 넘친다 */
   .sheet-page { padding: 0.25rem 1rem; }
   .slip-body { grid-template-columns: 1fr; gap: 0.75rem; }
 }

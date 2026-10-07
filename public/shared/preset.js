@@ -61,9 +61,12 @@ const GAP_RANGE = [5, 30];
 
 const inRange = (v, [min, max, step = 1]) => Number.isInteger(v) && v >= min && v <= max && v % step === 0;
 
+/** 기술 하나(punch·body·head·turnMultiplier)의 점수가 범위 안인지 — 검사 오류는 'points' 하나라서 편집 창이 어느 칸인지 가릴 때 쓴다. */
+export const pointInRange = (key, value) => Object.hasOwn(POINT_RANGES, key) && inRange(value, POINT_RANGES[key]);
+
 function checkPoints(points) {
   if (!points || typeof points !== 'object') return false;
-  return Object.entries(POINT_RANGES).every(([key, range]) => inRange(points[key], range));
+  return Object.keys(POINT_RANGES).every((key) => pointInRange(key, points[key]));
 }
 
 function collectErrors(p, name) {

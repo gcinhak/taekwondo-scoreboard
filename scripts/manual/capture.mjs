@@ -81,6 +81,14 @@ async function adminSetup(browser) {
   await admin.getByRole('button', { name: '규칙 만들기' }).click();
   await admin.getByRole('radiogroup', { name: '시작할 값' }).waitFor();
   await shot(admin, 'a06-rule-start');
+  // 값 고치기 — WT 2026-06 값으로 이름을 적고 라운드·휴식 시간을 바꾼 모습(바뀐 칸에 '바뀜'). 창 전체가 보이게 잠시 키운다
+  await admin.getByRole('button', { name: '다음' }).click();
+  await admin.locator('[data-path="name"]').fill('중등부 1분 30초');
+  await admin.locator('[data-path="roundMs"]').fill('90');
+  await admin.locator('[data-path="restMs"]').fill('30');
+  await admin.setViewportSize({ width: VIEWPORT.admin.width, height: 1100 });
+  await shot(admin, 'a06-rule-edit');
+  await admin.setViewportSize(VIEWPORT.admin);
   await admin.getByRole('button', { name: '취소' }).click();
 
   await admin.goto(`${BASE}/admin#/t/${tournament.id}/matches`);

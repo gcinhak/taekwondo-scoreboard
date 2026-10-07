@@ -10,7 +10,7 @@ const FULL_RULES = Object.freeze({
   'points.turnMultiplier': '2', judges: '3', quorum: '2', windowMs: '1', turnWindowMs: '2', repeatMs: '0.3',
 });
 
-test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지고, 처음부터는 빈 칸을 모두 채워야 만들어진다', async ({ browser }) => {
+test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지고(다른 값 강조·바뀐 칸 표시), 고칠 칸은 칸마다 알리며, 처음부터는 빈 칸을 모두 채워야 만들어진다', async ({ browser }) => {
   const errors = [];
   const { tournament } = await createTournament([]);
   const admin = await openAdmin(browser, errors);
@@ -19,22 +19,76 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   await expect(tabs).toHaveText(['코트', '규칙', '경기', '현황', '대회 종료']);   // 대회 관리 흐름 순서
   await expect(admin.locator('nav.tabs a[aria-current="page"]')).toHaveText('현황');
   await tabs.filter({ hasText: '규칙' }).click();
+  await admin.setViewportSize({ width: 1366, height: 657 });   // 1366×768 노트북에서 브라우저 틀을 뺀 높이 — 편집 창이 스크롤된다
 
-  // 공식 규칙 가져오기 — 기본 규칙(WT 2026-06)이 먼저 골라져 있다
+  // 공식 규칙 가져오기 — 기본 규칙(WT 2026-06)이 먼저 골라져 있고, 다른 공식 규칙은 기본과 다른 값을 강조한다
   await admin.getByRole('button', { name: '규칙 만들기' }).click();
   const choices = admin.getByRole('radiogroup', { name: '시작할 값' });
   await expect(choices.locator('label.choice strong')).toHaveText(['WT 2026-06 가져오기', 'KTA 2026 가져오기', '처음부터 만들기']);
   await expect(choices.getByRole('radio').first()).toBeChecked();
+  const cards = choices.locator('label.choice');
+  await expect(cards.nth(0).locator('.rule-fact')).toHaveCount(6);
+  await expect(cards.nth(0).locator('.rule-fact.differs')).toHaveCount(0);
+  await expect(cards.nth(1).locator('.rule-fact.differs')).toHaveText([/^점수차승 12점/, /^마지막 10초 소극 감점 2점 없음/]);
   await choices.getByText('KTA 2026 가져오기', { exact: true }).click();
   await admin.getByRole('button', { name: '다음' }).click();
   await expect(admin.getByRole('heading', { name: 'KTA 2026 값으로 규칙 만들기' })).toBeVisible();
+
+  // 편집 창 — 복사본 이름이 골라진 채로 열리고, 칸은 네 묶음. 만들기 단추는 스크롤하지 않아도 보인다
+  const dialog = admin.getByRole('dialog');
+  const name = admin.locator('[data-path="name"]');
+  await expect(name).toBeFocused();
+  expect(await name.evaluate((n) => [n.selectionStart, n.selectionEnd])).toEqual([0, 'KTA 2026 복사본'.length]);
+  await expect(dialog.locator('fieldset > legend')).toHaveText([/^경기 시간/, /^승패와 감점/, /^기술별 점수/, /^부심 판정/]);
+  await expect(dialog.getByRole('group', { name: '경기 시간' }).getByLabel('라운드 시간', { exact: true })).toHaveValue('120');
   await expect(admin.locator('[data-path="pointGap"]')).toHaveValue('12');
-  await admin.locator('[data-path="name"]').fill('합성 중등부 1분 30초');
+  const create = dialog.getByRole('button', { name: '만들기', exact: true });
+  await expect(create).toBeInViewport();
+
+  // 키보드(Tab)로 칸을 차례로 옮겨도 초점 칸이 아래 칸(오류·단추)에 가리지 않는다
+  const hiddenByFoot = [];
+  for (let i = 0; i < 16; i += 1) {
+    await admin.keyboard.press('Tab');
+    hiddenByFoot.push(await admin.evaluate(() => {
+      const node = document.activeElement;
+      const foot = node?.closest('dialog')?.querySelector('.dialog-foot');
+      return node?.dataset.path && foot && node.getBoundingClientRect().bottom > foot.getBoundingClientRect().top ? node.dataset.path : null;
+    }));
+  }
+  expect(hiddenByFoot.filter(Boolean)).toEqual([]);
+
+  // 바꾼 칸에는 '바뀜'(이름은 빼고)
+  await name.fill('합성 중등부 1분 30초');
   await admin.locator('[data-path="roundMs"]').fill('90');
-  await admin.getByRole('button', { name: '만들기', exact: true }).click();
+  await expect(dialog.locator('.rule-field.changed')).toHaveCount(1);
+  await expect(dialog.locator('.rule-field.changed [data-path]')).toHaveAttribute('data-path', 'roundMs');
+
+  // 범위를 벗어난 칸은 칸마다 표시하고 첫 칸으로 간다. 오류 문구도 창 아래에 늘 보인다
+  await admin.locator('[data-path="restMs"]').fill('15');
+  await admin.locator('[data-path="quorum"]').fill('1');
+  await create.click();
+  await expect(dialog.locator('.error')).toHaveText('빨갛게 표시한 칸을 고치십시오: 휴식 시간, 득점 인정 인원');
+  await expect(dialog.locator('.error')).toBeInViewport();
+  await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(2);
+  await expect(admin.locator('[data-path="restMs"]')).toBeFocused();
+  await admin.locator('[data-path="restMs"]').fill('60');   // 고치는 칸은 바로 표시가 풀린다
+  await expect(admin.locator('[data-path="restMs"]')).not.toHaveAttribute('aria-invalid', 'true');
+  await admin.locator('[data-path="quorum"]').fill('2');
+  await expect(dialog.locator('.error')).toHaveText('');   // 표시한 칸을 다 고치면 아래 문구도 지운다
+  await create.click();
   await expect(admin.getByRole('cell', { name: '합성 중등부 1분 30초', exact: true })).toBeVisible();
 
-  // 처음부터 — 모든 칸이 비어 있고, 빈 칸이 있으면 어느 칸인지 알린다
+  // 같은 이름은 서버가 거절한다(409) — 문구와 함께 이름 칸을 표시하고 그리로 간다
+  await admin.getByRole('button', { name: '규칙 만들기' }).click();
+  await admin.getByRole('button', { name: '다음' }).click();
+  await name.fill('합성 중등부 1분 30초');
+  await create.click();
+  await expect(dialog.locator('.error')).toHaveText('같은 이름의 규칙이 이미 있습니다.');
+  await expect(name).toHaveAttribute('aria-invalid', 'true');
+  await expect(name).toBeFocused();
+  await dialog.getByRole('button', { name: '취소' }).click();
+
+  // 처음부터 — 모든 칸이 비어 있고, 빈 칸이 있으면 어느 칸인지 칸마다 알린다
   await admin.getByRole('button', { name: '규칙 만들기' }).click();
   await admin.getByRole('radiogroup', { name: '시작할 값' }).getByText('처음부터 만들기', { exact: true }).click();
   await admin.getByRole('button', { name: '다음' }).click();
@@ -43,10 +97,30 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   await admin.locator('[data-path="name"]').fill('합성 초등부 50초');
   await admin.getByRole('button', { name: '만들기', exact: true }).click();
   await expect(admin.locator('.admin-dialog .error')).toContainText('빈 칸을 채우십시오: 라운드 시간');
+  await expect(dialog.locator('[aria-invalid="true"]')).toHaveCount(13);   // 점수차승(비우면 사용 안 함)과 체크칸은 빼고
+  await expect(admin.locator('[data-path="roundMs"]')).toBeFocused();
+  await expect(dialog.locator('.rule-field.changed')).toHaveCount(0);       // 처음부터는 견줄 원래 값이 없다
   for (const [path, value] of Object.entries(FULL_RULES)) await admin.locator(`[data-path="${path}"]`).fill(value);
   await admin.getByRole('button', { name: '만들기', exact: true }).click();
   const row = admin.getByRole('row').filter({ has: admin.getByRole('cell', { name: '합성 초등부 50초', exact: true }) });
   await expect(row).toContainText('라운드 50초 · 휴식 30초 · 점수차승 없음');
+  expect(errors.filter((e) => !e.includes('409'))).toEqual([]);   // 같은 이름의 409 응답은 브라우저가 콘솔에 남긴다
+});
+
+test('F-05 접속 안내지 — 만든 직후 코트마다 세 조각, PIN·주소는 먹색이고 긴 전광판 주소는 줄을 바꿔 A4 조각 안에 든다', async ({ browser }) => {
+  const errors = [];
+  const admin = await openAdmin(browser, errors);
+  await admin.getByRole('button', { name: '새 대회' }).click();
+  await admin.getByLabel('대회 이름').fill(`합성 안내지 대회 ${Date.now()}`);
+  await admin.getByRole('button', { name: '만들기' }).click();
+  await expect(admin.locator('.sheet-page').first().locator('.slip')).toHaveCount(3);
+  const url = admin.locator('.slip-board .fact-url dd').first();
+  expect(await url.evaluate((n) => [getComputedStyle(n).color, getComputedStyle(n).whiteSpace])).toEqual(['rgb(21, 25, 34)', 'normal']);
+  await admin.emulateMedia({ media: 'print' });
+  await admin.setViewportSize({ width: 794, height: 1123 });   // A4 너비(96dpi)
+  const overflowing = await admin.locator('.slip dd').evaluateAll((dds) => dds
+    .filter((dd) => dd.getBoundingClientRect().right > dd.closest('.slip').getBoundingClientRect().right + 0.5).map((dd) => dd.textContent));
+  expect(overflowing).toEqual([]);
   expect(errors).toEqual([]);
 });
 

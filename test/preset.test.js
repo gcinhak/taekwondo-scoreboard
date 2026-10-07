@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  BUILTIN_PRESETS, DEFAULT_PRESET_ID, KTA_2026, RULE, WT_2026_06, majority, validatePreset,
+  BUILTIN_PRESETS, DEFAULT_PRESET_ID, KTA_2026, RULE, WT_2026_06, majority, pointInRange, validatePreset,
 } from '../public/shared/preset.js';
 
 const withChange = (change) => ({ ...WT_2026_06, ...change });
@@ -101,6 +101,14 @@ describe('C-14 범위 검사 (§5.6)', () => {
     const bad = withChange({ points: { punch: 0, body: 2, head: 3, turnMultiplier: 2 } });
 
     expect(validatePreset(bad).errors).toHaveProperty('points');
+  });
+
+  it('기술별 점수는 기술마다 범위를 따로 잴 수 있다(편집 창이 어느 칸인지 알리게)', () => {
+    expect(pointInRange('punch', 1)).toBe(true);
+    expect(pointInRange('head', 11)).toBe(false);
+    expect(pointInRange('turnMultiplier', 3)).toBe(true);
+    expect(pointInRange('turnMultiplier', 1.5)).toBe(false);
+    expect(pointInRange('kick', 1)).toBe(false);
   });
 
   it('통과하면 알려진 필드만 담은 새 객체를 돌려주고 입력은 바꾸지 않는다', () => {

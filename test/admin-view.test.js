@@ -1,8 +1,8 @@
 // 대회 관리 화면의 표시 규칙(public/shared/admin-view.js) — 계획 Task 19, PRD F-02, F-05, F-06, K19 ⑥.
 import { describe, expect, it } from 'vitest';
 import {
-  PRESET_FIELDS, courtLinks, courtSlips, deviceSummary, emptyFields, fieldValue, matchStatusLabel, moveItem, phaseLabel, ruleStarts, rulesFromForm,
-  rulesSummary,
+  PRESET_FIELDS, PRESET_GROUPS, changedPaths, checkRuleForm, courtLinks, courtSlips, deviceSummary, fieldValue, matchStatusLabel, moveItem,
+  phaseLabel, ruleFacts, ruleStarts, rulesFromForm, rulesSummary, serverErrorPaths,
 } from '../public/shared/admin-view.js';
 import { KTA_2026, WT_2026_06, validatePreset } from '../public/shared/preset.js';
 
@@ -120,6 +120,14 @@ describe('F-02 프리셋 편집 칸', () => {
     expect(validatePreset(next).ok).toBe(true);
   });
 
+  it('초 → ms 의 부동소수 오차만 바로잡고, 정수가 아닌 값은 반올림하지 않아 검사에서 걸린다', () => {
+    const values = Object.fromEntries(PRESET_FIELDS.map((f) => [f.path, fieldValue(WT_2026_06, f)]));
+    expect(rulesFromForm(WT_2026_06, { ...values, turnWindowMs: '2.01', windowMs: '0.35' })).toMatchObject({ turnWindowMs: 2_010, windowMs: 350 });
+    const fractional = rulesFromForm(WT_2026_06, { ...values, 'points.body': '2.5', repeatMs: '0.3333' });
+    expect(fractional.points.body).toBe(2.5);
+    expect(validatePreset(fractional).errors).toMatchObject({ points: expect.any(String), repeatMs: expect.any(String) });
+  });
+
   it('숫자가 아닌 입력은 검사(validatePreset)에서 걸린다', () => {
     const values = Object.fromEntries(PRESET_FIELDS.map((f) => [f.path, fieldValue(WT_2026_06, f)]));
     const bad = rulesFromForm(WT_2026_06, { ...values, roundMs: '두 분' });
@@ -162,14 +170,75 @@ describe('F-02 규칙 만들기 — 공식 규칙을 가져오거나 처음부�
     expect(Object.keys(missing.errors)).toEqual(['restMs']);
   });
 
-  it('빈 칸 이름을 칸 순서대로 — 점수차승(비우면 사용 안 함)과 체크칸은 비어도 된다', () => {
-    const values = { ...fill(KTA_2026), roundMs: ' ', 'points.head': '', pointGap: '' };
-    expect(emptyFields(values)).toEqual(['라운드 시간', '머리']);
-    expect(emptyFields(fill(KTA_2026))).toEqual([]);
-  });
-
   it('규칙 요약 한 줄 — 표와 고르는 창이 함께 쓴다', () => {
     expect(rulesSummary(WT_2026_06)).toBe('라운드 120초 · 휴식 60초 · 점수차승 15점 · 감점 한도 5 · 부심 3명·인정 2명 · 마지막 10초 소극 감점 2점');
     expect(rulesSummary({ ...KTA_2026, pointGap: null })).toContain('점수차승 없음');
+    expect(rulesSummary(KTA_2026)).toBe(ruleFacts(KTA_2026).join(' · '));
+  });
+
+  it('고르는 창의 값 꼬리표 — 기본 공식 규칙과 다른 값만 강조한다', () => {
+    const [wt, kta, blank] = ruleStarts(PRESETS);
+    expect(wt.facts.map((f) => f.text)).toEqual(ruleFacts(WT_2026_06));
+    expect(wt.facts.some((f) => f.differs)).toBe(false);
+    expect(kta.diffFrom).toBe('WT 2026-06');
+    expect(kta.facts.filter((f) => f.differs).map((f) => f.text)).toEqual(['점수차승 12점', '마지막 10초 소극 감점 2점 없음']);
+    expect(blank.facts).toEqual([]);
+  });
+});
+
+describe('F-02 규칙 편집 창 — 묶음, 칸 단위 검사, 바뀐 칸', () => {
+  const fill = (rules) => Object.fromEntries(PRESET_FIELDS.map((f) => [f.path, fieldValue(rules, f)]));
+
+  it('칸은 이름 다음에 경기 시간 · 승패와 감점 · 기술별 점수 · 부심 판정 묶음으로, 칸 순서 그대로 나뉜다', () => {
+    expect(PRESET_GROUPS.map((g) => g.label)).toEqual(['경기 시간', '승패와 감점', '기술별 점수', '부심 판정']);
+    expect(PRESET_GROUPS.map((g) => g.fields.map((f) => f.path))).toEqual([
+      ['roundMs', 'restMs', 'kyeshiMs'], ['pointGap', 'penaltyLimit', 'passiveTwoPoints'],
+      ['points.punch', 'points.body', 'points.head', 'points.turnMultiplier'], ['judges', 'quorum', 'windowMs', 'turnWindowMs', 'repeatMs'],
+    ]);
+    expect(['name', ...PRESET_GROUPS.flatMap((g) => g.fields.map((f) => f.path))]).toEqual(PRESET_FIELDS.map((f) => f.path));
+  });
+
+  it('빈 칸이 있으면 범위보다 먼저 빈 칸만 칸 순서대로 알린다(점수차승·체크칸은 비어도 된다)', () => {
+    const result = checkRuleForm(WT_2026_06, { ...fill(WT_2026_06), roundMs: '', 'points.head': ' ', pointGap: '', quorum: '1' });
+    expect(result).toEqual({ ok: false, paths: ['roundMs', 'points.head'], message: '빈 칸을 채우십시오: 라운드 시간, 머리' });
+  });
+
+  it('범위를 벗어난 칸을 칸 단위로 — 기술별 점수도 어느 기술인지까지', () => {
+    expect(checkRuleForm(WT_2026_06, { ...fill(WT_2026_06), restMs: '15', quorum: '1' }))
+      .toEqual({ ok: false, paths: ['restMs', 'quorum'], message: '빨갛게 표시한 칸을 고치십시오: 휴식 시간, 득점 인정 인원' });
+    expect(checkRuleForm(WT_2026_06, { ...fill(WT_2026_06), 'points.head': '11', 'points.turnMultiplier': '4' }))
+      .toMatchObject({ ok: false, paths: ['points.head', 'points.turnMultiplier'] });
+    expect(checkRuleForm(WT_2026_06, { ...fill(WT_2026_06), 'points.turnMultiplier': '1.5', 'points.body': '2.5' }))
+      .toMatchObject({ ok: false, paths: ['points.body', 'points.turnMultiplier'] });   // 몰래 반올림해 저장하지 않는다
+    expect(checkRuleForm(WT_2026_06, { ...fill(WT_2026_06), name: ' ' })).toMatchObject({ ok: false, paths: ['name'] });
+  });
+
+  it('칸에 없는 값(식별 정보 등)의 오류는 칸 표시 없이 문구만', () => {
+    expect(checkRuleForm({ ...WT_2026_06, id: 'BAD ID' }, fill(WT_2026_06)))
+      .toEqual({ ok: false, paths: [], message: '규칙 식별 정보가 올바르지 않습니다.' });
+  });
+
+  it('서버가 거절하면 — 같은 이름(409)은 이름 칸, 칸별 오류는 그 칸(기술별 점수는 네 칸 모두), 그 밖은 칸 없음', () => {
+    expect(serverErrorPaths({ code: 'conflict', message: '같은 이름의 규칙이 이미 있습니다.' })).toEqual(['name']);
+    expect(serverErrorPaths({ code: 'invalid', fields: { points: '…', roundMs: '…' } }))
+      .toEqual(['roundMs', 'points.punch', 'points.body', 'points.head', 'points.turnMultiplier']);
+    expect(serverErrorPaths({ code: 'network', message: '연결할 수 없습니다.' })).toEqual([]);
+    expect(serverErrorPaths(undefined)).toEqual([]);
+  });
+
+  it('정수만 받는 배수 칸은 범위 글에 정수라고 적는다(반올림하지 않으므로)', () => {
+    expect(PRESET_FIELDS.find((f) => f.path === 'points.turnMultiplier').hint).toContain('정수');
+  });
+
+  it('통과하면 검사한 규칙 값을 돌려준다', () => {
+    expect(checkRuleForm(KTA_2026, { ...fill(KTA_2026), name: '중등부 1분 30초', roundMs: '90' }))
+      .toMatchObject({ ok: true, value: { name: '중등부 1분 30초', roundMs: 90_000, pointGap: 12, passiveTwoPoints: false } });
+  });
+
+  it('바뀐 칸 — 원래 값과 다른 칸만(같은 수를 다르게 적은 것과 이름은 뺀다)', () => {
+    const values = fill(WT_2026_06);
+    expect(changedPaths(WT_2026_06, values)).toEqual([]);
+    expect(changedPaths(WT_2026_06, { ...values, name: '새 이름', roundMs: '90', restMs: '60.0', pointGap: '', passiveTwoPoints: false }))
+      .toEqual(['roundMs', 'pointGap', 'passiveTwoPoints']);
   });
 });

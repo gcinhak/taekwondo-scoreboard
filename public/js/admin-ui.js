@@ -78,13 +78,16 @@ export function select(options, value, attrs = {}) {
 
 /**
  * 입력 대화상자. onSubmit 이 오류 문구를 돌려주거나 던지면 닫지 않고 보여 준다. 보내는 동안 확인 단추를 잠근다.
- * @param {{ title: string, fields: Node[], submitLabel?: string, danger?: boolean, onSubmit: () => Promise<string|void> }} p
+ * 오류 문구와 단추는 창 아래 한 칸(.dialog-foot)에 둔다 — 긴 창(className 'rule-dialog')은 이 칸을 아래에 붙여 스크롤해도 보이게 한다.
+ * @param {{ title: string, fields: Node[], submitLabel?: string, danger?: boolean, className?: string, onSubmit: () => Promise<string|void> }} p
+ * @returns {HTMLDialogElement} 열린 창(열자마자 초점을 옮길 때 쓴다)
  */
-export function openForm({ title, fields, submitLabel = '확인', danger = false, onSubmit }) {
+export function openForm({ title, fields, submitLabel = '확인', danger = false, className = '', onSubmit }) {
   const error = el('p', { className: 'error', attrs: { role: 'alert' } });
   const ok = el('button', { className: danger ? 'danger' : 'primary', text: submitLabel, attrs: { type: 'submit' } });
-  const form = el('form', {}, [el('h2', { text: title }), ...fields, error, el('div', { className: 'row dialog-actions' }, [button('취소', () => dialog.close()), ok])]);
-  const dialog = el('dialog', { className: 'admin-dialog' }, [form]);
+  const foot = el('div', { className: 'dialog-foot' }, [error, el('div', { className: 'row dialog-actions' }, [button('취소', () => dialog.close()), ok])]);
+  const form = el('form', {}, [el('h2', { text: title }), ...fields, foot]);
+  const dialog = el('dialog', { className: ['admin-dialog', className].filter(Boolean).join(' '), attrs: { 'aria-label': title } }, [form]);
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
     ok.disabled = true;
