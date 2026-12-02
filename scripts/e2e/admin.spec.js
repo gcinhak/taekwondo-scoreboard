@@ -520,3 +520,80 @@ test('C-150 C-151 F-02 규칙 탭 — [사용]을 끈 규칙은 대진 추가에
   expect(matches.map((m) => m.presetId)).toEqual([kta.id, kta.id]);
   expect(errors).toEqual([]);
 });
+
+test('C-159 F-05 접속 안내지 — 인쇄하지 않고 닫으면 한 번 묻고, 아니요면 안내지가 그대로 남는다', async ({ browser }) => {
+  const errors = [];
+  const admin = await openAdmin(browser, errors);
+  await admin.getByRole('button', { name: '새 대회' }).click();
+  await admin.getByLabel('대회 이름').fill(`합성 안내지 대회 ${Date.now()}`);
+  await admin.getByRole('button', { name: '만들기' }).click();
+  await admin.locator('.slip').first().waitFor();
+
+  let asked = '';
+  admin.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
+  await admin.getByRole('button', { name: '닫기' }).click();
+  await expect.poll(() => asked).toContain('인쇄하지 않고 닫을까요?');
+  await expect(admin.locator('.slip').first()).toBeVisible();
+  admin.once('dialog', (d) => d.accept());
+  await admin.getByRole('button', { name: '닫기' }).click();
+  await expect(admin.locator('.slip')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('C-156 C-157 F-09 대진 생성 — 빠진 선수는 체급을 골라 함께 넣고, 코트에 이미 있는 경기 수를 보고 나눈다', async ({ browser }) => {
+  const errors = [];
+  const made = await adminApi('POST', '/api/admin/tournaments', { name: `합성 균형 대회 ${Date.now()}`, startsOn: '2099-11-07', endsOn: '2099-11-07', courts: ['1코트', '2코트'] });
+  const [c1] = made.courts;
+  for (let i = 0; i < 6; i += 1) await adminApi('POST', `/api/admin/tournaments/${made.tournament.id}/matches`, { courtId: c1.id, division: '합성 앞 경기', chungName: '합성 청', hongName: '합성 홍' });
+  const admin = await openAdmin(browser, errors);
+  await admin.goto(`/admin#/t/${made.tournament.id}/matches`);
+  await admin.getByRole('button', { name: '대진 생성' }).click();
+  const roster = [['이름', '학년', '성별', '체급'], ...['갑', '을', '병', '정'].map((n) => [`합성 ${n}`, '9', '남', '-45kg']), ['합성 홀로', '9', '남', '-48kg']];
+  await admin.getByLabel('선수 명단 파일 고르기').setInputFiles({ name: '명단.csv', mimeType: 'text/csv', buffer: Buffer.from(roster.map((r) => r.join(',')).join('\n')) });
+
+  const excluded = admin.getByRole('region', { name: '개인전에서 빠진 선수' });
+  await expect(excluded).toContainText('개인전에서 빠진 선수 1명');
+  await expect(excluded).toContainText('6번째 줄 합성 홀로 — 9학년 남자 -48kg 한 명뿐');
+  await expect(admin.locator('.draw-load')).toContainText('1코트 6 · 2코트 0');
+  await expect(admin.locator('.draw-summary')).toHaveText('개인전 4명 · 체급 1개 · 모두 4경기 — 1코트 0경기 · 2코트 4경기');   // 덜 찬 2코트로(C-157)
+
+  await admin.getByLabel('6번째 줄 합성 홀로 체급').selectOption('-45kg');   // 옆 체급과 합치기(통합체급)
+  await expect(admin.locator('.draw-summary')).toHaveText('개인전 5명 · 체급 1개 · 모두 5경기 — 1코트 0경기 · 2코트 5경기');
+  await expect(excluded).toContainText('체급을 고쳐 넣은 선수 1명');
+  await expect(admin.getByLabel('6번째 줄 합성 홀로 체급')).toHaveValue('-45kg');
+  await admin.getByRole('button', { name: '5경기 넣기' }).click();
+  const { matches } = await adminApi('GET', `/api/admin/tournaments/${made.tournament.id}/matches`);
+  expect(matches.filter((m) => m.division.startsWith('9학년 남자 -45kg')).every((m) => m.courtId === made.courts[1].id)).toBe(true);
+  expect(matches.some((m) => [m.chungName, m.hongName].includes('합성 홀로'))).toBe(true);
+  expect(errors).toEqual([]);
+});
+
+test('C-158 대회 종료 탭 — 시상 순위: 끝난 대진은 1~4위, 진행 중인 대진은 진행, 순위 CSV 받기', async ({ browser }) => {
+  const errors = [];
+  const { tournament, court } = await createTournament([]);
+  const four = (sex) => ['갑', '을', '병', '정'].map((n, i) => ({ name: `합성 ${sex}${n}`, grade: '9학년', sex, weight: 50 + i, team: `${i + 1}반` }));
+  const draw = makeDraw([...four('남자'), ...four('여자')], { classes: 1, courts: [{ id: court.id, name: court.name, position: 1 }], rand: () => 0.42 });
+  await adminApi('POST', `/api/admin/tournaments/${tournament.id}/matches/draw`, { matches: draw.matches.map((m) => ({ ...m, presetId: null })) });
+  const list = async () => (await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`)).matches;
+  const finish = async (division, winner) => {
+    const m = (await list()).find((x) => x.division === division && x.status !== 'done');
+    await adminApi('PUT', `/api/admin/matches/${m.id}/result`, { resultType: 'PTF', winner, reason: '합성 사유', rounds: [] });
+  };
+  await finish('9학년 남자 준결승', 'chung');
+  await finish('9학년 남자 준결승', 'chung');
+  await finish('9학년 남자 3·4위전', 'hong');
+  await finish('9학년 남자 결승', 'chung');
+  const admin = await openAdmin(browser, errors);
+  await admin.goto(`/admin#/t/${tournament.id}/manage`);
+
+  const podium = admin.getByRole('region', { name: '시상 순위' });
+  await expect(podium).toContainText('끝난 대진 1 / 2');
+  await expect(podium.locator('tbody tr').first()).toContainText(/9학년 남자\s*4\/4\s*1위 .+2위 .+3위 .+4위/);
+  await expect(podium.locator('tbody tr').nth(1)).toContainText('진행 중');
+  const [file] = await Promise.all([admin.waitForEvent('download'), podium.getByRole('button', { name: '순위 CSV 받기' }).click()]);
+  expect(file.suggestedFilename()).toBe('시상순위.csv');
+  const lines = readFileSync(await file.path(), 'utf8').replace(/^\uFEFF/, '').trim().split(/\r?\n/);
+  expect(lines[0]).toBe('대진,순위,이름,소속');
+  expect(lines.slice(1).map((l) => l.split(',').slice(0, 2).join(' '))).toEqual(['9학년 남자 1위', '9학년 남자 2위', '9학년 남자 3위', '9학년 남자 4위']);
+  expect(errors).toEqual([]);
+});

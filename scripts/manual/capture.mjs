@@ -84,6 +84,7 @@ async function adminSetup(browser) {
   const { tournament, courts } = await (await created).json();
   await admin.locator('.slip').first().waitFor();   // 접속 안내지의 첫 조각
   await shot(admin, 'a04-issue-sheet', { fullPage: true });
+  admin.once('dialog', (d) => d.accept());   // 인쇄하지 않고 닫을 때의 확인(C-159)
   await admin.getByRole('button', { name: '닫기' }).click();
   await shot(admin, 'a05-courts');
 

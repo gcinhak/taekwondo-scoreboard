@@ -1,7 +1,7 @@
 // 대진표 보기 배치(public/shared/bracket-view.js) — PRD F-09, C-144. 경기 목록(matchView 모양)을 대진마다 열·세로 위치로. 합성 이름만.
 import { describe, expect, it } from 'vitest';
 import { makeDraw } from '../public/shared/bracket.js';
-import { bracketsOf, inRoundOrder, standings } from '../public/shared/bracket-view.js';
+import { bracketsOf, inRoundOrder, podium, podiumRows, standings } from '../public/shared/bracket-view.js';
 
 const COURTS = [{ id: 'c1', name: '1코트', position: 1 }, { id: 'c2', name: '2코트', position: 2 }];
 const people = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ name: `합성 선수${i + 1}`, grade: '9학년', sex: '남자', weight: 40 + i, team: '', ...extra }));
@@ -108,5 +108,34 @@ describe('대진별 묶어 보기 — 회전 순서와 순위(2026-12-02 사용�
     list = play(play(play(list, s1.number, 'chung'), s2.number, 'chung'), final.number, 'chung');
 
     expect(standings(bracketsOf(list)[0]).map((r) => [r.rank, r.name])).toEqual([[1, s1.chungName], [2, s2.chungName], [3, s1.hongName], [3, s2.hongName]]);
+  });
+});
+
+describe('C-158 시상 순위 모아 보기 (2026-12-02 걸어 보기 개선)', () => {
+  /** 남자 4명 대진은 끝까지(결승 홍 승, 3·4위전 청 승), 여자 4명 대진은 진행 중. */
+  function finished() {
+    const matches = listed(makeDraw([...people(4), ...people(4, { sex: '여자' })], { classes: 1, courts: COURTS, rand: steady }));
+    const done = (m, winner, names = {}) => ({ ...m, ...names, status: 'done', result: { resultType: 'PTF', winner } });
+    return matches.map((m) => {
+      if (!m.division.startsWith('9학년 남자')) return m;
+      if (m.division.endsWith(' 결승')) return done(m, 'hong', { chungName: '합성 결승청', chungTeam: '1반', hongName: '합성 결승홍', hongTeam: '2반' });
+      if (m.division.endsWith('3·4위전')) return done(m, 'chung', { chungName: '합성 셋청', chungTeam: '3반', hongName: '합성 셋홍', hongTeam: '' });
+      return done(m, 'chung');
+    });
+  }
+
+  it('대진마다 이름·진행(끝/전체)·순위 — 끝나지 않은 대진은 순위 없음', () => {
+    expect(podium(finished()).map((b) => [b.title, `${b.done}/${b.total}`, b.ranks?.map((r) => `${r.rank}위 ${r.name}`) ?? null])).toEqual([
+      ['9학년 남자', '4/4', ['1위 합성 결승홍', '2위 합성 결승청', '3위 합성 셋청', '4위 합성 셋홍']],
+      ['9학년 여자', '0/4', null],
+    ]);
+  });
+
+  it('내려받기 줄 — 머리글(대진·순위·이름·소속)과 끝난 대진의 순위만', () => {
+    expect(podiumRows(finished())).toEqual([
+      ['대진', '순위', '이름', '소속'],
+      ['9학년 남자', '1위', '합성 결승홍', '2반'], ['9학년 남자', '2위', '합성 결승청', '1반'],
+      ['9학년 남자', '3위', '합성 셋청', '3반'], ['9학년 남자', '4위', '합성 셋홍', ''],
+    ]);
   });
 });

@@ -477,3 +477,14 @@ table.list.preset-list td.actions button { white-space: nowrap; }
 .rule-dialog .weight-grid { display: grid; grid-template-columns: 1fr; gap: 0.6rem; }
 .rule-dialog .kind-weight input { width: 100%; }
 .rule-dialog .weight-preview { word-break: keep-all; }
+
+/* 대진 생성의 '개인전에서 빠진 선수'(C-156) — 체급을 골라 함께 겨루게 */
+.draw-preview .excluded { margin: 0.6rem 0; padding: 0.6rem 0.85rem; border: 1px solid var(--warn); border-radius: 10px; background: var(--warn-bg); }
+.draw-preview .excluded h4 { margin: 0 0 0.2rem; font-size: 0.95rem; color: var(--warn-ink); }
+.draw-preview .excluded ul { list-style: none; margin: 0.3rem 0 0; padding: 0; }
+.draw-preview .excluded li { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.25rem 0; }
+.draw-preview .excluded select { width: auto; }
+/* 대회 종료 탭 '시상 순위'(C-158) */
+.manage .podium td.ranks { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; }
+.manage .podium .rank strong { margin-right: 0.2rem; color: var(--muted); }
+.manage .podium .rank.r1 strong { color: var(--warn-ink); }

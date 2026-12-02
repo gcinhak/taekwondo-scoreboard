@@ -51,6 +51,13 @@ function courtPage(tournamentName, court, issuedAt) {
  */
 export function issueSheet({ tournamentName, courts, onClose, warning }) {
   const close = () => { sheet.remove(); onClose(); };   // 먼저 치워야 admin.js 의 '접속 안내지 화면을 떠날까요' 확인이 뜨지 않는다
+  // 인쇄하지 않고 닫으면 한 번 묻는다(C-159 — PIN·전광판 링크는 이 화면에서만 보인다. 닫으면 재발급해야 하고 PIN 이 바뀐다)
+  let printed = false;
+  const print = () => { printed = true; window.print(); };
+  const tryClose = () => {
+    if (!printed && !window.confirm('인쇄하지 않고 닫을까요? PIN 과 전광판 링크는 다시 볼 수 없습니다 — 다시 보려면 코트 탭에서 재발급해야 하고, 재발급하면 PIN 이 바뀝니다.')) return;
+    close();
+  };
   const issuedAt = kstDateTime(Date.now()).slice(0, 16);   // 2026-10-06 20:30 (한국 시각)
   const sheet = el('div', { className: 'sheet' }, [
     el('div', { className: 'sheet-help no-print' }, [
@@ -58,7 +65,7 @@ export function issueSheet({ tournamentName, courts, onClose, warning }) {
       el('p', { className: 'alert-band warn', text: 'PIN 과 전광판 링크는 지금만 볼 수 있습니다. 인쇄하거나 옮겨 적은 뒤 닫으십시오. 잃어버리면 재발급합니다.' }),
       ...(warning ? [el('p', { className: 'error', attrs: { role: 'alert' }, text: warning })] : []),
       el('p', { className: 'hint', text: `A4 세로로 코트마다 한 장씩 나옵니다(${courts.length}장). 점선대로 잘라 부심석·전광판 기기·기록원에게 나눠 주십시오. 기록원 조각은 부심에게 보이지 않게 따로 줍니다. 인쇄 설정의 여백은 기본값으로 두십시오.` }),
-      el('div', { className: 'row' }, [button('인쇄', () => window.print(), { className: 'primary' }), button('닫기', close)]),
+      el('div', { className: 'row' }, [button('인쇄', print, { className: 'primary' }), button('닫기', tryClose)]),
     ]),
     ...courts.map((court) => courtPage(tournamentName, court, issuedAt)),
   ]);

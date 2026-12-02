@@ -355,7 +355,7 @@ describe('C-154 명단의 체급 칸과 규칙의 체급표로 대진 짜기 (20
     expect(draw.matches.every((m) => m.presetId === 'p-rule')).toBe(true);
   });
 
-  it('그 성별 체급표에 없는 체급·한 명뿐인 체급은 알리고 뺀다', () => {
+  it('C-156 그 성별 체급표에 없는 체급·한 명뿐인 체급의 선수는 빠진 선수(excluded)로 — 고를 수 있는 체급과 함께', () => {
     const { players } = parseRoster([head,
       ['합성 갑', '9', '남', '-44kg', '', ''], ['합성 을', '9', '남', '-48kg', '', ''],
       ['합성 병', '9', '여', '-42kg', '', ''], ['합성 정', '9', '여', '-42kg', '', '']]);
@@ -363,10 +363,22 @@ describe('C-154 명단의 체급 칸과 규칙의 체급표로 대진 짜기 (20
     const draw = makeDraw(players, { courts: COURTS, rand: seeded(), rules: RULES, presetId: 'p-rule' });
 
     expect(draw.classes.map((k) => k.label)).toEqual(['9학년 여자 -42kg']);
-    expect(draw.warnings).toEqual([
-      "2번째 줄 합성 갑: 체급 '-44kg'은 남자 체급표에 없어 개인전에서 뺐습니다(체급표: -45kg, -48kg, -51kg, +51kg).",
-      '9학년 남자 -48kg: 선수가 1명뿐이라 경기가 없습니다.',
+    expect(draw.warnings).toEqual([]);
+    const choices = ['-45kg', '-48kg', '-51kg', '+51kg'];
+    expect(draw.excluded).toEqual([
+      { line: 2, name: '합성 갑', division: '9학년 남자', sex: '남자', label: '-44kg', reason: 'invalid', choices },
+      { line: 3, name: '합성 을', division: '9학년 남자', sex: '남자', label: '-48kg', reason: 'single', choices },
     ]);
+  });
+
+  it('C-156 빠진 선수의 체급을 고쳐 넣으면(overrides — 줄 번호 → 체급) 그 체급에서 함께 겨룬다(통합체급), 표에 없는 체급은 그대로 빠진다', () => {
+    const { players } = parseRoster([head,
+      ['합성 갑', '9', '남', '-44kg', '', ''], ['합성 을', '9', '남', '-48kg', '', ''], ['합성 병', '9', '남', '-51kg', '', '']]);
+
+    const draw = makeDraw(players, { courts: COURTS, rand: seeded(), rules: RULES, presetId: 'p', overrides: { 2: '-48kg', 4: '-99kg' } });
+
+    expect(draw.classes.map((k) => [k.label, k.players.map((p) => p.name)])).toEqual([['9학년 남자 -48kg', ['합성 갑', '합성 을']]]);
+    expect(draw.excluded.map((e) => [e.line, e.label, e.reason])).toEqual([[4, '-99kg', 'invalid']]);
   });
 
   it('4명 조는 체급 안에서 — 몸무게가 모두 있으면 몸무게 순, 조가 하나면 조 번호 없이', () => {
@@ -410,5 +422,17 @@ describe('C-155 명단 엑셀 양식 — 체급은 고른 규칙의 체급표 �
 
     expect(main.validations.map((v) => v.sqref)).toEqual(['C2:C1001']);
     expect(lists.rows.map((r) => r[3]).join(' ')).toContain('체급표가 없어 몸무게를 적습니다');
+  });
+});
+
+describe('C-157 대진 생성은 코트에 이미 있는 경기 수를 보고 나눈다 (2026-12-02 걸어 보기 개선)', () => {
+  it('courtLoad — 1코트에 남은 경기가 많으면 새 체급은 2코트부터', () => {
+    const players = [...people(4), ...people(4, { sex: '여자' })];
+
+    const fresh = makeDraw(players, { classes: 1, courts: COURTS, rand: seeded() });
+    const loaded = makeDraw(players, { classes: 1, courts: COURTS, rand: seeded(), courtLoad: { c1: 8 } });
+
+    expect(new Set(fresh.matches.map((m) => m.courtId))).toEqual(new Set(['c1', 'c2']));
+    expect(new Set(loaded.matches.map((m) => m.courtId))).toEqual(new Set(['c2']));   // 4 + 4 경기가 2코트로 — 1코트 8과 같아진다
   });
 });

@@ -93,6 +93,7 @@ export function inRoundOrder(bracket) {
 }
 
 const sideOf = (m, slot) => ({ name: m[`${slot}Name`], team: m[`${slot}Team`] });
+export const PODIUM_COLUMNS = Object.freeze(['대진', '순위', '이름', '소속']);
 const other = (slot) => (slot === 'chung' ? 'hong' : 'chung');
 
 /**
@@ -116,4 +117,20 @@ export function standings(bracket) {
     }
   }
   return rows.filter((r) => r.name);
+}
+
+/**
+ * 시상 순위 모아 보기(C-158 — 2026-12-02 걸어 보기 개선: 순위가 대진별 묶음을 하나씩 펼쳐야 보였다). 대진마다 이름·진행·순위(끝났을 때만).
+ * @param {object[]} matches 관리 API 의 경기 목록
+ * @returns {{ title: string, courtId: string|null, done: number, total: number, ranks: {rank:number, name:string, team:string}[]|null }[]}
+ */
+export function podium(matches) {
+  return bracketsOf(matches).map((b) => ({ title: b.title, courtId: b.courtId, done: b.done, total: b.total, ranks: standings(b) }));
+}
+
+/** 순위 내려받기 줄 — 머리글과 끝난 대진의 순위(한 줄에 한 사람). */
+export function podiumRows(matches) {
+  const rows = podium(matches).filter((b) => b.ranks)
+    .flatMap((b) => b.ranks.map((r) => [b.title, `${r.rank}위`, r.name, r.team ?? '']));
+  return [[...PODIUM_COLUMNS], ...rows];
 }
