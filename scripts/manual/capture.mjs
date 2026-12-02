@@ -28,9 +28,17 @@ const CSV_ROWS = [
   ['', '2코트', '여자 고등부 -49kg', '합성 청4', '가상고등학교', '합성 홍4', '가상도장', 'KTA 2026'],
 ];
 
+// 명단으로 대진 짜기(F-09) 예시 명단 — 합성 이름, 9학년 남자 12명·여자 6명
+const ROSTER_ROWS = [
+  ['이름', '학년', '성별', '몸무게', '소속'],
+  ...Array.from({ length: 12 }, (_, i) => [`합성 남${i + 1}`, '9', '남', String(45 + i * 2), `${(i % 4) + 1}반`]),
+  ...Array.from({ length: 6 }, (_, i) => [`합성 여${i + 1}`, '9', '여', String(42 + i * 2), `${(i % 3) + 1}반`]),
+];
+
 mkdirSync(OUT, { recursive: true });
+/** page 는 페이지 또는 로케이터(그 요소만 찍는다). */
 const shot = async (page, name, options = {}) => {
-  await page.waitForTimeout(400);   // 강조·글자 바뀜이 가라앉게
+  await (page.page?.() ?? page).waitForTimeout(400);   // 강조·글자 바뀜이 가라앉게
   await page.screenshot({ path: fileURLToPath(new URL(`${name}.png`, OUT)), ...options });
   console.log('찍음', name);
 };
@@ -106,6 +114,17 @@ async function adminSetup(browser) {
   await admin.getByRole('button', { name: /^제101경기 고치기$/ }).waitFor();
   await admin.locator('#notice:not([hidden])').click();   // '5경기를 넣었습니다' 알림을 닫고 찍는다
   await shot(admin, 'a09-matches', { fullPage: true });
+
+  // 명단으로 대진 짜기(F-09) — 미리보기만 찍고 넣지 않는다(뒤 장면들의 경기 목록이 그대로)
+  const rosterPath = fileURLToPath(new URL('2026-1-TEST-roster.csv', OUT));
+  writeFileSync(rosterPath, `\uFEFF${ROSTER_ROWS.map((r) => r.join(',')).join('\r\n')}\r\n`);
+  await admin.getByText('명단으로 대진 짜기').click();
+  await admin.getByLabel('선수 명단 파일 고르기').setInputFiles(rosterPath);
+  await admin.getByLabel('부문마다 체급 수').fill('2');
+  await admin.getByLabel('부문마다 체급 수').press('Tab');
+  await admin.locator('button.seat').first().click();
+  await shot(admin.locator('details.draw'), 'a09-draw', { style: '.page-admin .top { position: static; }' });   // 붙는 머리 줄이 패널 제목을 가리지 않게
+  await admin.getByText('명단으로 대진 짜기').click();
   return { admin, tournament, court: courts[0] };
 }
 

@@ -1,5 +1,5 @@
 // 대회 관리 화면 — 규칙 만들기(F-02: 공식 규칙의 값을 가져오거나 처음부터), 탭(흐름 순서, 기본 현황, 대회 종료),
-// 경기 목록 양식의 규칙·코트 안내(F-03 — '#' 안내 줄, 쓸 수 있는 이름을 알리는 오류).
+// 경기 목록 양식의 규칙·코트 안내(F-03 — '#' 안내 줄, 쓸 수 있는 이름을 알리는 오류), 명단으로 대진 짜기(F-09).
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
@@ -174,5 +174,54 @@ test('C-135 F-03 엑셀(.xlsx) 경기 목록 — 엑셀에서 저장한 파일�
 
   await pick.setInputFiles({ name: '명단.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]) });
   await expect(admin.locator('details.import [role="alert"]')).toContainText('옛 엑셀 형식(.xls)은 읽지 못합니다');
+  expect(errors).toEqual([]);
+});
+
+test('C-138 C-140 F-09 명단으로 대진 짜기 — 명단을 올려 체급·대진을 보고, 자리를 바꾸고, 양식(CSV·엑셀)으로 받거나 넣으면 승자가 다음 경기에 들어간다', async ({ browser }) => {
+  const errors = [];
+  const { tournament } = await createTournament([]);
+  const admin = await openAdmin(browser, errors);
+  await admin.goto(`/admin#/t/${tournament.id}/matches`);
+  await admin.getByText('명단으로 대진 짜기').click();
+  const roster = [['이름', '학년', '성별', '몸무게', '소속'],
+    ...['갑', '을', '병', '정', '무'].map((n, i) => [`합성 남${n}`, '9', '남', String(50 + i), `${(i % 2) + 1}반`]),
+    ...['갑', '을', '병', '정'].map((n, i) => [`합성 여${n}`, '9', '여', String(45 + i), `${(i % 2) + 1}반`])];
+  const csv = `﻿${roster.map((r) => r.join(',')).join('\n')}`;
+
+  await admin.getByLabel('선수 명단 파일 고르기').setInputFiles({ name: '명단.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await admin.getByLabel('부문마다 체급 수').fill('1');
+  await admin.getByLabel('부문마다 체급 수').dispatchEvent('change');
+  await expect(admin.locator('.draw-summary')).toHaveText('선수 9명 · 체급 2개 · 모두 9경기 — 1코트 9경기');
+
+  // 여자 체급(4명 — 준결승 둘)에서 두 자리를 맞바꾼다
+  const women = admin.getByRole('region', { name: '9학년 여자' });
+  const seats = women.locator('button.seat');
+  const before = await seats.allTextContents();
+  await seats.nth(0).click();
+  await expect(seats.nth(0)).toHaveAttribute('aria-pressed', 'true');
+  await seats.nth(2).click();
+  await expect(seats).toHaveText([before[2], before[1], before[0], before[3]]);
+  await expect(seats.nth(2)).toBeFocused();   // 다시 그린 뒤에도 초점은 누른 자리에
+  await expect(women.locator('.round').last().locator('.bout')).toContainText(/청 \d+ 승자.*홍 \d+ 승자/);
+
+  // 경기 목록 양식으로 받기 — CSV 는 부문 끝에 다음 경기 안내, 엑셀은 xlsx(zip)
+  const [csvFile] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: 'CSV 로 받기' }).click()]);
+  expect(csvFile.suggestedFilename()).toBe('대진-경기목록.csv');
+  const text = readFileSync(await csvFile.path(), 'utf8');
+  expect(text.split(/\r?\n/)[0]).toBe('﻿경기 번호,코트,부문,청 이름,청 소속,홍 이름,홍 소속,규칙');
+  expect(text).toMatch(/9학년 여자 3·4위전 \(청 = \d+ 패자, 홍 = \d+ 패자\)/);
+  const [xlsxFile] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: '엑셀로 받기' }).click()]);
+  expect(readFileSync(await xlsxFile.path()).subarray(0, 2).toString()).toBe('PK');
+
+  // 넣기 → 준결승 결과를 넣으면 결승 칸에 승자가 들어간다
+  await admin.getByRole('button', { name: '9경기 넣기' }).click();
+  await expect(admin.locator('section.court-matches table.list tbody tr')).toHaveCount(9);
+  await expect(admin.getByRole('button', { name: '9경기 넣기' })).toHaveCount(0);   // 넣은 뒤 미리보기를 걷어 두 번 넣지 않는다
+  const { matches } = await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`);
+  const semi = matches.find((m) => m.division === '9학년 여자 준결승');
+  await adminApi('PUT', `/api/admin/matches/${semi.id}/result`, { resultType: 'RSC', winner: 'hong', reason: '합성 사유', rounds: [] });
+  await admin.reload();
+  const final = admin.locator('section.court-matches tr').filter({ hasText: '9학년 여자 결승' });
+  await expect(final.locator('td.chung-cell')).toContainText(semi.hongName);
   expect(errors).toEqual([]);
 });

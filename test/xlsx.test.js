@@ -2,6 +2,7 @@
 // 시험용 xlsx 는 여기서 zip 을 직접 짜서 만든다(합성 이름만).
 import { describe, expect, it } from 'vitest';
 import { fileKind, readXlsx } from '../public/shared/xlsx.js';
+import { writeXlsx } from '../public/shared/xlsx-write.js';
 
 const utf8 = (s) => new TextEncoder().encode(s);
 
@@ -122,5 +123,36 @@ describe('C-135 엑셀(.xlsx) 경기 목록 읽기', () => {
   it('풀었을 때 너무 큰 시트(압축 폭탄)는 읽기를 멈춘다', async () => {
     const huge = `<worksheet><sheetData>${'<row r="1"><c r="A1"><v>1</v></c></row>'.repeat(600_000)}</sheetData></worksheet>`;
     await expect(readXlsx(await book({ sheet: huge }))).rejects.toThrow('너무 큽니다');
+  });
+});
+
+describe('C-140 엑셀(.xlsx) 쓰기 — 대진을 경기 목록 양식으로 내려받기', () => {
+  it('쓴 파일을 다시 읽으면 같은 행이다(빈 칸·특수 문자·긴 숫자 포함)', async () => {
+    const rows = [['경기 번호', '코트', '부문'], ['101', '1코트', '합성 <부문> & "결승" (청 = 101 승자)'], ['', '', ''], ['0012345678901234567', '2코트', '줄\n바꿈']];
+
+    const bytes = writeXlsx(rows);
+
+    expect(fileKind(bytes)).toBe('xlsx');
+    expect(await readXlsx(bytes)).toEqual([rows[0], rows[1], [], rows[3]]);
+  });
+
+  it('zip 항목마다 CRC-32 가 맞다(엑셀이 손상 파일로 보지 않게)', () => {
+    const bytes = writeXlsx([['합성']]);
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const crcOf = (data) => {
+      let c = ~0;
+      for (const b of data) { c ^= b; for (let k = 0; k < 8; k += 1) c = (c >>> 1) ^ (0xEDB88320 & -(c & 1)); }
+      return ~c >>> 0;
+    };
+    let at = 0;
+    let checked = 0;
+    while (view.getUint32(at, true) === 0x04034b50) {
+      const size = view.getUint32(at + 18, true);
+      const start = at + 30 + view.getUint16(at + 26, true) + view.getUint16(at + 28, true);
+      expect(view.getUint32(at + 14, true)).toBe(crcOf(bytes.subarray(start, start + size)));
+      at = start + size;
+      checked += 1;
+    }
+    expect(checked).toBe(5);
   });
 });

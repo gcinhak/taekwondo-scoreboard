@@ -7,6 +7,9 @@ import { HttpError } from './http.js';
 export const BYE = 'BYE';
 const SLOTS = Object.freeze(['chung', 'hong']);
 const FIELDS = Object.freeze(['chungName', 'chungTeam', 'hongName', 'hongTeam', 'status', 'endedAt']);
+const COLUMNS = Object.freeze({
+  chungName: 'chung_name', chungTeam: 'chung_team', hongName: 'hong_name', hongTeam: 'hong_team', status: 'status', endedAt: 'ended_at', result: 'result',
+});
 const NEXT_STARTED = '다음 경기가 이미 시작해 승자를 바꿀 수 없습니다. 다음 경기를 먼저 처리해 주십시오.';
 
 const other = (slot) => (slot === 'chung' ? 'hong' : 'chung');
@@ -59,7 +62,8 @@ function settle(rows, sources, row, before, now) {
   return isAuto(before) ? { ...row, status: 'pending', result: null, endedAt: null } : row;
 }
 
-const differs = (a, b) => FIELDS.some((f) => a[f] !== b[f]) || JSON.stringify(a.result) !== JSON.stringify(b.result);
+/** a 가 b 와 다른 칸들(result 는 내용으로 비교). */
+const changedFields = (a, b) => [...FIELDS.filter((f) => a[f] !== b[f]), ...(JSON.stringify(a.result) !== JSON.stringify(b.result) ? ['result'] : [])];
 
 /**
  * startId 경기의 지금 결과를 다음 경기들로 흘려 보낸 계획. rows 는 id → 경기 줄(바꾸지 않는다).
@@ -86,11 +90,12 @@ export function planAdvance(rows, startId, { now, skipConflicts = false }) {
       work.set(target.id, filled);   // 칸 상태 계산이 채운 칸을 보게
       const next = settle(work, sources, filled, target, now);
       work.set(target.id, next);
-      if (differs(next, rows.get(target.id))) changed.add(target.id);
+      if (changedFields(next, rows.get(target.id)).length > 0) changed.add(target.id);
       if (next.status === 'done' || isAuto(target)) queue.push(target.id);
     }
   }
-  return { changes: [...changed].map((id) => work.get(id)), conflict: null };
+  // changed — 읽은 줄과 다른 칸만(쓸 때 이 칸만 쓴다: 다른 코트가 그 사이 채운 반대쪽 칸을 오래된 값으로 덮지 않게)
+  return { changes: [...changed].map((id) => ({ ...work.get(id), changed: changedFields(work.get(id), rows.get(id)) })), conflict: null };
 }
 
 function parseResult(text) {
@@ -119,16 +124,17 @@ export async function loadBracket(db, tournamentId) {
 }
 
 /**
- * 계획을 쓰는 문 — 그 사이 시작한 경기는 건드리지 않는다(상태 조건). guard 가 있으면 그 경기의 결과가 guard.result 일 때만 쓴다
- * (관리자 결과 고치기와 한 batch — 결과 쓰기가 밀리면 진출도 쓰지 않는다).
+ * 계획을 쓰는 문 — 바뀐 칸만 쓰고(두 코트가 같은 다음 경기의 청·홍 칸을 거의 같이 채워도 서로 지우지 않는다), 그 사이 시작한 경기는
+ * 건드리지 않는다(상태 조건). guard 가 있으면 그 경기의 결과가 guard.result 일 때만 쓴다(관리자 결과 고치기와 한 batch — 결과 쓰기가
+ * 밀리면 진출도 쓰지 않는다).
  */
 export function changeStatements(db, changes, guard = null) {
   const guardSql = guard ? ' AND (SELECT result FROM matches WHERE id = ?) IS ?' : '';
+  const valueOf = (c, f) => (f === 'result' ? (c.result ? JSON.stringify(c.result) : null) : c[f]);
   return changes.map((c) => db.prepare(
-    `UPDATE matches SET chung_name = ?, chung_team = ?, hong_name = ?, hong_team = ?, status = ?, result = ?, ended_at = ?
+    `UPDATE matches SET ${c.changed.map((f) => `${COLUMNS[f]} = ?`).join(', ')}
      WHERE id = ? AND (status = 'pending' OR (status = 'done' AND json_extract(result, '$.auto') = 1))${guardSql}`,
-  ).bind(c.chungName, c.chungTeam, c.hongName, c.hongTeam, c.status, c.result ? JSON.stringify(c.result) : null, c.endedAt, c.id,
-    ...(guard ? [guard.id, guard.result] : [])));
+  ).bind(...c.changed.map((f) => valueOf(c, f)), c.id, ...(guard ? [guard.id, guard.result] : [])));
 }
 
 /**

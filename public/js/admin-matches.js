@@ -1,8 +1,10 @@
 // 경기 탭(PRD F-03, F-04) — 코트별 경기 목록, 한 건 추가·고치기·지우기, 시작 전 경기의 순서 바꾸기, CSV 가져오기(admin-import.js).
-// 선수 칸은 비워 둘 수 있다(앞 경기 승자가 정해지면 사람이 채운다 — Q8). 시작한 경기는 고치거나 옮기지 못한다(서버가 409).
+// 선수 칸은 비워 둘 수 있다(앞 경기 승자가 정해지면 사람이 채운다 — Q8, 명단으로 짠 대진은 자동으로 채운다 — F-09 admin-draw.js).
+// 시작한 경기는 고치거나 옮기지 못한다(서버가 409).
 import { matchStatusLabel, moveItem } from '/shared/admin-view.js';
 import { TEXT_MAX } from '/shared/match-list.js';
 import { button, el } from './dom.js';
+import { drawPanel } from './admin-draw.js';
 import { importPanel } from './admin-import.js';
 import { resultForm } from './admin-result.js';
 import { action, call, field, input, notify, openForm, select } from './admin-ui.js';
@@ -106,7 +108,7 @@ export async function matchesTab(ctx) {
   const presetNames = new Map(ctx.detail.presets.map((p) => [p.id, p.name]));
   return el('div', {}, [
     el('div', { className: 'row' }, [button('경기 추가', () => matchForm(ctx), { className: 'primary', disabled: ctx.closed })]),
-    ...(ctx.closed ? [] : [importPanel(ctx)]),
+    ...(ctx.closed ? [] : [importPanel(ctx), drawPanel(ctx, matches)]),
     ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches, presetNames)),
   ]);
 }

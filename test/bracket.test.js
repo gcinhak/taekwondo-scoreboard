@@ -1,6 +1,7 @@
-// 명단으로 대진 짜기(public/shared/bracket.js) — PRD F-09, C-136·C-137. 합성 이름만.
+// 명단으로 대진 짜기(public/shared/bracket.js) — PRD F-09, C-136·C-137·C-140. 합성 이름만.
 import { describe, expect, it } from 'vitest';
-import { makeDraw, parseRoster } from '../public/shared/bracket.js';
+import { drawRows, makeDraw, moveClass, numberDraw, parseRoster, swapSeats } from '../public/shared/bracket.js';
+import { MATCH_COLUMNS, checkMatchRows } from '../public/shared/match-list.js';
 
 /** 고정 씨앗 난수 — 시험이 늘 같은 대진을 본다. */
 function seeded(seed = 7) {
@@ -114,5 +115,77 @@ describe('C-136 대진 짜기', () => {
     const order = draw.matches.filter((m) => m.courtId === draw.classes[0].courtId).map((m) => m.round);
     expect(order.indexOf('3·4위전')).toBeLessThan(order.lastIndexOf('결승'));
     expect(order.indexOf('결승')).toBeGreaterThan(order.lastIndexOf('8강'));
+  });
+});
+
+describe('C-140 대진 고치기와 경기 목록 양식으로 내려받기', () => {
+  const PLACED = [{ id: 'c1', name: '1코트', position: 1 }, { id: 'c2', name: '2코트', position: 2 }];
+  const links = (draw) => draw.matches.map((m) => [m.key, m.next, m.loserNext]);
+
+  it('두 선수의 자리를 바꾸면 1회전 경기가 바뀌고 연결은 그대로다(원래 대진은 바뀌지 않는다)', () => {
+    const draw = makeDraw(people(4), { classes: 1, courts: COURTS, rand: seeded(2) });
+    const [a, b] = [draw.classes[0].slots[0][0], draw.classes[0].slots[1][0]];
+
+    const swapped = swapSeats(draw, 0, { pair: 0, side: 0 }, { pair: 1, side: 0 }, COURTS);
+
+    expect([swapped.classes[0].slots[0][0], swapped.classes[0].slots[1][0]]).toEqual([b, a]);
+    expect(swapped.matches.filter((m) => m.round === '준결승').map((m) => m.chungName)).toEqual([b.name, a.name]);
+    expect(links(swapped)).toEqual(links(draw));
+    expect(draw.classes[0].slots[0][0]).toBe(a);
+  });
+
+  it('부전승 자리의 선수와 바꾸면 2회전에 미리 들어가는 선수가 바뀐다', () => {
+    const draw = makeDraw(people(5), { classes: 1, courts: COURTS, rand: seeded(1) });
+    const { slots } = draw.classes[0];
+    const bye = slots.findIndex((p) => p.length === 1);
+    const full = slots.findIndex((p) => p.length === 2);
+
+    const swapped = swapSeats(draw, 0, { pair: bye, side: 0 }, { pair: full, side: 1 }, COURTS);
+    const named = swapped.matches.filter((m) => m.round !== '8강').flatMap((m) => [m.chungName, m.hongName]).filter(Boolean);
+
+    expect(named).toContain(slots[full][1].name);
+    expect(named).not.toContain(slots[bye][0].name);
+  });
+
+  it('체급의 코트를 바꾸면 그 체급의 경기가 모두 그 코트로 가고, 코트 안 차례는 회전 순서를 지킨다', () => {
+    const draw = makeDraw([...people(8), ...people(4, { sex: '여자' })], { classes: 1, courts: COURTS, rand: seeded(4) });
+    const from = draw.classes[0].courtId;
+    const to = from === 'c1' ? 'c2' : 'c1';
+
+    const moved = moveClass(draw, 0, to, COURTS);
+
+    expect(moved.matches.filter((m) => m.courtId === from)).toEqual([]);
+    const rounds = moved.matches.filter((m) => m.courtId === to && m.klass === 0).map((m) => m.round);
+    expect(rounds.lastIndexOf('8강')).toBeLessThan(rounds.indexOf('준결승'));
+    expect(rounds.lastIndexOf('준결승')).toBeLessThan(rounds.indexOf('3·4위전'));
+    expect(draw.classes[0].courtId).toBe(from);
+  });
+
+  it('번호는 코트 번호 + 일련번호, 이미 쓰인 번호는 건너뛴다(서버의 대진 넣기와 같은 차례)', () => {
+    const draw = moveClass(makeDraw(people(4), { classes: 1, courts: COURTS, rand: seeded(2) }), 0, 'c1', COURTS);
+
+    expect([...numberDraw(draw.matches, PLACED, ['101']).values()]).toEqual(['102', '103', '104', '105']);
+  });
+
+  it('경기 목록 양식 행 — 다음 경기 칸은 부문 끝에 "청 = 101 승자" 안내를 붙이고, 가져오기 검사를 오류 없이 통과한다', () => {
+    const draw = makeDraw([...people(5), ...people(4, { sex: '여자' })], { classes: 1, courts: COURTS, rand: seeded(6) });
+
+    const rows = drawRows(draw, PLACED, []);
+
+    expect(rows[0]).toEqual(MATCH_COLUMNS);
+    const final = rows.find((r) => / 결승 /.test(r[2]) && r[1] === '1코트') ?? rows.find((r) => / 결승 /.test(r[2]));
+    expect(final[2]).toMatch(/\(청 = \d+ 승자, 홍 = \d+ 승자\)$/);
+    expect(rows.find((r) => r[2].includes('3·4위전'))[2]).toMatch(/\(청 = \d+ 패자, 홍 = \d+ 패자\)$/);
+    const { matches, errors } = checkMatchRows(rows, { courts: PLACED, presets: [{ id: 'p', name: 'WT 2026-06', isDefault: true }], usedNumbers: [] });
+    expect(errors).toEqual([]);
+    expect(matches).toHaveLength(draw.matches.length);
+  });
+
+  it('안내를 붙이면 부문이 40자를 넘을 때는 짧은 안내로 줄인다', () => {
+    const long = people(4, { grade: '가나다라마바사아자차카타파하 학년' });
+    const rows = drawRows(makeDraw(long, { classes: 1, courts: COURTS, rand: seeded(2) }), PLACED, []);
+
+    expect(rows.slice(1).every((r) => r[2].length <= 40)).toBe(true);
+    expect(rows.find((r) => r[2].includes('3·4위전'))[2]).toMatch(/\(청 \d+패·홍 \d+패\)$/);
   });
 });

@@ -2,7 +2,8 @@
 // (2026-12-02 작성 — RED 로 먼저 두었다가 이전 0003·POST matches/draw·src/lib/advance.js 로 GREEN.)
 import { env } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
-import { makeDraw } from '../public/shared/bracket.js';
+import { makeDraw, parseRoster } from '../public/shared/bracket.js';
+import { changeStatements, loadBracket, planAdvance } from '../src/lib/advance.js';
 import { api, createTournament } from './admin-helpers.js';
 
 const four = ['갑', '을', '병', '정'].map((n, i) => ({ name: `합성 ${n}`, grade: '9학년', sex: '남자', weight: 50 + i, team: `${i + 1}반` }));
@@ -109,5 +110,28 @@ describe('C-138 C-139 승자 자동 진출', () => {
     expect((await result(final.id, { resultType: 'WDR', winner: 'chung' })).status).toBe(200);
     expect(JSON.parse((await row(final.id)).result)).not.toHaveProperty('auto');
     expect((await result(s1.id, { resultType: 'RSC', winner: 'hong' })).status).toBe(409);
+  });
+});
+
+describe('리뷰 반영 — 두 코트가 같은 결승 칸을 거의 같이 채운다', () => {
+  it('오래된 계획을 늦게 써도 상대 쪽 칸을 지우지 않는다(바뀐 칸만 쓴다)', async () => {
+    const { tournament, semis, final } = await drawn();
+    const [s1, s2] = semis;
+    const done = (id, winner) => env.DB.prepare("UPDATE matches SET status = 'done', result = ? WHERE id = ?").bind(JSON.stringify({ resultType: 'RSC', winner }), id).run();
+    await done(s1.id, 'chung');
+    const stale = planAdvance(await loadBracket(env.DB, tournament.id), s1.id, { now: 1 });   // 1코트가 읽음 — s2 는 아직
+    await done(s2.id, 'hong');
+    const fresh = planAdvance(await loadBracket(env.DB, tournament.id), s2.id, { now: 2 });
+    await env.DB.batch(changeStatements(env.DB, fresh.changes));   // 2코트가 먼저 씀
+    await env.DB.batch(changeStatements(env.DB, stale.changes));   // 1코트가 늦게 씀
+
+    expect(await row(final.id)).toMatchObject({ chung_name: s1.chung_name, hong_name: s2.hong_name });
+  });
+});
+
+describe('리뷰 반영 — 명단 읽기', () => {
+  it('성별 칸이 객체 속성 이름(constructor 등)이어도 성별 오류로 알린다', () => {
+    const { errors } = parseRoster([['이름', '학년', '성별', '몸무게'], ['합성 갑', '9', 'constructor', '50'], ['합성 을', '9', 'toString', '51']]);
+    expect(errors.map((e) => e.line)).toEqual([2, 3]);
   });
 });

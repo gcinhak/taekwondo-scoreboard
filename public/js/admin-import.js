@@ -9,12 +9,13 @@ import { action, call, errorText, notify, saveBlob } from './admin-ui.js';
 
 const MAX_FILE_BYTES = 1_048_576;   // 서버 한도와 같다(admin-matches.js MAX_IMPORT_BYTES)
 const BOM = '﻿';                // 엑셀이 UTF-8 로 열게
-const ACCEPT = '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+export const ACCEPT = '.csv,.xlsx,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 /** 양식 파일 내려받기 — 머리글과 '#' 안내 줄(지금 쓸 수 있는 규칙·코트 이름). 안내 줄은 가져올 때 건너뛴다. */
 const downloadTemplate = (detail) => saveBlob(new Blob([BOM + toCsv(templateRows(detail))], { type: 'text/csv;charset=utf-8' }), '경기목록-양식.csv');
 
-async function readRows(file) {
+/** 고른 파일 → 행. 엑셀(.xlsx 첫 시트)·CSV(UTF-8·EUC-KR). 명단으로 대진 짜기(admin-draw.js)도 쓴다. */
+export async function readRows(file) {
   if (file.size > MAX_FILE_BYTES) throw new Error('파일이 너무 큽니다(1MB까지).');
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = fileKind(bytes);

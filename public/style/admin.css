@@ -193,11 +193,34 @@ tr.match.done td { color: var(--muted); }
 tr.match.live td { font-weight: 600; background: #f5fbf6; }
 td.chung-cell { border-left: 4px solid var(--chung); }
 td.hong-cell { border-left: 4px solid var(--hong); }
-details.import { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 0.6rem 0.9rem; margin: 1rem 0; background: var(--panel-2); }
-details.import[open] { background: var(--panel); border-style: solid; }
-details.import summary { cursor: pointer; font-weight: 700; }
-details.import input[type="file"] { width: auto; border: 0; padding: 0.3rem 0; background: transparent; }
+:is(details.import, details.draw) { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 0.6rem 0.9rem; margin: 1rem 0; background: var(--panel-2); }
+:is(details.import, details.draw)[open] { background: var(--panel); border-style: solid; }
+:is(details.import, details.draw) summary { cursor: pointer; font-weight: 700; }
+:is(details.import, details.draw) input[type="file"] { width: auto; border: 0; padding: 0.3rem 0; background: transparent; }
 .error-list ul { margin: 0.25rem 0 0.75rem; color: var(--bad); }
+
+/* 명단으로 대진 짜기(F-09) — 체급 카드: 1회전 자리(눌러 맞바꾸기)와 회전별 대진표 */
+label.inline { display: inline-flex; align-items: center; gap: 0.5rem; font-weight: 600; }
+label.inline input[type="number"] { width: 4.5rem; }
+.draw-summary { font-weight: 600; margin: 0.75rem 0 0.25rem; }
+.draw-preview .warnings { margin: 0.25rem 0; color: var(--warn-ink); }
+.draw-class { margin-top: 1rem; padding: 0.75rem 0.9rem; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); }
+.draw-class h4 { display: flex; align-items: baseline; gap: 0.6rem; margin: 0; font-size: 1rem; }
+.draw-class h4 .count { font-size: 0.85rem; font-weight: 500; color: var(--muted); }
+.draw-class select { width: auto; }
+ol.seats { display: flex; flex-wrap: wrap; gap: 0.4rem 1.25rem; margin: 0.6rem 0; padding: 0; list-style: none; }
+ol.seats li { display: flex; align-items: center; gap: 0.35rem; }
+ol.seats .vs, ol.seats .bye { font-size: 0.8rem; color: var(--muted); }
+button.seat { padding: 0.25rem 0.6rem; font-weight: 500; }
+button.seat[aria-pressed="true"] { background: var(--warn-bg); border-color: var(--warn); color: var(--warn-ink); font-weight: 700; }
+.bracket { display: flex; gap: 0.75rem; overflow-x: auto; padding-bottom: 0.25rem; }
+.bracket .round { display: flex; flex-direction: column; justify-content: space-around; gap: 0.4rem; min-width: 11rem; }
+.bracket h5 { margin: 0; font-size: 0.8rem; color: var(--muted); }
+.bracket .bout { display: grid; grid-template-columns: auto 1fr; column-gap: 0.5rem; padding: 0.3rem 0.5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--panel); font-size: 0.85rem; }
+.bracket .bout .num { grid-row: span 2; align-self: center; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bracket .bout .chung { border-left: 3px solid var(--chung); padding-left: 0.35rem; }
+.bracket .bout .hong { border-left: 3px solid var(--hong); padding-left: 0.35rem; }
+.bracket .bout .waiting { color: var(--muted); }
 
 /* 현황(F-06)·대회 탭 */
 table.status tr.unknown td { color: var(--muted); }
