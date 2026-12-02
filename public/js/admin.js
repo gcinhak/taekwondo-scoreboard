@@ -7,6 +7,7 @@ import { SESSION_ENDED, call, errorText } from './admin-ui.js';
 
 const app = $('app');
 const who = $('who');
+const back = $('back');   // 머리 줄의 '← 대회 목록' — 대회 화면에서만(2026-12-02 사용자 요청)
 const GSI_WAIT_MS = 10_000;
 const GSI_POLL_MS = 100;
 const clientId = document.querySelector('meta[name="google-client-id"]')?.content ?? '';
@@ -34,7 +35,9 @@ function route() {
   const guarded = (...nodes) => { if (mine === generation) show(...nodes); };
   const [, kind, rawId, tab] = location.hash.split('/');
   const id = rawId ? safeDecode(rawId) : null;
-  if (kind === 't' && id) detailView({ show: guarded, go, id, tab: tab ?? 'status' });
+  const inTournament = kind === 't' && Boolean(id);
+  if (back) back.hidden = !inTournament;
+  if (inTournament) detailView({ show: guarded, go, id, tab: tab ?? 'status', isCurrent: () => mine === generation });
   else listView({ show: guarded, go });
 }
 
@@ -59,6 +62,7 @@ async function onCredential(response) {
 async function showLogin(message = '') {
   email = null;
   who.hidden = true;
+  if (back) back.hidden = true;
   const slot = el('div', { attrs: { id: 'gsi-button' } });
   const error = el('p', { className: 'error', attrs: { role: 'alert' }, text: message });
   show(el('div', { className: 'narrow login' }, [

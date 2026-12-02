@@ -20,7 +20,11 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   const tabs = admin.getByRole('navigation', { name: '대회 메뉴' }).getByRole('link');
   await expect(tabs).toHaveText(['코트', '규칙', '경기', '현황', '대회 종료']);   // 대회 관리 흐름 순서
   await expect(admin.locator('nav.tabs a[aria-current="page"]')).toHaveText('현황');
+  await admin.locator('.page-head h2').evaluate((h) => { h.dataset.kept = 'yes'; });   // 탭을 옮겨도 제목·탭 줄은 다시 그리지 않는다
   await tabs.filter({ hasText: '규칙' }).click();
+  await expect(admin.locator('nav.tabs a[aria-current="page"]')).toHaveText('규칙');
+  await expect(admin.locator('.page-head h2')).toHaveAttribute('data-kept', 'yes');
+  await expect(admin.getByRole('banner').getByRole('link', { name: '← 대회 목록' })).toBeVisible();   // 머리 줄로 옮김
   await admin.setViewportSize({ width: 1366, height: 657 });   // 1366×768 노트북에서 브라우저 틀을 뺀 높이 — 편집 창이 스크롤된다
 
   // 공식 규칙 가져오기 — 기본 규칙(WT 2026-06)이 먼저 골라져 있고, 다른 공식 규칙은 기본과 다른 값을 강조한다
