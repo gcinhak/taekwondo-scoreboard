@@ -2,69 +2,16 @@
 // 부문 = 학년 × 성별, 체급 = 부문마다 몸무게 순 인원 균등 N개(2명이 안 되면 줄인다), 체급마다 토너먼트(부전승은 2회전에 미리, 같은 소속은
 // 1회전에서 되도록 피함, 두 준결승이 모두 경기면 3·4위전), 코트는 체급 단위로 경기 수가 고르게. 경기는 key 와 다음 경기 연결(next·loserNext)을 갖는다.
 // 체급은 1회전 자리(slots)를 들고, 경기 목록은 늘 자리에서 다시 만든다(arrange) — 미리보기의 자리 바꾸기·코트 바꾸기(C-140)도 같은 길.
+// 3·4위전은 대진 전체에서 넣거나 뺀다(thirdPlace, C-141). 단체전(C-142)은 팀(roster.js teamsOf)이 선수 자리에 서는 체급 없는 부문 토너먼트다.
 
 import { MATCH_COLUMNS, TEXT_MAX as DIVISION_MAX, nextNumber } from './match-list.js';
+import { MIXED_SEX, teamsOf } from './roster.js';
 
-const COLUMN_NAMES = Object.freeze({
-  name: ['이름', '성명'], grade: ['학년'], sex: ['성별'], weight: ['몸무게', '체중'], team: ['소속'], id: ['학번'],
-});
-const REQUIRED = Object.freeze(['name', 'grade', 'sex', 'weight']);
-const TEXT_MAX = 40;
-const WEIGHT_MAX = 300;
 const SHUFFLE_TRIES = 200;
-const SEX = Object.freeze({ 남: '남자', 남자: '남자', m: '남자', male: '남자', 1: '남자', 여: '여자', 여자: '여자', f: '여자', female: '여자', 2: '여자' });
-export const ROSTER_COLUMNS = Object.freeze(['이름', '학년', '성별', '몸무게', '소속', '학번']);
+const SEX_ORDER = Object.freeze({ 남자: 0, 여자: 1, [MIXED_SEX]: 2 });
 export const THIRD_PLACE = '3·4위전';
-
-const cell = (row, i) => (i >= 0 && typeof row[i] === 'string' ? row[i].trim() : '');
-
-/** 머리글 줄과 칸 자리 — 이름·학년·성별·몸무게 칸이 모두 있는 첫 줄. */
-function findHeader(rows) {
-  for (let r = 0; r < rows.length; r += 1) {
-    const cells = rows[r].map((c) => (typeof c === 'string' ? c.trim() : ''));
-    const at = Object.fromEntries(Object.entries(COLUMN_NAMES).map(([key, names]) => [key, cells.findIndex((c) => names.includes(c))]));
-    if (REQUIRED.every((key) => at[key] >= 0)) return { row: r, at };
-  }
-  return null;
-}
-
-const gradeOf = (text) => (/^\d+$/.test(text) ? `${text}학년` : text);
-function sexOf(text, id) {
-  const key = text.toLowerCase();
-  if (Object.hasOwn(SEX, key)) return SEX[key];   // 'constructor' 같은 객체 속성 이름은 성별이 아니다
-  return text === '' && /\d$/.test(id) && Object.hasOwn(SEX, id.at(-1)) ? SEX[id.at(-1)] : null;
-}
-
-/** 한 줄 → 선수 또는 오류 문구. */
-function readPlayer(row, at, line) {
-  const name = cell(row, at.name);
-  const grade = gradeOf(cell(row, at.grade));
-  const sex = sexOf(cell(row, at.sex), cell(row, at.id));
-  const weightText = cell(row, at.weight).replace(/\s*kg$/i, '');
-  const weight = Number(weightText);
-  const team = cell(row, at.team);
-  if (!name) return { line, message: '이름이 비었습니다.' };
-  if (!grade) return { line, message: '학년이 비었습니다.' };
-  if (!sex) return { line, message: '성별을 알 수 없습니다(남·여, 또는 학번 끝자리 1·2).' };
-  if (!weightText || !Number.isFinite(weight) || weight <= 0 || weight > WEIGHT_MAX) return { line, message: '몸무게를 숫자(kg)로 적어 주십시오.' };
-  if ([name, grade, team].some((t) => t.length > TEXT_MAX)) return { line, message: `이름·학년·소속은 ${TEXT_MAX}자까지입니다.` };
-  return { player: { line, name, grade, sex, weight, team } };
-}
-
-/**
- * 명단 행(엑셀·CSV) → 선수와 오류 줄. 머리글 줄로 칸을 찾고(이름·성명, 몸무게·체중), 빈 줄은 건너뛴다. 줄 번호는 1부터.
- * @param {string[][]} rows
- * @returns {{ players: {line:number, name:string, grade:string, sex:'남자'|'여자', weight:number, team:string}[], errors: {line:number|null, message:string}[] }}
- */
-export function parseRoster(rows) {
-  const header = findHeader(rows);
-  if (!header) return { players: [], errors: [{ line: null, message: '머리글 줄(이름·학년·성별·몸무게)을 찾지 못했습니다.' }] };
-  const read = rows.slice(header.row + 1)
-    .map((row, i) => ({ row, line: header.row + 2 + i }))
-    .filter(({ row }) => row.some((c) => typeof c === 'string' && c.trim() !== ''))
-    .map(({ row, line }) => readPlayer(row, header.at, line));
-  return { players: read.filter((r) => r.player).map((r) => r.player), errors: read.filter((r) => r.message) };
-}
+export const TEAM_EVENT = '단체전';
+export { ROSTER_COLUMNS, parseRoster } from './roster.js';
 
 const gradeNumber = (g) => Number(/\d+/.exec(g)?.[0] ?? Number.MAX_SAFE_INTEGER);
 const shuffled = (list, rand) => {
@@ -73,7 +20,7 @@ const shuffled = (list, rand) => {
   return a;
 };
 
-/** 부문(학년 × 성별) — 학년 숫자 순, 남자 먼저. */
+/** 부문(학년 × 성별) — 학년 숫자 순, 남자 → 여자 → 혼성. */
 function divisionsOf(players) {
   const groups = new Map();
   for (const p of players) {
@@ -81,7 +28,7 @@ function divisionsOf(players) {
     groups.set(key, [...(groups.get(key) ?? []), p]);
   }
   return [...groups.entries()]
-    .sort(([, a], [, b]) => gradeNumber(a[0].grade) - gradeNumber(b[0].grade) || a[0].grade.localeCompare(b[0].grade, 'ko') || (a[0].sex === '남자' ? -1 : 1))
+    .sort(([, a], [, b]) => gradeNumber(a[0].grade) - gradeNumber(b[0].grade) || a[0].grade.localeCompare(b[0].grade, 'ko') || SEX_ORDER[a[0].sex] - SEX_ORDER[b[0].sex])
     .map(([division, members]) => ({ division, members: [...members].sort((x, y) => x.weight - y.weight) }));
 }
 
@@ -134,7 +81,7 @@ function seat(players, size, rand) {
 }
 
 /** 한 체급의 토너먼트 경기들 — 1회전 자리(klass.slots)에서 만든다. key 는 `${prefix}-r회전-i`, 3·4위전은 `${prefix}-3rd`. */
-function tournament(klass, prefix) {
+function tournament(klass, prefix, thirdPlace) {
   const { slots } = klass;
   const size = slots.length * 2;
   const rounds = Math.log2(size);
@@ -160,62 +107,86 @@ function tournament(klass, prefix) {
     return [r, byes.reduce((acc, [at, slot]) => ({ ...acc, ...fill(slot, slots[at][0]) }), m)];
   });
   const semis = withByes.filter(([r]) => r === rounds - 1).map(([, m]) => m.key);
-  const third = rounds >= 2 && semis.length === 2
+  const third = thirdPlace && rounds >= 2 && semis.length === 2
     ? [[rounds - 0.5, { key: `${prefix}-3rd`, round: THIRD_PLACE, division: klass.label, next: null, loserNext: null, ...blank }]]
     : [];
   return [...withByes, ...third].map(([r, m]) => {
     const at = third.length ? semis.indexOf(m.key) : -1;
     const loserNext = at >= 0 ? { key: `${prefix}-3rd`, slot: at === 0 ? 'chung' : 'hong' } : m.loserNext;
-    return { ...m, loserNext, division: `${m.division} ${m.round}`, order: r };
+    return { ...m, loserNext, division: `${m.division} ${m.round}`, order: r, presetId: klass.presetId ?? null };
   });
 }
 
-const matchCount = (klass) => klass.players.length - 1 + (klass.players.length >= 4 ? 1 : 0);
+const matchCount = (klass, thirdPlace) => klass.players.length - 1 + (thirdPlace && klass.players.length >= 4 ? 1 : 0);
 
 /** 체급을 코트에 — 경기 수가 많은 체급부터 가장 덜 찬 코트로. 체급마다 courtId 를 붙인 새 목록. */
-function assignCourts(classes, courts) {
+function assignCourts(classes, courts, thirdPlace) {
   const load = new Map(courts.map((c) => [c.id, 0]));
   const courtOf = new Map();
-  [...classes.keys()].sort((a, b) => matchCount(classes[b]) - matchCount(classes[a])).forEach((i) => {
+  [...classes.keys()].sort((a, b) => matchCount(classes[b], thirdPlace) - matchCount(classes[a], thirdPlace)).forEach((i) => {
     const [courtId] = [...load.entries()].sort((a, b) => a[1] - b[1] || courts.findIndex((c) => c.id === a[0]) - courts.findIndex((c) => c.id === b[0]))[0];
     courtOf.set(i, courtId);
-    load.set(courtId, load.get(courtId) + matchCount(classes[i]));
+    load.set(courtId, load.get(courtId) + matchCount(classes[i], thirdPlace));
   });
   return classes.map((k, i) => ({ ...k, courtId: courtOf.get(i) }));
 }
 
 /**
  * 체급(1회전 자리·코트)에서 경기 목록을 다시 만든다. 코트마다 회전 순서로, 같은 회전은 체급을 돌아가며. 경기의 klass 는 체급 순번.
- * @param {{ classes: object[], warnings: string[] }} draw
+ * @param {{ classes: object[], warnings: string[], thirdPlace?: boolean }} draw
  * @param {{id:string}[]} courts
  */
 export function arrange(draw, courts) {
-  const built = draw.classes.map((k, i) => ({ courtId: k.courtId, matches: tournament(k, `k${i}`).map((m) => ({ ...m, klass: i })) }));
+  const built = draw.classes.map((k, i) => ({ courtId: k.courtId, matches: tournament(k, `k${i}`, draw.thirdPlace !== false).map((m) => ({ ...m, klass: i })) }));
   const matches = courts.flatMap((court) => {
     const here = built.filter((k) => k.courtId === court.id);
     const orders = [...new Set(here.flatMap((k) => k.matches.map((m) => m.order)))].sort((a, b) => a - b);
     return orders.flatMap((o) => here.flatMap((k) => k.matches.filter((m) => m.order === o)))
       .map(({ order, ...m }) => ({ ...m, courtId: court.id }));
   });
-  return { classes: draw.classes, warnings: draw.warnings, matches };
+  return { ...draw, matches };
+}
+
+const seated = (klass, rand) => ({ ...klass, slots: seat(klass.players, 2 ** Math.ceil(Math.log2(klass.players.length)), rand) });
+
+/** 개인전 체급들 — 몸무게가 있는 선수만(단체전만 나가는 선수는 몸무게가 없다). */
+function individualClasses(players, wanted, rand, warnings) {
+  const weighed = players.filter((p) => p.weight !== null && p.weight !== undefined);
+  if (weighed.length < players.length) warnings.push(`몸무게가 없는 ${players.length - weighed.length}명은 개인전에서 뺐습니다.`);
+  return divisionsOf(weighed).flatMap((group) => {
+    if (group.members.length < 2) { warnings.push(`${group.division}: 선수가 1명뿐이라 경기가 없습니다.`); return []; }
+    return classesOf(group, wanted).map((k) => seated({ ...k, kind: 'individual' }, rand));
+  });
+}
+
+/** 단체전 — 부문(학년 × 성별, 섞이면 혼성)마다 팀 토너먼트 하나. 경기에는 고른 단체전 규칙(presetId). */
+function teamClasses(players, presetId, rand, warnings) {
+  return divisionsOf(teamsOf(players)).flatMap(({ division, members }) => {
+    const label = `${division} ${TEAM_EVENT}`;
+    if (members.length < 2) { warnings.push(`${label}: 팀이 1개뿐이라 경기가 없습니다.`); return []; }
+    return [seated({ division, label, players: members, kind: 'team', presetId }, rand)];
+  });
 }
 
 /**
- * 명단 → 체급·대진·코트. rand 는 [다시 섞기]마다 새로(시험은 고정 씨앗).
- * @param {{name:string, grade:string, sex:string, weight:number, team:string}[]} players
- * @param {{ classes?: number, courts: {id:string, name:string}[], rand?: () => number }} options
+ * 명단 → 체급·대진·코트. rand 는 [다시 섞기]마다 새로(시험은 고정 씨앗). events 로 개인전·단체전을 켜고 끄고, thirdPlace 로 3·4위전.
+ * @param {{name:string, grade:string, sex:string, weight:number|null, team:string, squad?:string}[]} players
+ * @param {{ classes?: number, courts: {id:string, name:string}[], rand?: () => number, thirdPlace?: boolean,
+ *   events?: { individual?: boolean, team?: boolean }, teamPresetId?: string|null }} options
  */
-export function makeDraw(players, { classes = 4, courts, rand = Math.random }) {
+export function makeDraw(players, { classes = 4, courts, rand = Math.random, thirdPlace = true, events = {}, teamPresetId = null }) {
+  const { individual = true, team = false } = events;
   const warnings = [];
-  const all = [];
-  for (const group of divisionsOf(players)) {
-    if (group.members.length < 2) { warnings.push(`${group.division}: 선수가 1명뿐이라 경기가 없습니다.`); continue; }
-    for (const klass of classesOf(group, Math.max(1, Math.floor(classes)))) {
-      const size = 2 ** Math.ceil(Math.log2(klass.players.length));
-      all.push({ ...klass, slots: seat(klass.players, size, rand) });
-    }
-  }
-  return arrange({ classes: assignCourts(all, courts), warnings }, courts);
+  const all = [
+    ...(individual ? individualClasses(players, Math.max(1, Math.floor(classes)), rand, warnings) : []),
+    ...(team ? teamClasses(players, teamPresetId, rand, warnings) : []),
+  ];
+  return arrange({ classes: assignCourts(all, courts, thirdPlace), warnings, thirdPlace }, courts);
+}
+
+/** 단체전 체급들의 규칙을 바꾼다(대진 미리보기의 '단체전 규칙'). */
+export function setTeamPreset(draw, presetId, courts) {
+  return arrange({ ...draw, classes: draw.classes.map((k) => (k.kind === 'team' ? { ...k, presetId } : k)) }, courts);
 }
 
 /** 한 체급 안에서 두 자리(1회전 짝 pair 의 side 번째)의 선수를 맞바꾼다. 부전승 자리와도 바꿀 수 있다. */
@@ -283,14 +254,15 @@ export function feedsOf(matches, numbers) {
 
 /**
  * 대진 → 경기 목록 양식 행(머리글 + 경기, '엑셀·CSV 로 한꺼번에 넣기'로 그대로 올릴 수 있다). 파일로 넣은 경기는 다음 경기 연결이 없어
- * 자동 진출이 되지 않으므로, 빈 칸에는 어느 경기의 승자·패자가 오는지 부문 끝에 적는다. 규칙 칸은 비운다(기본 규칙).
+ * 자동 진출이 되지 않으므로, 빈 칸에는 어느 경기의 승자·패자가 오는지 부문 끝에 적는다. 규칙 칸은 단체전이면 고른 규칙 이름, 아니면 비운다(기본 규칙).
  */
-export function drawRows(draw, courts, usedNumbers) {
+export function drawRows(draw, courts, usedNumbers, presets = []) {
   const numbers = numberDraw(draw.matches, courts, usedNumbers);
   const courtName = new Map(courts.map((c) => [c.id, c.name]));
   const feeds = feedsOf(draw.matches, numbers);
+  const ruleName = new Map(presets.map((p) => [p.id, p.name]));
   const rows = draw.matches.map((m) => [
-    numbers.get(m.key), courtName.get(m.courtId) ?? '', noted(m, feeds.get(m.key) ?? []), m.chungName, m.chungTeam, m.hongName, m.hongTeam, '',
+    numbers.get(m.key), courtName.get(m.courtId) ?? '', noted(m, feeds.get(m.key) ?? []), m.chungName, m.chungTeam, m.hongName, m.hongTeam, ruleName.get(m.presetId) ?? '',
   ]);
   return [[...MATCH_COLUMNS], ...rows];
 }

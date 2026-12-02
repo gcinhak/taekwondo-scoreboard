@@ -295,3 +295,7 @@ table.status tr.unknown td { color: var(--muted); }
   .slip-steps { font-size: 10.5pt; }
   .cut { color: #555; }
 }
+.draw-options .row { margin: 0.4rem 0; gap: 0.6rem 1.25rem; align-items: center; }
+label.inline.check { font-weight: 500; gap: 0.35rem; cursor: pointer; }
+label.inline.check input { width: auto; margin: 0; }
+label.inline select { width: auto; }

@@ -1,8 +1,12 @@
-// 명단으로 대진 짜기(PRD F-09, C-136~C-140 — 2026-12-02 사용자 요청). 경기 탭의 펼침 패널.
+// 명단으로 대진 짜기(PRD F-09, C-136~C-142 — 2026-12-02 사용자 요청). 경기 탭의 펼침 패널.
 // 명단 파일(엑셀·CSV)을 화면에서 읽어(parseRoster) 체급·대진·코트를 짜고(makeDraw), 미리보기에서 체급 수·[다시 섞기]·두 선수 자리 바꾸기·
 // 체급의 코트 바꾸기를 한 뒤 [넣기](다음 경기 연결과 함께 — 승자 자동 진출) 또는 경기 목록 양식(CSV·엑셀)으로 내려받는다.
 // 내려받은 파일을 '한꺼번에 넣기'로 올리면 연결이 없어 자동 진출이 되지 않는다 — 화면과 파일(부문 끝 '청 = 101 승자')에 알린다.
-import { ROSTER_COLUMNS, drawRows, feedsOf, makeDraw, moveClass, numberDraw, parseRoster, swapSeats } from '/shared/bracket.js';
+// 개인전·단체전(명단의 '팀' 칸, 2~5명)을 각각 켜고 끄고, 3·4위전을 넣을지 고르며, 단체전 경기 규칙을 고른다(C-141, C-142).
+// 3·4위전·단체전 규칙을 바꿀 때는 다시 섞지 않는다(손으로 바꾼 자리를 지킨다). 개인전·단체전·체급 수를 바꾸면 새로 짠다.
+import {
+  ROSTER_COLUMNS, arrange, drawRows, feedsOf, makeDraw, moveClass, numberDraw, parseRoster, setTeamPreset, swapSeats,
+} from '/shared/bracket.js';
 import { toCsv } from '/shared/csv.js';
 import { TEXT_MAX } from '/shared/match-list.js';
 import { writeXlsx } from '/shared/xlsx-write.js';
@@ -22,7 +26,7 @@ const rosterTemplate = () => saveBlob(new Blob([BOM + toCsv([ROSTER_COLUMNS])], 
 /** 서버로 보낼 경기 — 화면에서만 쓰는 칸(round·klass)은 뺀다. */
 const toSend = (m) => ({
   key: m.key, courtId: m.courtId, division: m.division, chungName: m.chungName, chungTeam: m.chungTeam, hongName: m.hongName, hongTeam: m.hongTeam,
-  next: m.next, loserNext: m.loserNext,
+  next: m.next, loserNext: m.loserNext, presetId: m.presetId ?? null,
 });
 
 const errorList = (errors) => el('div', { className: 'error-list', attrs: { role: 'alert' } }, [
@@ -35,7 +39,9 @@ function seatList(state, classIndex, pick) {
   const klass = state.draw.classes[classIndex];
   const seatButton = (player, pair, side) => {
     const picked = state.picked?.klass === classIndex && state.picked.pair === pair && state.picked.side === side;
-    const node = button(player.team ? `${player.name} · ${player.team}` : player.name, () => pick({ klass: classIndex, pair, side }), { className: 'seat' });
+    const label = player.members ? `${player.name} (${player.members.length}명)` : [player.name, player.team].filter(Boolean).join(' · ');
+    const node = button(label, () => pick({ klass: classIndex, pair, side }), { className: 'seat' });
+    if (player.members) node.title = player.members.join(' · ');
     node.setAttribute('aria-pressed', String(picked));
     node.dataset.seat = `${classIndex}-${pair}-${side}`;   // 다시 그린 뒤 초점을 같은 자리로
     return node;
@@ -69,7 +75,7 @@ function classCard(ctx, state, i, numbers, feeds, handlers) {
   court.addEventListener('change', () => handlers.move(i, court.value));
   return el('section', { className: 'draw-class', attrs: { 'aria-label': klass.label } }, [
     el('div', { className: 'row between' }, [
-      el('h4', {}, [el('span', { text: klass.label }), el('span', { className: 'count', text: `${klass.players.length}명 · ${matches.length}경기` })]),
+      el('h4', {}, [el('span', { text: klass.label }), el('span', { className: 'count', text: `${klass.players.length}${klass.kind === 'team' ? '팀' : '명'} · ${matches.length}경기` })]),
       court,
     ]),
     seatList(state, i, handlers.pick),
@@ -79,8 +85,44 @@ function classCard(ctx, state, i, numbers, feeds, handlers) {
 
 function summary(ctx, draw) {
   const counts = ctx.detail.courts.map((c) => `${c.name} ${draw.matches.filter((m) => m.courtId === c.id).length}경기`).join(' · ');
-  const players = draw.classes.reduce((n, k) => n + k.players.length, 0);
-  return el('p', { className: 'draw-summary', text: `선수 ${players}명 · 체급 ${draw.classes.length}개 · 모두 ${draw.matches.length}경기 — ${counts}` });
+  const of = (kind) => draw.classes.filter((k) => k.kind === kind);
+  const players = of('individual').reduce((n, k) => n + k.players.length, 0);
+  const teams = of('team').reduce((n, k) => n + k.players.length, 0);
+  const parts = [
+    ...(of('individual').length ? [`개인전 ${players}명 · 체급 ${of('individual').length}개`] : []),
+    ...(of('team').length ? [`단체전 ${teams}팀 · 부문 ${of('team').length}개`] : []),
+  ];
+  return el('p', { className: 'draw-summary', text: `${parts.join(' · ') || '경기 없음'} · 모두 ${draw.matches.length}경기 — ${counts}` });
+}
+
+const checkbox = (label, checked, onChange, disabled = false) => {
+  const box = el('input', { attrs: { type: 'checkbox', 'data-opt': label } });
+  box.checked = checked;
+  box.disabled = disabled;
+  box.addEventListener('change', () => onChange(box.checked));
+  return el('label', { className: 'inline check' }, [box, label]);
+};
+
+/** 개인전·단체전·3·4위전·체급 수·단체전 규칙. */
+function options(ctx, state, handlers) {
+  const count = el('input', { attrs: { type: 'number', min: '1', max: String(CLASSES_MAX), value: String(state.classes), 'aria-label': '부문마다 체급 수', 'data-opt': 'classes' } });
+  count.addEventListener('change', () => handlers.reclass(Number(count.value)));
+  count.disabled = !state.individual;
+  const rule = select(ctx.detail.presets.map((p) => [p.id, p.name]), state.teamPresetId, { 'aria-label': '단체전 규칙', 'data-opt': 'rule' });
+  rule.addEventListener('change', () => handlers.teamPreset(rule.value));
+  rule.disabled = !state.team;
+  return el('div', { className: 'draw-options' }, [
+    el('div', { className: 'row' }, [
+      checkbox('개인전', state.individual, (on) => handlers.events({ individual: on })),
+      checkbox(state.hasTeams ? '단체전' : '단체전(명단에 팀 없음)', state.team, (on) => handlers.events({ team: on }), !state.hasTeams),
+      checkbox('3·4위전 넣기', state.thirdPlace, handlers.thirdPlace),
+    ]),
+    el('div', { className: 'row' }, [
+      el('label', { className: 'inline', text: '부문마다 체급 수' }, [count]),
+      el('label', { className: 'inline', text: '단체전 규칙' }, [rule]),
+      button('다시 섞기', handlers.shuffle),
+    ]),
+  ]);
 }
 
 function preview(ctx, state, handlers) {
@@ -88,19 +130,18 @@ function preview(ctx, state, handlers) {
   const tooLong = state.draw.matches.some((m) => m.division.length > TEXT_MAX);   // 서버가 넣을 때 거절한다 — 미리 알린다
   const numbers = numberDraw(state.draw.matches, courts, ctx.usedNumbers);
   const feeds = feedsOf(state.draw.matches, numbers);
-  const count = el('input', { attrs: { type: 'number', min: '1', max: String(CLASSES_MAX), value: String(state.classes), 'aria-label': '부문마다 체급 수' } });
-  count.addEventListener('change', () => handlers.reclass(Number(count.value)));
-  const rows = () => drawRows(state.draw, courts, ctx.usedNumbers);
+  const rows = () => drawRows(state.draw, courts, ctx.usedNumbers, ctx.detail.presets);
   const insert = action(`${state.draw.matches.length}경기 넣기`, () => call('POST', `/api/admin/tournaments/${encodeURIComponent(ctx.id)}/matches/draw`, { matches: state.draw.matches.map(toSend) }), {
     className: 'primary', disabled: state.draw.matches.length === 0 || tooLong,
     then: handlers.inserted,
   });
   return el('div', { className: 'draw-preview' }, [
-    el('div', { className: 'row' }, [el('label', { className: 'inline', text: '부문마다 체급 수' }, [count]), button('다시 섞기', handlers.shuffle)]),
+    el('p', { className: 'hint', text: `고른 명단: ${state.fileName}` }),
+    options(ctx, state, handlers),
     summary(ctx, state.draw),
     ...(state.draw.warnings.length ? [el('ul', { className: 'warnings' }, state.draw.warnings.map((w) => el('li', { text: w })))] : []),
     ...(tooLong ? [el('p', { className: 'error', attrs: { role: 'alert' }, text: `부문 이름(학년·성별·체급·회전)이 ${TEXT_MAX}자를 넘는 경기가 있어 넣을 수 없습니다 — 명단의 학년 칸을 짧게 고쳐 다시 고르십시오.` })] : []),
-    el('p', { className: 'hint', text: '선수 이름을 차례로 두 번 누르면 두 자리를 맞바꿉니다(같은 체급 안, 부전승 자리와도). 코트를 바꾸면 그 체급의 경기가 모두 옮겨 갑니다.' }),
+    el('p', { className: 'hint', text: '선수(팀) 이름을 차례로 두 번 누르면 두 자리를 맞바꿉니다(같은 체급 안, 부전승 자리와도). 코트를 바꾸면 그 체급의 경기가 모두 옮겨 갑니다. 3·4위전을 빼면 준결승 패자는 공동 3위입니다(3·4위전을 넣고 빼도 코트 배정은 그대로).' }),
     ...state.draw.classes.map((_, i) => classCard(ctx, state, i, numbers, feeds, handlers)),
     el('p', { className: 'hint', text: NO_AUTO }),
     el('div', { className: 'row' }, [
@@ -120,17 +161,28 @@ export function drawPanel(ctx, existing) {
   const { courts } = ctx.detail;
   const out = el('div', { attrs: { 'aria-live': 'polite' } });
   let state = null;
+  const defaultRule = ctx.detail.presets.find((p) => p.isDefault)?.id ?? ctx.detail.presets[0]?.id ?? null;
+  const drawOf = (s) => makeDraw(s.players, {
+    classes: s.classes, courts, thirdPlace: s.thirdPlace, events: { individual: s.individual, team: s.team }, teamPresetId: s.teamPresetId,
+  });
+  const redraw = (changes) => { const next = { ...state, ...changes, picked: null }; show({ ...next, draw: drawOf(next) }); };
   const show = (next, focus = null) => {
     state = next;
+    // 다시 그린 뒤 초점을 같은 자리(선수 단추)나 같은 선택 칸으로 — 화면 전체를 새로 만들어 초점이 사라지지 않게(옛 칸이 지워지기 전에 읽는다)
+    const opt = document.activeElement?.dataset?.opt;
     replace(out, preview(view, state, handlers));
     if (focus) out.querySelector(`button.seat[data-seat="${focus.klass}-${focus.pair}-${focus.side}"]`)?.focus();
+    else if (opt) out.querySelector(`[data-opt="${CSS.escape(opt)}"]`)?.focus();
   };
   const handlers = {
-    shuffle: () => show({ ...state, picked: null, draw: makeDraw(state.players, { classes: state.classes, courts }) }),
+    shuffle: () => redraw({}),
+    events: (changes) => redraw(changes),
+    thirdPlace: (on) => show({ ...state, thirdPlace: on, picked: null, draw: arrange({ ...state.draw, thirdPlace: on }, courts) }),
+    teamPreset: (id) => show({ ...state, teamPresetId: id, draw: setTeamPreset(state.draw, id, courts) }),
     reclass: (n) => {
       const classes = Number.isInteger(n) ? Math.min(CLASSES_MAX, Math.max(1, n)) : CLASSES_DEFAULT;
       if (classes === state.classes) return show(state);   // 같은 값이면 다시 섞지 않는다(칸을 떠날 때 change 가 또 온다)
-      return show({ ...state, classes, picked: null, draw: makeDraw(state.players, { classes, courts }) });
+      return redraw({ classes });
     },
     move: (i, courtId) => show({ ...state, picked: null, draw: moveClass(state.draw, i, courtId, courts) }),
     pick: (seat) => {
@@ -158,7 +210,11 @@ export function drawPanel(ctx, existing) {
       file.value = '';   // 고친 같은 파일을 다시 골라도 change 가 오게
       if (errors.length) { replace(out, errorList(errors)); return; }
       if (players.length < 2) { replace(out, el('p', { className: 'error', attrs: { role: 'alert' }, text: '명단에 선수가 2명 이상 있어야 합니다.' })); return; }
-      show({ players, classes: CLASSES_DEFAULT, picked: null, draw: makeDraw(players, { classes: CLASSES_DEFAULT, courts }) });
+      const hasTeams = players.some((p) => p.squad);
+      state = {
+        fileName: chosen.name, players, hasTeams, classes: CLASSES_DEFAULT, individual: true, team: hasTeams, thirdPlace: true, teamPresetId: defaultRule,
+      };
+      redraw({});
     } catch (err) {
       file.value = '';
       replace(out, el('p', { className: 'error', attrs: { role: 'alert' }, text: errorText(err) }));
@@ -166,7 +222,7 @@ export function drawPanel(ctx, existing) {
   });
   return el('details', { className: 'draw' }, [
     el('summary', { text: '명단으로 대진 짜기' }),
-    el('p', { className: 'hint', text: `선수 명단(엑셀 .xlsx 또는 CSV)을 고르면 부문(학년 × 성별)마다 몸무게 순으로 인원이 고른 체급으로 나누고, 체급마다 토너먼트(3·4위전 포함)를 짜서 코트에 고르게 나눕니다. 칸: ${ROSTER_COLUMNS.join(', ')} — 소속·학번은 없어도 됩니다. 성별 칸이 비면 학번 끝자리(1 남·2 여)로 정합니다.` }),
+    el('p', { className: 'hint', text: `선수 명단(엑셀 .xlsx 또는 CSV)을 고르면 부문(학년 × 성별)마다 몸무게 순으로 인원이 고른 체급으로 나누고, 체급마다 토너먼트를 짜서 코트에 고르게 나눕니다. 칸: ${ROSTER_COLUMNS.join(', ')} — 소속·학번·팀은 없어도 됩니다. 성별 칸이 비면 학번 끝자리(1 남·2 여)로 정합니다. 단체전(단체 겨루기 — 태그 방식으로 교대)은 '팀' 칸에 같은 팀 이름을 적은 선수끼리 한 팀(2~5명)이고, 팀이 있는 선수는 몸무게를 비워도 됩니다(개인전에서 빠짐).` }),
     el('div', { className: 'row' }, [file, button('명단 양식 받기', rosterTemplate)]),
     out,
   ]);

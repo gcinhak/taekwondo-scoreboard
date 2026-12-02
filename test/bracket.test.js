@@ -1,6 +1,6 @@
-// 명단으로 대진 짜기(public/shared/bracket.js) — PRD F-09, C-136·C-137·C-140. 합성 이름만.
+// 명단으로 대진 짜기(public/shared/bracket.js) — PRD F-09, C-136·C-137·C-140~C-142. 합성 이름만.
 import { describe, expect, it } from 'vitest';
-import { drawRows, makeDraw, moveClass, numberDraw, parseRoster, swapSeats } from '../public/shared/bracket.js';
+import { drawRows, makeDraw, moveClass, numberDraw, parseRoster, setTeamPreset, swapSeats } from '../public/shared/bracket.js';
 import { MATCH_COLUMNS, checkMatchRows } from '../public/shared/match-list.js';
 
 /** 고정 씨앗 난수 — 시험이 늘 같은 대진을 본다. */
@@ -28,9 +28,9 @@ describe('C-137 명단 읽기', () => {
     ]);
     expect(errors).toEqual([]);
     expect(players).toEqual([
-      { line: 3, name: '합성 갑', grade: '9학년', sex: '남자', weight: 52.5, team: '9-1' },
-      { line: 4, name: '합성 을', grade: '9학년', sex: '여자', weight: 48, team: '' },
-      { line: 6, name: '합성 병', grade: '10학년', sex: '남자', weight: 60, team: '10-2' },
+      { line: 3, name: '합성 갑', grade: '9학년', sex: '남자', weight: 52.5, team: '9-1', squad: '' },
+      { line: 4, name: '합성 을', grade: '9학년', sex: '여자', weight: 48, team: '', squad: '' },
+      { line: 6, name: '합성 병', grade: '10학년', sex: '남자', weight: 60, team: '10-2', squad: '' },
     ]);
   });
 
@@ -187,5 +187,93 @@ describe('C-140 대진 고치기와 경기 목록 양식으로 내려받기', ()
 
     expect(rows.slice(1).every((r) => r[2].length <= 40)).toBe(true);
     expect(rows.find((r) => r[2].includes('3·4위전'))[2]).toMatch(/\(청 \d+패·홍 \d+패\)$/);
+  });
+});
+
+describe('C-141 3·4위전 넣기를 고른다', () => {
+  it('끄면 어느 체급에도 3·4위전이 없고 준결승 패자 연결도 없다(체급마다 n−1경기)', () => {
+    for (let n = 4; n <= 9; n += 1) {
+      const draw = makeDraw(people(n), { classes: 1, courts: COURTS, rand: seeded(n), thirdPlace: false });
+      expect(draw.matches.filter((m) => m.round === '3·4위전')).toEqual([]);
+      expect(draw.matches.every((m) => m.loserNext === null)).toBe(true);
+      expect(draw.matches).toHaveLength(n - 1);
+    }
+  });
+
+  it('끈 대진은 자리·코트를 바꿔도 3·4위전이 다시 생기지 않는다', () => {
+    const draw = makeDraw(people(4), { classes: 1, courts: COURTS, rand: seeded(2), thirdPlace: false });
+    const swapped = moveClass(swapSeats(draw, 0, { pair: 0, side: 0 }, { pair: 1, side: 1 }, COURTS), 0, 'c2', COURTS);
+    expect(swapped.matches).toHaveLength(3);
+  });
+});
+
+describe('C-142 단체전 — 명단의 팀 칸', () => {
+  const roster = (rows) => parseRoster([['이름', '학년', '성별', '몸무게', '소속', '팀'], ...rows]);
+  const member = (name, team, { grade = '9', sex = '남', weight = '50', club = '1반' } = {}) => [name, grade, sex, weight, club, team];
+
+  it('팀 칸을 읽고, 팀이 있는 선수는 몸무게를 비워도 된다', () => {
+    const { players, errors } = roster([member('합성 갑', '청룡', { weight: '' }), member('합성 을', '청룡'), member('합성 병', '')]);
+    expect(errors).toEqual([]);
+    expect(players.map((p) => [p.name, p.squad, p.weight])).toEqual([['합성 갑', '청룡', null], ['합성 을', '청룡', 50], ['합성 병', '', 50]]);
+    expect(roster([member('합성 정', '', { weight: '' })]).errors).toEqual([{ line: 2, message: '몸무게를 숫자(kg)로 적어 주십시오.' }]);
+  });
+
+  it('한 팀은 2~5명 — 아니면 그 팀의 첫 줄 번호로 알린다', () => {
+    const { errors } = roster([
+      member('합성 갑', '홀로'),
+      ...['을', '병', '정', '무', '기', '경'].map((n) => member(`합성 ${n}`, '많은팀')),
+      member('합성 신', '두명'), member('합성 임', '두명'),
+    ]);
+    expect(errors).toEqual([
+      { line: 2, message: "팀 '홀로'은 2~5명이어야 합니다(지금 1명 — 같은 팀 이름은 학년·성별이 달라도 한 팀으로 묶입니다)." },
+      { line: 3, message: "팀 '많은팀'은 2~5명이어야 합니다(지금 6명 — 같은 팀 이름은 학년·성별이 달라도 한 팀으로 묶입니다)." },
+    ]);
+  });
+
+  const teamRoster = () => roster([
+    ...['갑', '을', '병'].map((n) => member(`합성 A${n}`, '1반 A', { club: '1반' })),
+    ...['갑', '을'].map((n) => member(`합성 B${n}`, '2반 A', { club: '2반', weight: '' })),
+    ...['갑', '을'].map((n) => member(`합성 C${n}`, '3반 A', { club: '3반' })),
+    ...['갑', '을'].map((n) => member(`합성 D${n}`, '1반 B', { club: '1반' })),
+    member('합성 E갑', '혼성팀', { sex: '여' }), member('합성 E을', '혼성팀'),
+    member('합성 F갑', '여자팀', { sex: '여' }), member('합성 F을', '여자팀', { sex: '여' }),
+  ]).players;
+
+  it('단체전은 학년 × 성별 부문(섞이면 혼성)마다 팀 토너먼트 하나 — 청·홍에 팀 이름, 같은 소속 팀은 1회전에서 피한다', () => {
+    const draw = makeDraw(teamRoster(), { courts: COURTS, rand: seeded(3), events: { individual: false, team: true } });
+
+    expect(draw.classes.map((k) => [k.label, k.kind, k.players.map((t) => t.name).sort()])).toEqual([
+      ['9학년 남자 단체전', 'team', ['1반 A', '1반 B', '2반 A', '3반 A']],
+    ]);
+    expect(draw.classes[0].players.find((t) => t.name === '1반 A')).toMatchObject({ team: '1반', members: ['합성 A갑', '합성 A을', '합성 A병'] });
+    expect(draw.warnings).toEqual(['9학년 여자 단체전: 팀이 1개뿐이라 경기가 없습니다.', '9학년 혼성 단체전: 팀이 1개뿐이라 경기가 없습니다.']);
+    const semis = draw.matches.filter((m) => m.round === '준결승');
+    expect(semis.map((m) => m.division)).toEqual(['9학년 남자 단체전 준결승', '9학년 남자 단체전 준결승']);
+    for (const m of semis) expect([m.chungTeam, m.hongTeam].filter((t) => t === '1반')).toHaveLength(1);
+  });
+
+  it('개인전·단체전을 함께 짜면 몸무게가 없는 선수는 개인전에서 빼고 알린다. 단체전 경기에는 고른 규칙이 붙는다', () => {
+    const draw = makeDraw(teamRoster(), { classes: 1, courts: COURTS, rand: seeded(4), events: { individual: true, team: true }, teamPresetId: 'p-team' });
+
+    expect(draw.classes.map((k) => k.kind)).toEqual(['individual', 'individual', 'team']);
+    expect(draw.warnings).toContain('몸무게가 없는 2명은 개인전에서 뺐습니다.');
+    expect(draw.matches.filter((m) => m.division.includes('단체전')).every((m) => m.presetId === 'p-team')).toBe(true);
+    expect(draw.matches.filter((m) => !m.division.includes('단체전')).every((m) => !m.presetId)).toBe(true);
+
+    const changed = setTeamPreset(draw, 'p-other', COURTS);
+    expect(changed.matches.filter((m) => m.division.includes('단체전')).every((m) => m.presetId === 'p-other')).toBe(true);
+  });
+
+  it('양식 행의 규칙 칸에는 단체전 규칙 이름이 들어가고, 가져오기 검사를 통과한다', () => {
+    const PLACED = [{ id: 'c1', name: '1코트', position: 1 }, { id: 'c2', name: '2코트', position: 2 }];
+    const presets = [{ id: 'p', name: 'WT 2026-06', isDefault: true }, { id: 'p-team', name: '합성 단체전', isDefault: false }];
+    const draw = makeDraw(teamRoster(), { courts: COURTS, rand: seeded(5), events: { individual: false, team: true }, teamPresetId: 'p-team' });
+
+    const rows = drawRows(draw, PLACED, [], presets);
+
+    expect(rows.slice(1).every((r) => r[7] === '합성 단체전')).toBe(true);
+    const { errors, matches } = checkMatchRows(rows, { courts: PLACED, presets, usedNumbers: [] });
+    expect(errors).toEqual([]);
+    expect(matches.every((m) => m.presetId === 'p-team')).toBe(true);
   });
 });

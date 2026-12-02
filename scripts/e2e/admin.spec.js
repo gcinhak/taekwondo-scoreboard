@@ -191,7 +191,7 @@ test('C-138 C-140 F-09 명단으로 대진 짜기 — 명단을 올려 체급·�
   await admin.getByLabel('선수 명단 파일 고르기').setInputFiles({ name: '명단.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await admin.getByLabel('부문마다 체급 수').fill('1');
   await admin.getByLabel('부문마다 체급 수').dispatchEvent('change');
-  await expect(admin.locator('.draw-summary')).toHaveText('선수 9명 · 체급 2개 · 모두 9경기 — 1코트 9경기');
+  await expect(admin.locator('.draw-summary')).toHaveText('개인전 9명 · 체급 2개 · 모두 9경기 — 1코트 9경기');
 
   // 여자 체급(4명 — 준결승 둘)에서 두 자리를 맞바꾼다
   const women = admin.getByRole('region', { name: '9학년 여자' });
@@ -223,5 +223,36 @@ test('C-138 C-140 F-09 명단으로 대진 짜기 — 명단을 올려 체급·�
   await admin.reload();
   const final = admin.locator('section.court-matches tr').filter({ hasText: '9학년 여자 결승' });
   await expect(final.locator('td.chung-cell')).toContainText(semi.hongName);
+  expect(errors).toEqual([]);
+});
+
+test('C-141 C-142 F-09 단체전 대진과 3·4위전 빼기 — 명단의 팀 칸으로 팀 토너먼트를 짜고, 고른 단체전 규칙으로 넣는다', async ({ browser }) => {
+  const errors = [];
+  const { tournament } = await createTournament([]);
+  const rule = await adminApi('POST', `/api/admin/tournaments/${tournament.id}/presets`, { ...WT_2026_06, id: undefined, name: '합성 단체전' });
+  const admin = await openAdmin(browser, errors);
+  await admin.goto(`/admin#/t/${tournament.id}/matches`);
+  await admin.getByText('명단으로 대진 짜기').click();
+  const roster = [['이름', '학년', '성별', '몸무게', '소속', '팀'],
+    ...['A', 'B', 'C', 'D'].flatMap((t, i) => ['갑', '을', ...(i === 0 ? ['병'] : [])].map((n) => [`합성 ${t}${n}`, '9', '남', i === 3 ? '' : '50', `${i + 1}반`, `${i + 1}반 팀`]))];
+
+  await admin.getByLabel('선수 명단 파일 고르기').setInputFiles({ name: '명단.csv', mimeType: 'text/csv', buffer: Buffer.from(roster.map((r) => r.join(',')).join('\n')) });
+  await expect(admin.getByLabel('단체전', { exact: true })).toBeChecked();
+  await expect(admin.locator('.draw-preview .warnings')).toContainText('몸무게가 없는 2명은 개인전에서 뺐습니다.');
+  await admin.getByLabel('개인전', { exact: true }).uncheck();
+  await expect(admin.locator('.draw-summary')).toHaveText('단체전 4팀 · 부문 1개 · 모두 4경기 — 1코트 4경기');
+  const team = admin.getByRole('region', { name: '9학년 남자 단체전' });
+  await expect(team.locator('button.seat').filter({ hasText: '1반 팀 (3명)' })).toHaveAttribute('title', '합성 A갑 · 합성 A을 · 합성 A병');
+
+  await admin.getByLabel('3·4위전 넣기').uncheck();   // 손으로 바꾼 자리는 지키고 3·4위전만 뺀다
+  await expect(admin.getByLabel('3·4위전 넣기')).toBeFocused();   // 다시 그려도 초점은 그 칸에
+  await expect(admin.locator('.draw-summary')).toHaveText('단체전 4팀 · 부문 1개 · 모두 3경기 — 1코트 3경기');
+  await admin.getByLabel('단체전 규칙').selectOption({ label: '합성 단체전' });
+  await admin.getByRole('button', { name: '3경기 넣기' }).click();
+  await expect(admin.locator('section.court-matches table.list tbody tr')).toHaveCount(3);
+
+  const { matches } = await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`);
+  expect(matches.map((m) => m.division)).toEqual(['9학년 남자 단체전 준결승', '9학년 남자 단체전 준결승', '9학년 남자 단체전 결승']);
+  expect(matches.every((m) => m.presetId === rule.preset.id)).toBe(true);
   expect(errors).toEqual([]);
 });
