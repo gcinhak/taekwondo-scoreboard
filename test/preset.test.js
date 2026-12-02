@@ -15,12 +15,15 @@ describe('내장 프리셋 (PRD §5.6, F-02, Q14)', () => {
     });
   });
 
-  it('C-16 KTA 2026은 점수차 12점·2점 감점 끔이고 나머지 기본값은 WT와 같다', () => {
-    const { id, name, pointGap, passiveTwoPoints, ...rest } = KTA_2026;
-    const { id: _i, name: _n, pointGap: _g, passiveTwoPoints: _p, ...wtRest } = WT_2026_06;
+  it('C-16 KTA 2026은 점수차 12점·2점 감점 끔, 체급은 KTA 고등부(C-153)이고 나머지 기본값은 WT와 같다', () => {
+    const { id, name, pointGap, passiveTwoPoints, weightClasses, ...rest } = KTA_2026;
+    const { id: _i, name: _n, pointGap: _g, passiveTwoPoints: _p, weightClasses: wtClasses, ...wtRest } = WT_2026_06;
 
     expect(pointGap).toBe(12);
     expect(passiveTwoPoints).toBe(false);
+    expect(weightClasses.male).toEqual([52, 56, 60, 64, 68, 72, 76, 80, 84]);    // KTA 제5조 2.2 고등부
+    expect(wtClasses.male).toEqual([45, 48, 51, 55, 59, 63, 68, 73, 78]);        // WT 제5조 5.3 주니어
+    expect(wtClasses.female).toEqual([42, 44, 46, 49, 52, 55, 59, 63, 68]);
     expect(rest).toEqual(wtRest);
   });
 
@@ -124,5 +127,22 @@ describe('C-14 범위 검사 (§5.6)', () => {
 
   it('객체가 아니면 저장되지 않는다', () => {
     expect(validatePreset(null).ok).toBe(false);
+  });
+});
+
+describe('C-153 규칙의 체급표', () => {
+  it('공식 규칙에는 체급표가 들어 있고, 검사를 통과한 값에 그대로 남는다', () => {
+    for (const p of [WT_2026_06, KTA_2026]) {
+      expect(p.weightClasses.male.length).toBeGreaterThan(0);
+      expect(p.weightClasses.female.length).toBeGreaterThan(0);
+      expect(validatePreset(p).value.weightClasses).toEqual({ male: [...p.weightClasses.male], female: [...p.weightClasses.female] });
+    }
+  });
+
+  it('체급표가 없는 옛 규칙은 빈 표로, 틀린 표는 weightClasses 오류', () => {
+    const { weightClasses, ...old } = WT_2026_06;
+    expect(validatePreset(old).value.weightClasses).toEqual({ male: [], female: [] });
+    const bad = validatePreset({ ...WT_2026_06, weightClasses: { male: [50, 45], female: [] } });
+    expect(bad).toEqual({ ok: false, errors: { weightClasses: '남자 체급은 가벼운 것부터 겹치지 않게 적습니다.' } });
   });
 });

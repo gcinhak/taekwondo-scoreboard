@@ -101,3 +101,26 @@ describe('C-151 규칙 [사용] 켜고 끄기', () => {
     expect((await api('PUT', '/api/admin/presets/none/use', { inUse: true })).status).toBe(404);
   });
 });
+
+describe('C-153 규칙의 체급표 — 저장과 옛 대회', () => {
+  it('새 대회의 공식 규칙에는 체급표가 있고, 체급표 없이 저장된 옛 공식 규칙은 읽을 때 공식 체급표로 채운다', async () => {
+    const { tournament, wt, kta } = await setup();
+    expect(wt.rules.weightClasses.male).toEqual([45, 48, 51, 55, 59, 63, 68, 73, 78]);
+    await env.DB.prepare("UPDATE presets SET rules = json_remove(rules, '$.weightClasses') WHERE tournament_id = ?").bind(tournament.id).run();
+
+    const after = await presetsOf(tournament.id);
+
+    expect(named(after, 'WT 2026-06').rules.weightClasses.female).toEqual([42, 44, 46, 49, 52, 55, 59, 63, 68]);
+    expect(named(after, 'KTA 2026').rules.weightClasses.male).toEqual(kta.rules.weightClasses.male);
+  });
+
+  it('규칙을 만들 때 체급표를 함께 저장하고, 틀린 체급표는 칸 오류(weightClasses)', async () => {
+    const { tournament, wt } = await setup();
+    const made = await api('POST', `/api/admin/tournaments/${tournament.id}/presets`, { ...wt.rules, id: undefined, name: '합성 중등부', weightClasses: { male: [41, 45], female: [40] } });
+    expect(made.body.preset.rules.weightClasses).toEqual({ male: [41, 45], female: [40] });
+
+    const bad = await api('POST', `/api/admin/tournaments/${tournament.id}/presets`, { ...wt.rules, id: undefined, name: '합성 틀림', weightClasses: { male: [45, 41], female: [] } });
+    expect(bad.status).toBe(400);
+    expect(bad.body.error.fields.weightClasses).toBe('남자 체급은 가벼운 것부터 겹치지 않게 적습니다.');
+  });
+});

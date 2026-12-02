@@ -1,6 +1,6 @@
 // 명단으로 대진 짜기(public/shared/bracket.js) — PRD F-09, C-136·C-137·C-140~C-142. 합성 이름만.
 import { describe, expect, it } from 'vitest';
-import { drawRows, makeDraw, moveClass, numberDraw, parseRoster, setTeamPreset, swapSeats } from '../public/shared/bracket.js';
+import { drawRows, makeDraw, moveClass, numberDraw, parseRoster, rosterBook, setTeamPreset, swapSeats } from '../public/shared/bracket.js';
 import { MATCH_COLUMNS, checkMatchRows } from '../public/shared/match-list.js';
 
 /** 고정 씨앗 난수 — 시험이 늘 같은 대진을 본다. */
@@ -28,9 +28,9 @@ describe('C-137 명단 읽기', () => {
     ]);
     expect(errors).toEqual([]);
     expect(players).toEqual([
-      { line: 3, name: '합성 갑', grade: '9학년', sex: '남자', weight: 52.5, team: '9-1', squad: '' },
-      { line: 4, name: '합성 을', grade: '9학년', sex: '여자', weight: 48, team: '', squad: '' },
-      { line: 6, name: '합성 병', grade: '10학년', sex: '남자', weight: 60, team: '10-2', squad: '' },
+      { line: 3, name: '합성 갑', grade: '9학년', sex: '남자', weightClass: '', weight: 52.5, team: '9-1', squad: '' },
+      { line: 4, name: '합성 을', grade: '9학년', sex: '여자', weightClass: '', weight: 48, team: '', squad: '' },
+      { line: 6, name: '합성 병', grade: '10학년', sex: '남자', weightClass: '', weight: 60, team: '10-2', squad: '' },
     ]);
   });
 
@@ -44,7 +44,7 @@ describe('C-137 명단 읽기', () => {
       { line: 2, message: '이름이 비었습니다.' }, { line: 3, message: '학년이 비었습니다.' },
       { line: 4, message: '성별을 알 수 없습니다(남·여, 또는 학번 끝자리 1·2).' }, { line: 5, message: '몸무게를 숫자(kg)로 적어 주십시오.' },
     ]);
-    expect(parseRoster([['가', '나'], ['1', '2']]).errors).toEqual([{ line: null, message: '머리글 줄(이름·학년·성별·몸무게)을 찾지 못했습니다.' }]);
+    expect(parseRoster([['가', '나'], ['1', '2']]).errors).toEqual([{ line: null, message: '머리글 줄(이름·학년·성별·체급 또는 몸무게)을 찾지 못했습니다.' }]);
   });
 });
 
@@ -256,7 +256,7 @@ describe('C-142 단체전 — 명단의 팀 칸', () => {
     const draw = makeDraw(teamRoster(), { classes: 1, courts: COURTS, rand: seeded(4), events: { individual: true, team: true }, teamPresetId: 'p-team' });
 
     expect(draw.classes.map((k) => k.kind)).toEqual(['individual', 'individual', 'team']);
-    expect(draw.warnings).toContain('몸무게가 없는 2명은 개인전에서 뺐습니다.');
+    expect(draw.warnings).toContain('체급·몸무게가 없는 2명은 개인전에서 뺐습니다.');
     expect(draw.matches.filter((m) => m.division.includes('단체전')).every((m) => m.presetId === 'p-team')).toBe(true);
     expect(draw.matches.filter((m) => !m.division.includes('단체전')).every((m) => !m.presetId)).toBe(true);
 
@@ -311,5 +311,93 @@ describe('C-143 4명 조 토너먼트', () => {
     const draw = makeDraw(players, { classes: 1, courts: COURTS, rand: seeded(4), format: 'group4', events: { individual: true, team: true } });
 
     expect(draw.classes.map((k) => k.label)).toEqual(['9학년 남자 1조', '9학년 남자 2조', '9학년 남자 단체전']);
+  });
+});
+
+describe('C-154 명단의 체급 칸과 규칙의 체급표로 대진 짜기 (2026-12-02 사용자 요청·결정 — 체급 필수, 몸무게는 선택)', () => {
+  const RULES = Object.freeze({ weightClasses: { male: [45, 48, 51], female: [42, 44] } });
+  const head = ['이름', '학년', '성별', '체급', '몸무게', '소속'];
+
+  it('명단 — 체급 칸만 있어도 읽고(-45 → -45kg), 체급도 몸무게도 없으면 그 줄 오류', () => {
+    const { players, errors } = parseRoster([
+      ['이름', '학년', '성별', '체급'],
+      ['합성 갑', '9', '남', '-45'],
+      ['합성 을', '9', '여', '+44 KG'],
+      ['합성 병', '9', '남', ''],
+    ]);
+
+    expect(players.map((p) => [p.name, p.weightClass, p.weight])).toEqual([['합성 갑', '-45kg', null], ['합성 을', '+44kg', null]]);
+    expect(errors).toEqual([{ line: 4, message: '체급을 고르거나 몸무게(kg)를 적어 주십시오.' }]);
+  });
+
+  it('부문(학년 × 성별) 안에서 체급표 차례로 체급마다 대진 하나 — 체급이 없으면 몸무게로 체급을 정하고, 경기는 고른 규칙', () => {
+    const { players } = parseRoster([head,
+      ['합성 갑', '9', '남', '-45kg', '', '1반'], ['합성 을', '9', '남', '', '44', '2반'],
+      ['합성 병', '9', '남', '+51kg', '', '1반'], ['합성 정', '9', '남', '', '70', '2반'], ['합성 무', '9', '남', '+51kg', '', '3반'],
+      ['합성 기', '9', '여', '-42kg', '', '1반'], ['합성 경', '9', '여', '-42kg', '', '2반']]);
+
+    const draw = makeDraw(players, { courts: COURTS, rand: seeded(), rules: RULES, presetId: 'p-rule' });
+
+    expect(draw.classes.map((k) => [k.label, k.players.length])).toEqual([
+      ['9학년 남자 -45kg', 2], ['9학년 남자 +51kg', 3], ['9학년 여자 -42kg', 2],
+    ]);
+    expect(draw.matches.every((m) => m.presetId === 'p-rule')).toBe(true);
+  });
+
+  it('그 성별 체급표에 없는 체급·한 명뿐인 체급은 알리고 뺀다', () => {
+    const { players } = parseRoster([head,
+      ['합성 갑', '9', '남', '-44kg', '', ''], ['합성 을', '9', '남', '-48kg', '', ''],
+      ['합성 병', '9', '여', '-42kg', '', ''], ['합성 정', '9', '여', '-42kg', '', '']]);
+
+    const draw = makeDraw(players, { courts: COURTS, rand: seeded(), rules: RULES, presetId: 'p-rule' });
+
+    expect(draw.classes.map((k) => k.label)).toEqual(['9학년 여자 -42kg']);
+    expect(draw.warnings).toEqual([
+      "2번째 줄 합성 갑: 체급 '-44kg'은 남자 체급표에 없어 개인전에서 뺐습니다(체급표: -45kg, -48kg, -51kg, +51kg).",
+      '9학년 남자 -48kg: 선수가 1명뿐이라 경기가 없습니다.',
+    ]);
+  });
+
+  it('4명 조는 체급 안에서 — 몸무게가 모두 있으면 몸무게 순, 조가 하나면 조 번호 없이', () => {
+    const rows = Array.from({ length: 6 }, (_, i) => [`합성 선수${i + 1}`, '9', '남', '-45kg', String(45 - i), '']);
+    const { players } = parseRoster([head, ...rows, ['합성 홀로', '9', '남', '-48kg', '', ''], ['합성 둘', '9', '남', '-48kg', '', '']]);
+
+    const draw = makeDraw(players, { courts: COURTS, rand: seeded(), rules: RULES, presetId: 'p', format: 'group4' });
+
+    expect(draw.classes.map((k) => [k.label, k.players.map((p) => p.name)])).toEqual([
+      ['9학년 남자 -45kg 1조', ['합성 선수6', '합성 선수5', '합성 선수4']],
+      ['9학년 남자 -45kg 2조', ['합성 선수3', '합성 선수2', '합성 선수1']],
+      ['9학년 남자 -48kg', ['합성 둘', '합성 홀로']],   // 몸무게가 없으면 섞는다(고정 씨앗)
+    ]);
+  });
+
+  it('체급표가 없는 규칙이면 예전처럼 몸무게로 인원이 고르게 나눈다', () => {
+    const draw = makeDraw(people(8), { classes: 2, courts: COURTS, rand: seeded(), rules: { weightClasses: { male: [], female: [] } } });
+
+    expect(draw.classes.map((k) => k.label)).toEqual(['9학년 남자 -43kg', '9학년 남자 +43kg']);
+  });
+});
+
+describe('C-155 명단 엑셀 양식 — 체급은 고른 규칙의 체급표 드롭다운 (2026-12-02 사용자 요청)', () => {
+  it('첫 시트 명단 머리글, 성별은 남·여, 체급은 둘째 시트 목록(남·여 체급을 가벼운 것부터 한 번씩), 목록 시트에 남자·여자 칸 따로', () => {
+    const [main, lists] = rosterBook({ name: '합성 중등부', rules: { weightClasses: { male: [45, 48], female: [44, 46] } } });
+
+    expect(main).toMatchObject({ name: '명단', rows: [['이름', '학년', '성별', '체급', '몸무게', '소속', '학번', '팀']] });
+    expect(main.validations).toEqual([
+      { sqref: 'C2:C1001', source: '"남,여"', error: '남 또는 여를 고르십시오(비우면 학번 끝자리로 정합니다).' },
+      { sqref: 'D2:D1001', source: "'목록'!$A$2:$A$7", error: "규칙 '합성 중등부'의 체급표에 있는 체급만 고를 수 있습니다." },
+    ]);
+    expect(lists.rows.slice(0, 7).map((r) => r.slice(0, 3))).toEqual([
+      ['체급', '남자 체급', '여자 체급'],
+      ['-44kg', '-45kg', '-44kg'], ['-45kg', '-48kg', '-46kg'], ['-46kg', '+48kg', '+46kg'], ['-48kg', '', ''], ['+46kg', '', ''], ['+48kg', '', ''],
+    ]);
+    expect(lists.rows.map((r) => r[3]).join(' ')).toContain("규칙 '합성 중등부'");
+  });
+
+  it('체급표가 없는 규칙이면 체급 드롭다운 없이 몸무게를 적으라고 안내', () => {
+    const [main, lists] = rosterBook({ name: '합성 옛 규칙', rules: { weightClasses: { male: [], female: [] } } });
+
+    expect(main.validations.map((v) => v.sqref)).toEqual(['C2:C1001']);
+    expect(lists.rows.map((r) => r[3]).join(' ')).toContain('체급표가 없어 몸무게를 적습니다');
   });
 });

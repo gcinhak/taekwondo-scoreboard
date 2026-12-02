@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
 import { makeDraw, parseRoster } from '../../public/shared/bracket.js';
+import { WT_2026_06 } from '../../public/shared/preset.js';
 import { parseCsv } from '../../public/shared/csv.js';
 import { signSession } from '../../src/lib/session.js';
 
@@ -30,11 +31,12 @@ const CSV_ROWS = [
   ['', '2코트', '여자 고등부 -49kg', '합성 청4', '가상고등학교', '합성 홍4', '가상도장', 'KTA 2026'],
 ];
 
-// 명단으로 대진 짜기(F-09) 예시 명단 — 합성 이름, 9학년 남자 12명·여자 6명. 남자는 반마다 3명이 단체전 팀(C-142)
+// 명단으로 대진 짜기(F-09) 예시 명단 — 합성 이름, 9학년 남자 12명·여자 6명. 남자는 반마다 3명이 단체전 팀(C-142).
+// 체급은 기본 규칙 WT 2026-06(WT 주니어)의 체급표에서 고른 값(C-154 — 몸무게는 적지 않음)
 const ROSTER_ROWS = [
-  ['이름', '학년', '성별', '몸무게', '소속', '팀'],
-  ...Array.from({ length: 12 }, (_, i) => [`합성 남${i + 1}`, '9', '남', String(45 + i * 2), `${(i % 4) + 1}반`, `${(i % 4) + 1}반 팀`]),
-  ...Array.from({ length: 6 }, (_, i) => [`합성 여${i + 1}`, '9', '여', String(42 + i * 2), `${(i % 3) + 1}반`, '']),
+  ['이름', '학년', '성별', '체급', '소속', '팀'],
+  ...Array.from({ length: 12 }, (_, i) => [`합성 남${i + 1}`, '9', '남', i < 6 ? '-48kg' : '-55kg', `${(i % 4) + 1}반`, `${(i % 4) + 1}반 팀`]),
+  ...Array.from({ length: 6 }, (_, i) => [`합성 여${i + 1}`, '9', '여', i < 3 ? '-44kg' : '-49kg', `${(i % 3) + 1}반`, '']),
 ];
 
 mkdirSync(OUT, { recursive: true });
@@ -122,8 +124,6 @@ async function adminSetup(browser) {
   writeFileSync(rosterPath, `\uFEFF${ROSTER_ROWS.map((r) => r.join(',')).join('\r\n')}\r\n`);
   await admin.getByRole('button', { name: '대진 생성' }).click();
   await admin.getByLabel('선수 명단 파일 고르기').setInputFiles(rosterPath);
-  await admin.getByLabel('부문마다 체급 수').fill('2');
-  await admin.getByLabel('부문마다 체급 수').press('Tab');
   await admin.locator('button.seat').first().click();
   // 창 안 스크롤 없이 미리보기 전체를 찍는다 — 잠시 화면을 길게 하고 창 높이 제한을 푼다
   await admin.setViewportSize({ width: VIEWPORT.admin.width, height: 3_200 });
@@ -267,7 +267,7 @@ async function bracketShot(admin) {
   try {
     const courts = made.courts.map((c) => ({ id: c.id, name: c.name, position: c.position }));
     const { players } = parseRoster(parseCsv(readFileSync(new URL('2026-1-TEST-roster.csv', OUT), 'utf8').replace(/^\uFEFF/, '')));
-    const draw = makeDraw(players, { classes: 2, courts, rand: () => 0.31, events: { individual: true, team: true } });
+    const draw = makeDraw(players, { courts, rand: () => 0.31, events: { individual: true, team: true }, rules: WT_2026_06 });
     await api('POST', `/api/admin/tournaments/${made.tournament.id}/matches/draw`, { matches: draw.matches.map((m) => ({ ...m, presetId: null })) });
     const { matches } = await api('GET', `/api/admin/tournaments/${made.tournament.id}/matches`);
     const first = matches.filter((m) => m.division.startsWith('9학년 남자 -') && m.division.endsWith('8강'));

@@ -35,9 +35,9 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   await expect(choices.locator('label.choice strong')).toHaveText(['WT 2026-06 가져오기', 'KTA 2026 가져오기', '처음부터 만들기']);
   await expect(choices.getByRole('radio').first()).toBeChecked();
   const cards = choices.locator('label.choice');
-  await expect(cards.nth(0).locator('.rule-fact')).toHaveCount(6);
+  await expect(cards.nth(0).locator('.rule-fact')).toHaveCount(7);   // 체급(C-153) 포함
   await expect(cards.nth(0).locator('.rule-fact.differs')).toHaveCount(0);
-  await expect(cards.nth(1).locator('.rule-fact.differs')).toHaveText([/^점수차승 12점/, /^마지막 10초 소극 감점 2점 없음/]);
+  await expect(cards.nth(1).locator('.rule-fact.differs')).toHaveText([/^점수차승 12점/, /^마지막 10초 소극 감점 2점 없음/, /^체급 KTA 고등부/]);
   await choices.getByText('KTA 2026 가져오기', { exact: true }).click();
   await admin.getByRole('button', { name: '다음' }).click();
   await expect(admin.getByRole('heading', { name: 'KTA 2026 값으로 규칙 만들기' })).toBeVisible();
@@ -47,7 +47,8 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   const name = admin.locator('[data-path="name"]');
   await expect(name).toBeFocused();
   expect(await name.evaluate((n) => [n.selectionStart, n.selectionEnd])).toEqual([0, 'KTA 2026 복사본'.length]);
-  await expect(dialog.locator('fieldset > legend')).toHaveText([/^경기 시간/, /^승패와 감점/, /^기술별 점수/, /^부심 판정/]);
+  await expect(dialog.locator('fieldset > legend')).toHaveText([/^경기 시간/, /^승패와 감점/, /^기술별 점수/, /^부심 판정/, /^체급/]);
+  await expect(admin.getByLabel('남자 체급 상한(kg)')).toHaveValue('52, 56, 60, 64, 68, 72, 76, 80, 84');   // KTA 2026 — KTA 고등부(C-153)
   await expect(dialog.getByRole('group', { name: '경기 시간' }).getByLabel('라운드 시간', { exact: true })).toHaveValue('120');
   await expect(admin.locator('[data-path="pointGap"]')).toHaveValue('12');
   const create = dialog.getByRole('button', { name: '만들기', exact: true });
@@ -83,8 +84,22 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   await expect(admin.locator('[data-path="restMs"]')).not.toHaveAttribute('aria-invalid', 'true');
   await admin.locator('[data-path="quorum"]').fill('2');
   await expect(dialog.locator('.error')).toHaveText('');   // 표시한 칸을 다 고치면 아래 문구도 지운다
+
+  // 체급(C-153) — 공식 체급표를 불러오면 두 칸이 채워지고 체급 이름이 보인다. 가벼운 것부터가 아니면 그 칸을 알린다
+  await admin.getByLabel('공식 체급표 불러오기').selectOption({ label: 'KTA 중등부' });
+  await expect(admin.getByLabel('여자 체급 상한(kg)')).toHaveValue('40, 43, 46, 49, 52, 55, 58, 62, 66, 70');
+  await expect(dialog.locator('.weight-preview').first()).toHaveText(/^-41kg · -45kg .* \+77kg$/);
+  await expect(dialog.locator('.weight-source')).toContainText('KTA 겨루기 경기규칙 2026 제5조');
+  const male = admin.getByLabel('남자 체급 상한(kg)');
+  await male.fill('45, 41');
+  await create.click();
+  await expect(dialog.locator('.error')).toHaveText('남자 체급은 가벼운 것부터 겹치지 않게 적습니다.');
+  await expect(male).toBeFocused();
+  await expect(male).toHaveAttribute('aria-invalid', 'true');
+  await male.fill('41, 45, 49, 53, 57, 61, 65, 69, 73, 77');
   await create.click();
   await expect(admin.getByRole('cell', { name: '합성 중등부 1분 30초', exact: true })).toBeVisible();
+  await expect(admin.getByRole('row').filter({ hasText: '합성 중등부 1분 30초' })).toContainText('체급 KTA 중등부');
 
   // 같은 이름은 서버가 거절한다(409) — 문구와 함께 이름 칸을 표시하고 그리로 간다
   await admin.getByRole('button', { name: '규칙 만들기' }).click();
@@ -214,24 +229,32 @@ test('C-135 F-03 엑셀(.xlsx) 경기 목록 — 엑셀에서 저장한 파일�
   expect(errors).toEqual([]);
 });
 
-test('C-138 C-140 F-09 명단으로 대진 짜기 — 명단을 올려 체급·대진을 보고, 자리를 바꾸고, 양식(CSV·엑셀)으로 받거나 넣으면 승자가 다음 경기에 들어간다', async ({ browser }) => {
+test('C-138 C-140 C-155 F-09 명단으로 대진 짜기 — 규칙 체급표의 명단 양식을 받고, 명단을 올려 체급·대진을 보고, 자리를 바꾸고, 양식(CSV·엑셀)으로 받거나 넣으면 승자가 다음 경기에 들어간다', async ({ browser }) => {
   const errors = [];
   const { tournament } = await createTournament([]);
   const admin = await openAdmin(browser, errors);
   await admin.goto(`/admin#/t/${tournament.id}/matches`);
   await admin.getByRole('button', { name: '대진 생성' }).click();
-  const roster = [['이름', '학년', '성별', '몸무게', '소속'],
-    ...['갑', '을', '병', '정', '무'].map((n, i) => [`합성 남${n}`, '9', '남', String(50 + i), `${(i % 2) + 1}반`]),
-    ...['갑', '을', '병', '정'].map((n, i) => [`합성 여${n}`, '9', '여', String(45 + i), `${(i % 2) + 1}반`])];
+  // 명단 양식(C-155) — 고른 개인전 규칙(기본 WT 2026-06 — WT 주니어 체급표)의 체급을 고르는 엑셀 드롭다운
+  await expect(admin.getByLabel('개인전 규칙')).toHaveValue((await adminApi('GET', `/api/admin/tournaments/${tournament.id}`)).presets.find((p) => p.isDefault).id);
+  const [template] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: '명단 양식 받기' }).click()]);
+  expect(template.suggestedFilename()).toBe('선수명단-양식.xlsx');
+  const book = readFileSync(await template.path());
+  expect(await readXlsx(new Uint8Array(book))).toEqual([['이름', '학년', '성별', '체급', '몸무게', '소속', '학번', '팀']]);
+  expect(book.toString('utf8')).toContain('sqref="D2:D1001"');
+  expect(book.toString('utf8')).toContain('+78kg');   // WT 주니어 남자 마지막
+
+  const roster = [['이름', '학년', '성별', '체급', '소속'],
+    ...['갑', '을', '병', '정', '무'].map((n, i) => [`합성 남${n}`, '9', '남', '-55kg', `${(i % 2) + 1}반`]),
+    ...['갑', '을', '병', '정'].map((n, i) => [`합성 여${n}`, '9', '여', '-46kg', `${(i % 2) + 1}반`])];
   const csv = `﻿${roster.map((r) => r.join(',')).join('\n')}`;
 
   await admin.getByLabel('선수 명단 파일 고르기').setInputFiles({ name: '명단.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
-  await admin.getByLabel('부문마다 체급 수').fill('1');
-  await admin.getByLabel('부문마다 체급 수').dispatchEvent('change');
+  await expect(admin.getByLabel('부문마다 체급 수')).toBeDisabled();   // 체급표가 있는 규칙 — 명단의 체급대로
   await expect(admin.locator('.draw-summary')).toHaveText('개인전 9명 · 체급 2개 · 모두 9경기 — 1코트 9경기');
 
   // 여자 체급(4명 — 준결승 둘)에서 두 자리를 맞바꾼다
-  const women = admin.getByRole('region', { name: '9학년 여자' });
+  const women = admin.getByRole('region', { name: '9학년 여자 -46kg' });
   const seats = women.locator('button.seat');
   const before = await seats.allTextContents();
   await seats.nth(0).click();
@@ -246,7 +269,7 @@ test('C-138 C-140 F-09 명단으로 대진 짜기 — 명단을 올려 체급·�
   expect(csvFile.suggestedFilename()).toBe('대진-경기목록.csv');
   const text = readFileSync(await csvFile.path(), 'utf8');
   expect(text.split(/\r?\n/)[0]).toBe('﻿경기 번호,코트,부문,청 이름,청 소속,홍 이름,홍 소속,규칙');
-  expect(text).toMatch(/9학년 여자 3·4위전 \(청 = \d+ 패자, 홍 = \d+ 패자\)/);
+  expect(text).toMatch(/9학년 여자 -46kg 3·4위전 \(청 \d+패·홍 \d+패\)/);   // 부문이 길면 짧은 안내
   const [xlsxFile] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: '엑셀로 받기' }).click()]);
   expect(readFileSync(await xlsxFile.path()).subarray(0, 2).toString()).toBe('PK');
 
@@ -264,16 +287,16 @@ test('C-138 C-140 F-09 명단으로 대진 짜기 — 명단을 올려 체급·�
   await expect(admin.getByRole('button', { name: '9경기 넣기' })).toHaveCount(0);   // 다시 열어도 넣은 미리보기는 없다(두 번 넣지 않게)
   await admin.keyboard.press('Escape');
   const { matches } = await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`);
-  const semi = matches.find((m) => m.division === '9학년 여자 준결승');
+  const semi = matches.find((m) => m.division === '9학년 여자 -46kg 준결승');
   await adminApi('PUT', `/api/admin/matches/${semi.id}/result`, { resultType: 'RSC', winner: 'hong', reason: '합성 사유', rounds: [] });
   await admin.reload();
-  const final = admin.locator('section.court-matches tr').filter({ hasText: '9학년 여자 결승' });
+  const final = admin.locator('section.court-matches tr').filter({ hasText: '9학년 여자 -46kg 결승' });
   await expect(final.locator('td.chung-cell')).toContainText(semi.hongName);
 
   // 목록 차례 '대진별' — 대진마다 묶음, 안은 회전 순서(준결승 → 3·4위전 → 결승), 순번은 진행 순서
   await admin.getByRole('group', { name: '목록 차례' }).getByRole('button', { name: '대진별' }).click();
   const groups = admin.locator('details.match-group');
-  await expect(groups.locator('summary .g-title')).toHaveText(['9학년 남자', '9학년 여자']);
+  await expect(groups.locator('summary .g-title')).toHaveText(['9학년 남자 -55kg', '9학년 여자 -46kg']);
   await expect(groups.nth(1).locator('summary .g-progress')).toHaveText('1/4');
   await expect(groups.nth(1).locator('td.round')).toHaveText(['준결승', '준결승', '3·4위전', '결승']);
   await expect(groups.nth(1).getByRole('button', { name: /앞으로$/ })).toHaveCount(0);   // 순서 바꾸기는 진행 순서 보기에서
@@ -292,7 +315,7 @@ test('C-141 C-142 F-09 단체전 대진과 3·4위전 빼기 — 명단의 팀 �
 
   await admin.getByLabel('선수 명단 파일 고르기').setInputFiles({ name: '명단.csv', mimeType: 'text/csv', buffer: Buffer.from(roster.map((r) => r.join(',')).join('\n')) });
   await expect(admin.getByLabel('단체전', { exact: true })).toBeChecked();
-  await expect(admin.locator('.draw-preview .warnings')).toContainText('몸무게가 없는 2명은 개인전에서 뺐습니다.');
+  await expect(admin.locator('.draw-preview .warnings')).toContainText('체급·몸무게가 없는 2명은 개인전에서 뺐습니다.');
   await admin.getByLabel('개인전', { exact: true }).uncheck();
   await expect(admin.locator('.draw-summary')).toHaveText('단체전 4팀 · 부문 1개 · 모두 4경기 — 1코트 4경기');
   const team = admin.getByRole('region', { name: '9학년 남자 단체전' });
@@ -311,13 +334,13 @@ test('C-141 C-142 F-09 단체전 대진과 3·4위전 빼기 — 명단의 팀 �
   expect(errors).toEqual([]);
 });
 
-test('C-143 F-09 4명 조 토너먼트 — 대진 방식을 바꾸면 몸무게 순 4명씩 조가 되고 조마다 1~4위 경기가 짜인다', async ({ browser }) => {
+test('C-143 C-154 F-09 4명 조 토너먼트 — 대진 방식을 바꾸면 체급 안에서 몸무게 순 4명씩 조가 되고 조마다 1~4위 경기가 짜인다', async ({ browser }) => {
   const errors = [];
   const { tournament } = await createTournament([]);
   const admin = await openAdmin(browser, errors);
   await admin.goto(`/admin#/t/${tournament.id}/matches`);
   await admin.getByRole('button', { name: '대진 생성' }).click();
-  const roster = [['이름', '학년', '성별', '몸무게', '소속'], ...Array.from({ length: 16 }, (_, i) => [`합성 조${i + 1}`, '9', '남', String(40 + i), `${(i % 3) + 1}반`])];
+  const roster = [['이름', '학년', '성별', '체급', '몸무게', '소속'], ...Array.from({ length: 16 }, (_, i) => [`합성 조${i + 1}`, '9', '남', '-55kg', String(40 + i), `${(i % 3) + 1}반`])];
 
   await admin.getByLabel('선수 명단 파일 고르기').setInputFiles({ name: '명단.csv', mimeType: 'text/csv', buffer: Buffer.from(roster.map((r) => r.join(',')).join('\n')) });
   await admin.getByLabel('대진 방식').focus();   // 사람은 눌러서 고른다(초점이 간다) — selectOption 은 초점을 주지 않는다
@@ -326,7 +349,7 @@ test('C-143 F-09 4명 조 토너먼트 — 대진 방식을 바꾸면 몸무게 
   await expect(admin.getByLabel('대진 방식')).toBeFocused();
   await expect(admin.getByLabel('부문마다 체급 수')).toBeDisabled();
   await expect(admin.locator('.draw-summary')).toHaveText('개인전 16명 · 조 4개 · 모두 16경기 — 1코트 16경기');
-  await expect(admin.locator('section.draw-class h4 > span:first-child')).toHaveText(['9학년 남자 1조', '9학년 남자 2조', '9학년 남자 3조', '9학년 남자 4조']);
+  await expect(admin.locator('section.draw-class h4 > span:first-child')).toHaveText(['9학년 남자 -55kg 1조', '9학년 남자 -55kg 2조', '9학년 남자 -55kg 3조', '9학년 남자 -55kg 4조']);   // 체급 안에서 몸무게 순 4명씩
   await admin.getByRole('button', { name: '16경기 넣기' }).click();
   await expect(admin.locator('section.court-matches table.list tbody tr')).toHaveCount(16);
   expect(errors).toEqual([]);

@@ -97,6 +97,7 @@ describe('C-147 후보 묶음', () => {
     expect(sectionOf('9학년 여자 3조')).toBe('9학년 여자');
     expect(sectionOf('9학년 남자 단체전')).toBe('9학년 남자 단체전');
     expect(sectionOf('합성 번외')).toBe('합성 번외');
+    expect(sectionOf('9학년 남자 -45kg 1조')).toBe('9학년 남자');   // C-154 체급 안 4명 조 — 체급과 조를 함께 뗀다
   });
 
   it('바꿀 수 없는 칸이면 후보가 없다', () => {

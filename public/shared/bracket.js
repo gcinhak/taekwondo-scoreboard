@@ -6,12 +6,13 @@
 
 import { MATCH_COLUMNS, TEXT_MAX as DIVISION_MAX, nextNumber } from './match-list.js';
 import { MIXED_SEX, teamsOf } from './roster.js';
+import { classLabels, classOfWeight, tableOf } from './weight-classes.js';
 
 const SHUFFLE_TRIES = 200;
 const SEX_ORDER = Object.freeze({ 남자: 0, 여자: 1, [MIXED_SEX]: 2 });
 export const THIRD_PLACE = '3·4위전';
 export const TEAM_EVENT = '단체전';
-export { ROSTER_COLUMNS, parseRoster } from './roster.js';
+export { ROSTER_COLUMNS, parseRoster, rosterBook } from './roster.js';
 
 const gradeNumber = (g) => Number(/\d+/.exec(g)?.[0] ?? Number.MAX_SAFE_INTEGER);
 const shuffled = (list, rand) => {
@@ -170,14 +171,57 @@ export function arrange(draw, courts) {
 
 const seated = (klass, rand) => ({ ...klass, slots: seat(klass.players, 2 ** Math.ceil(Math.log2(klass.players.length)), rand) });
 
-/** 개인전 체급들 — 몸무게가 있는 선수만(단체전만 나가는 선수는 몸무게가 없다). */
-function individualClasses(players, wanted, format, rand, warnings) {
-  const weighed = players.filter((p) => p.weight !== null && p.weight !== undefined);
-  if (weighed.length < players.length) warnings.push(`몸무게가 없는 ${players.length - weighed.length}명은 개인전에서 뺐습니다.`);
-  return divisionsOf(weighed).flatMap((group) => {
-    if (group.members.length < 2) { warnings.push(`${group.division}: 선수가 1명뿐이라 경기가 없습니다.`); return []; }
-    const split = format === FORMATS.group4 ? groupsOf(group) : classesOf(group, wanted);
-    return split.map((k) => seated({ ...k, kind: 'individual' }, rand));
+const hasWeight = (p) => p.weight !== null && p.weight !== undefined;
+
+/** 체급표가 없는 규칙 — 예전처럼 몸무게 순 인원 균등 체급(또는 4명 조). 몸무게가 없는 선수는 뺀다. */
+function evenClasses(group, { wanted, format, warnings }) {
+  const members = group.members.filter(hasWeight);
+  if (members.length < group.members.length) warnings.push(`${group.division}: 규칙에 체급표가 없어 몸무게가 없는 ${group.members.length - members.length}명을 뺐습니다.`);
+  if (members.length < 2) { warnings.push(`${group.division}: 선수가 1명뿐이라 경기가 없습니다.`); return []; }
+  const sorted = { ...group, members };
+  return format === FORMATS.group4 ? groupsOf(sorted) : classesOf(sorted, wanted);
+}
+
+/** 체급 안 4명 조(C-143·C-154) — 몸무게가 모두 있으면 몸무게 순, 아니면 섞어서. 조가 하나면 조 번호 없이. */
+function groupsInClass(division, label, members, rand) {
+  const ordered = members.every(hasWeight) ? [...members].sort((a, b) => a.weight - b.weight) : shuffled(members, rand);
+  const sizes = groupSizes(ordered.length);
+  let at = 0;
+  return sizes.map((size, i) => {
+    const players = ordered.slice(at, at + size);
+    at += size;
+    return { division, label: sizes.length > 1 ? `${division} ${label} ${i + 1}조` : `${division} ${label}`, players };
+  });
+}
+
+/**
+ * 규칙 체급표로 나누기(C-154) — 체급 칸(없으면 몸무게로 정한 체급)마다, 체급표 차례로. 표에 없는 체급·한 명뿐인 체급은 알리고 뺀다.
+ * 체급별 토너먼트는 체급마다 대진 하나, 4명 조는 체급 안에서 4명씩.
+ */
+function tableClasses(group, table, { format, rand, warnings }) {
+  const labels = classLabels(table);
+  const sex = group.members[0].sex;
+  const byLabel = new Map(labels.map((l) => [l, []]));
+  for (const p of group.members) {
+    const label = p.weightClass || classOfWeight(table, p.weight);
+    if (byLabel.has(label)) byLabel.get(label).push(p);
+    else warnings.push(`${p.line}번째 줄 ${p.name}: 체급 '${label}'은 ${sex} 체급표에 없어 개인전에서 뺐습니다(체급표: ${labels.join(', ')}).`);
+  }
+  return [...byLabel].filter(([, members]) => members.length > 0).flatMap(([label, members]) => {
+    if (members.length < 2) { warnings.push(`${group.division} ${label}: 선수가 1명뿐이라 경기가 없습니다.`); return []; }
+    if (format === FORMATS.group4) return groupsInClass(group.division, label, members, rand);
+    return [{ division: group.division, label: `${group.division} ${label}`, players: members }];
+  });
+}
+
+/** 개인전 체급들 — 체급이나 몸무게가 있는 선수만(단체전만 나가는 선수는 둘 다 없다). 경기에는 고른 개인전 규칙(presetId). */
+function individualClasses(players, { wanted, format, rand, warnings, rules, presetId }) {
+  const entrants = players.filter((p) => p.weightClass || hasWeight(p));
+  if (entrants.length < players.length) warnings.push(`체급·몸무게가 없는 ${players.length - entrants.length}명은 개인전에서 뺐습니다.`);
+  return divisionsOf(entrants).flatMap((group) => {
+    const table = tableOf(rules, group.members[0].sex);
+    const split = table.length ? tableClasses(group, table, { format, rand, warnings }) : evenClasses(group, { wanted, format, warnings });
+    return split.map((k) => seated({ ...k, kind: 'individual', presetId: presetId ?? null }, rand));
   });
 }
 
@@ -194,14 +238,18 @@ function teamClasses(players, presetId, rand, warnings) {
  * 명단 → 체급·대진·코트. rand 는 [다시 섞기]마다 새로(시험은 고정 씨앗). events 로 개인전·단체전을 켜고 끄고, thirdPlace 로 3·4위전.
  * format 은 개인전 대진 방식 — 'weight'(체급별 토너먼트, classes 개 체급) 또는 'group4'(4명 조 토너먼트, C-143).
  * @param {{name:string, grade:string, sex:string, weight:number|null, team:string, squad?:string}[]} players
+ * rules·presetId 는 개인전 규칙(C-154) — 규칙의 체급표(rules.weightClasses)로 체급을 나누고 경기에 presetId 를 붙인다. 표가 없으면 classes 개로 고르게.
  * @param {{ classes?: number, courts: {id:string, name:string}[], rand?: () => number, thirdPlace?: boolean,
- *   events?: { individual?: boolean, team?: boolean }, teamPresetId?: string|null, format?: 'weight'|'group4' }} options
+ *   events?: { individual?: boolean, team?: boolean }, teamPresetId?: string|null, format?: 'weight'|'group4',
+ *   rules?: { weightClasses?: { male: number[], female: number[] } } | null, presetId?: string|null }} options
  */
-export function makeDraw(players, { classes = 4, courts, rand = Math.random, thirdPlace = true, events = {}, teamPresetId = null, format = FORMATS.weight }) {
+export function makeDraw(players, {
+  classes = 4, courts, rand = Math.random, thirdPlace = true, events = {}, teamPresetId = null, format = FORMATS.weight, rules = null, presetId = null,
+}) {
   const { individual = true, team = false } = events;
   const warnings = [];
   const all = [
-    ...(individual ? individualClasses(players, Math.max(1, Math.floor(classes)), format, rand, warnings) : []),
+    ...(individual ? individualClasses(players, { wanted: Math.max(1, Math.floor(classes)), format, rand, warnings, rules, presetId }) : []),
     ...(team ? teamClasses(players, teamPresetId, rand, warnings) : []),
   ];
   return arrange({ classes: assignCourts(all, courts, thirdPlace), warnings, thirdPlace }, courts);
@@ -277,7 +325,7 @@ export function feedsOf(matches, numbers) {
 
 /**
  * 대진 → 경기 목록 양식 행(머리글 + 경기, '엑셀·CSV 로 한꺼번에 넣기'로 그대로 올릴 수 있다). 파일로 넣은 경기는 다음 경기 연결이 없어
- * 자동 진출이 되지 않으므로, 빈 칸에는 어느 경기의 승자·패자가 오는지 부문 끝에 적는다. 규칙 칸은 단체전이면 고른 규칙 이름, 아니면 비운다(기본 규칙).
+ * 자동 진출이 되지 않으므로, 빈 칸에는 어느 경기의 승자·패자가 오는지 부문 끝에 적는다. 규칙 칸은 체급의 규칙 이름(개인전 규칙·단체전 규칙 — C-154), 규칙이 없으면 비운다(기본 규칙).
  */
 export function drawRows(draw, courts, usedNumbers, presets = []) {
   const numbers = numberDraw(draw.matches, courts, usedNumbers);

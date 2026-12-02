@@ -1,4 +1,5 @@
 // 대회 관리 화면의 표시 규칙(PRD F-02, F-04~F-06, K19 ⑥). 순수 모듈 — 화면(public/js/admin*.js)이 쓰고 시험한다.
+import { OFFICIAL_TABLES } from './weight-classes.js';
 import { pointInRange, validatePreset } from './preset.js';
 
 const PHASE_LABEL = Object.freeze({
@@ -130,7 +131,19 @@ const seconds = (ms) => `${ms / 1000}초`;
 /** 규칙의 주요 값 여섯(F-02) — 규칙 탭 표의 한 줄 요약과 '규칙 만들기' 고르는 창의 꼬리표가 함께 쓴다. */
 export function ruleFacts(r) {
   return [`라운드 ${seconds(r.roundMs)}`, `휴식 ${seconds(r.restMs)}`, r.pointGap === null ? '점수차승 없음' : `점수차승 ${r.pointGap}점`,
-    `감점 한도 ${r.penaltyLimit}`, `부심 ${r.judges}명·인정 ${r.quorum}명`, r.passiveTwoPoints ? '마지막 10초 소극 감점 2점' : '마지막 10초 소극 감점 2점 없음'];
+    `감점 한도 ${r.penaltyLimit}`, `부심 ${r.judges}명·인정 ${r.quorum}명`, r.passiveTwoPoints ? '마지막 10초 소극 감점 2점' : '마지막 10초 소극 감점 2점 없음', weightFact(r)];
+}
+
+const sameList = (a, b) => a.length === b.length && a.every((n, i) => n === b[i]);
+const classCount = (limits) => (limits.length ? `${limits.length + 1}개` : '없음');
+
+/** 체급 꼬리표(C-153) — 공식 체급표와 같으면 그 이름, 아니면 남·여 체급 수. */
+function weightFact(r) {
+  const male = r.weightClasses?.male ?? [];
+  const female = r.weightClasses?.female ?? [];
+  if (!male.length && !female.length) return '체급표 없음';
+  const official = OFFICIAL_TABLES.find((t) => sameList(t.male, male) && sameList(t.female, female));
+  return official ? `체급 ${official.name}` : `체급 남 ${classCount(male)}·여 ${classCount(female)}`;
 }
 
 /** 규칙 요약 한 줄(F-02) — 규칙 탭의 표. */

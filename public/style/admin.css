@@ -468,3 +468,12 @@ table.list.preset-list td.actions { flex-wrap: nowrap; }
 table.list.preset-list td.actions button { white-space: nowrap; }
 .preset-list td:first-child { white-space: nowrap; }
 .page-admin button.use-toggle { white-space: nowrap; }
+
+/* 규칙 편집 창 '체급' 묶음(C-153) — 공식 체급표 불러오기, 남·여 상한 칸 두 줄(긴 목록), 적는 대로 체급 이름 */
+.rule-dialog .weight-official { display: flex; align-items: center; gap: 0.6rem; margin: 0.25rem 0 0; }
+.rule-dialog .weight-official label { margin: 0; font-size: 0.85rem; font-weight: 600; }
+.rule-dialog .weight-official select { width: auto; }
+.rule-dialog .weight-source { margin: 0.2rem 0 0; }
+.rule-dialog .weight-grid { display: grid; grid-template-columns: 1fr; gap: 0.6rem; }
+.rule-dialog .kind-weight input { width: 100%; }
+.rule-dialog .weight-preview { word-break: keep-all; }

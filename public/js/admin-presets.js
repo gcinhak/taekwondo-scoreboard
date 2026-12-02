@@ -10,6 +10,7 @@ import {
 } from '/shared/admin-view.js';
 import { button, el } from './dom.js';
 import { action, call, errorText, input, notify, openForm } from './admin-ui.js';
+import { weightGroup } from './admin-weight-field.js';
 
 const enc = encodeURIComponent;
 const NAME_FIELD = PRESET_FIELDS.find((f) => f.path === 'name');
@@ -91,7 +92,8 @@ function markChanged(box, base) {
  * compare — 바뀐 칸 표시(처음부터 만들 때는 견줄 값이 없어 끈다), pickName — 열 때 이름 글자를 골라 둔다(복사본 이름을 바로 고쳐 쓰게).
  */
 function presetForm(ctx, { title, base, submitLabel, send, intro, compare = true, pickName = false }) {
-  const box = el('div', { className: 'rule-form' }, [inputField(NAME_FIELD, base), ...PRESET_GROUPS.map((g) => groupBox(g, base))]);
+  const weight = weightGroup(base);   // 체급(C-153) — 남·여 상한 목록, 공식 체급표 불러오기
+  const box = el('div', { className: 'rule-form' }, [inputField(NAME_FIELD, base), ...PRESET_GROUPS.map((g) => groupBox(g, base)), weight.node]);
   const dialog = openForm({
     title, submitLabel, className: 'rule-dialog',
     fields: [el('p', { className: 'hint intro', text: intro }), box],
@@ -99,8 +101,10 @@ function presetForm(ctx, { title, base, submitLabel, send, intro, compare = true
       const result = checkRuleForm(base, readValues(box));
       markInvalid(box, result.ok ? [] : result.paths);
       if (!result.ok) return result.message;
+      const classes = weight.read();   // 다른 칸을 다 고친 뒤 체급 — 초점과 문구가 같은 칸을 가리키게
+      if (classes.message) return classes.message;
       try {
-        await send(result.value);
+        await send({ ...result.value, weightClasses: classes.value });
       } catch (err) {
         markInvalid(box, serverErrorPaths(err));   // 같은 이름(409) 등 서버에서만 걸리는 것 — 문구는 openForm 이 보인다
         throw err;

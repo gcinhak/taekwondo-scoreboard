@@ -1,5 +1,7 @@
 // 규칙 프리셋(PRD §5.6, F-02). 규칙 값은 코드에 박지 않고 프리셋 자료로 다룬다 — WT 규칙은 2026년에만 두 번 바뀌었다.
 // 판정·시계 함수는 프리셋을 인자로 받는다. 순수 모듈(Worker·브라우저 공용).
+// 체급표(weightClasses — 남·여 상한 kg)도 규칙에 둔다(C-153, 2026-12-02). 공식 규칙의 체급표는 weight-classes.js 의 공식 체급표.
+import { checkWeightClasses, officialClasses } from './weight-classes.js';
 
 /** 규칙 원문이 정한 상수 — 프리셋으로 바꾸지 않는다. */
 export const RULE = Object.freeze({
@@ -24,6 +26,8 @@ export const WT_2026_06 = Object.freeze({
   windowMs: 1_000,
   turnWindowMs: 2_000,
   repeatMs: 300,
+  // 체급표 — 중·고등학생 대회에 맞춰 WT 주니어(15~17세, 제5조 5.3). 다른 연령대는 규칙 편집 창의 '공식 체급표 불러오기'(2026-12-02 사용자 결정)
+  weightClasses: Object.freeze(officialClasses('wt-junior')),
 });
 
 export const KTA_2026 = Object.freeze({
@@ -32,6 +36,7 @@ export const KTA_2026 = Object.freeze({
   name: 'KTA 2026',
   pointGap: 12,
   passiveTwoPoints: false,
+  weightClasses: Object.freeze(officialClasses('kta-high')),   // KTA 고등부(제5조 2.2)
 });
 
 export const BUILTIN_PRESETS = Object.freeze([WT_2026_06, KTA_2026]);
@@ -82,6 +87,8 @@ function collectErrors(p, name) {
   if (p.pointGap !== null && !inRange(p.pointGap, GAP_RANGE)) errors.pointGap = '점수차는 5~30점이거나 사용 안 함이어야 합니다.';
   if (typeof p.passiveTwoPoints !== 'boolean') errors.passiveTwoPoints = '사용 여부를 골라야 합니다.';
   if (!checkPoints(p.points)) errors.points = '기술별 점수가 허용 범위를 벗어났습니다.';
+  const weightError = p.weightClasses === undefined ? null : checkWeightClasses(p.weightClasses);
+  if (weightError) errors.weightClasses = weightError;
   if (!errors.judges && !inRange(p.quorum, [majority(p.judges), p.judges])) {
     errors.quorum = '득점 인정 인원은 부심의 과반 이상, 부심 수 이하여야 합니다.';
   }
@@ -108,6 +115,8 @@ export function validatePreset(p) {
       points: { punch, body, head, turnMultiplier },
       judges: p.judges, quorum: p.quorum,
       windowMs: p.windowMs, turnWindowMs: p.turnWindowMs, repeatMs: p.repeatMs,
+      // 체급표가 없는 옛 규칙은 빈 표(명단의 체급을 고를 수 없다 — 몸무게로 나누기)
+      weightClasses: { male: [...(p.weightClasses?.male ?? [])], female: [...(p.weightClasses?.female ?? [])] },
     },
   };
 }

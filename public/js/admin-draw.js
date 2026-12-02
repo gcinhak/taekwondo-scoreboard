@@ -6,11 +6,12 @@
 // 개인전 대진 방식은 체급별 토너먼트 또는 몸무게 순 4명 조 토너먼트(C-143).
 // 3·4위전·단체전 규칙을 바꿀 때는 다시 섞지 않는다(손으로 바꾼 자리를 지킨다). 개인전·단체전·체급 수를 바꾸면 새로 짠다.
 import {
-  FORMATS, ROSTER_COLUMNS, arrange, drawRows, feedsOf, makeDraw, moveClass, numberDraw, parseRoster, setTeamPreset, swapSeats,
+  FORMATS, ROSTER_COLUMNS, arrange, drawRows, feedsOf, makeDraw, moveClass, numberDraw, parseRoster, rosterBook, setTeamPreset, swapSeats,
 } from '/shared/bracket.js';
 import { toCsv } from '/shared/csv.js';
 import { TEXT_MAX, inUse } from '/shared/match-list.js';
-import { writeXlsx } from '/shared/xlsx-write.js';
+import { ruleFacts } from '/shared/admin-view.js';
+import { writeBook, writeXlsx } from '/shared/xlsx-write.js';
 import { button, el, replace } from './dom.js';
 import { ACCEPT, readRows } from './admin-import.js';
 import { action, call, errorText, notify, saveBlob, select } from './admin-ui.js';
@@ -22,7 +23,10 @@ const CSV_TYPE = 'text/csv;charset=utf-8';
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const NO_AUTO = "내려받은 파일을 '한번에 넣기'로 올리면 승자 자동 진출은 되지 않습니다 — 빈 칸은 부문 끝의 '청 = 101 승자' 안내를 보고 사람이 채웁니다. 자동 진출은 [넣기]로 넣은 대진만 됩니다.";
 
-const rosterTemplate = () => saveBlob(new Blob([BOM + toCsv([ROSTER_COLUMNS])], { type: CSV_TYPE }), '선수명단-양식.csv');
+/** 명단 엑셀 양식(C-155) — 고른 개인전 규칙의 체급표로 체급 칸 드롭다운(2026-12-02 사용자 요청: 몸무게 대신 규칙의 체급을 골라 넣기). */
+const rosterTemplate = (preset) => saveBlob(new Blob([writeBook(rosterBook(preset))], { type: XLSX_TYPE }), '선수명단-양식.xlsx');
+// 체급 수 칸은 남·여 둘 다 체급표가 있을 때만 잠근다(한쪽만 있으면 없는 쪽은 몸무게 순 균등 — 그 수를 고칠 수 있게)
+const hasTable = (preset) => Boolean(preset?.rules?.weightClasses?.male?.length && preset?.rules?.weightClasses?.female?.length);
 
 /** 서버로 보낼 경기 — 화면에서만 쓰는 칸(round·klass)은 뺀다. */
 const toSend = (m) => ({
@@ -84,6 +88,15 @@ function classCard(ctx, state, i, numbers, feeds, handlers) {
   ]);
 }
 
+/** 어느 규칙의 체급표로 나눴는지(리뷰 반영 — 기본 규칙에 체급표가 생겨 옛 몸무게 명단도 그 표로 나뉜다). */
+function classSource(preset) {
+  if (!preset) return '';
+  const fact = ruleFacts(preset.rules).at(-1);
+  return fact === '체급표 없음'
+    ? `개인전 규칙 '${preset.name}'에 체급표가 없어 몸무게 순으로 인원이 고른 체급(부문마다 체급 수)으로 나눴습니다.`
+    : `개인전 규칙 '${preset.name}'의 체급표(${fact.replace(/^체급 /, '')})로 나눴습니다 — 명단의 체급, 비었으면 몸무게로 정한 체급.`;
+}
+
 function summary(ctx, draw, format) {
   const counts = ctx.detail.courts.map((c) => `${c.name} ${draw.matches.filter((m) => m.courtId === c.id).length}경기`).join(' · ');
   const of = (kind) => draw.classes.filter((k) => k.kind === kind);
@@ -108,7 +121,8 @@ const checkbox = (label, checked, onChange, disabled = false) => {
 function options(ctx, state, handlers) {
   const count = el('input', { attrs: { type: 'number', min: '1', max: String(CLASSES_MAX), value: String(state.classes), 'aria-label': '부문마다 체급 수', 'data-opt': 'classes' } });
   count.addEventListener('change', () => handlers.reclass(Number(count.value)));
-  count.disabled = !state.individual || state.format === FORMATS.group4;   // 4명 조는 체급 수를 쓰지 않는다
+  // 4명 조는 체급 수를 쓰지 않는다. 규칙에 체급표가 있으면 체급표대로 나눈다(C-154) — 체급 수는 체급표 없는 규칙에서만
+  count.disabled = !state.individual || state.format === FORMATS.group4 || hasTable(ctx.detail.presets.find((p) => p.id === state.presetId));
   const format = select([[FORMATS.weight, '체급별 토너먼트'], [FORMATS.group4, '4명 조 토너먼트']], state.format, { 'aria-label': '대진 방식', 'data-opt': 'format' });
   format.addEventListener('change', () => handlers.events({ format: format.value }));
   format.disabled = !state.individual;
@@ -144,9 +158,10 @@ function preview(ctx, state, handlers) {
     el('p', { className: 'hint', text: `고른 명단: ${state.fileName}` }),
     options(ctx, state, handlers),
     summary(ctx, state.draw, state.format),
+    el('p', { className: 'hint draw-rule', text: classSource(ctx.detail.presets.find((p) => p.id === state.presetId)) }),
     ...(state.draw.warnings.length ? [el('ul', { className: 'warnings' }, state.draw.warnings.map((w) => el('li', { text: w })))] : []),
     ...(tooLong ? [el('p', { className: 'error', attrs: { role: 'alert' }, text: `부문 이름(학년·성별·체급·회전)이 ${TEXT_MAX}자를 넘는 경기가 있어 넣을 수 없습니다 — 명단의 학년 칸을 짧게 고쳐 다시 고르십시오.` })] : []),
-    el('p', { className: 'hint', text: '4명 조 토너먼트는 부문마다 몸무게 순으로 4명씩 한 조(남으면 3명 조)이고 조마다 1~4위가 나옵니다. 선수(팀) 이름을 차례로 두 번 누르면 두 자리를 맞바꿉니다(같은 체급 안, 부전승 자리와도). 코트를 바꾸면 그 체급의 경기가 모두 옮겨 갑니다. 3·4위전을 빼면 준결승 패자는 공동 3위입니다(3·4위전을 넣고 빼도 코트 배정은 그대로).' }),
+    el('p', { className: 'hint', text: '체급별 토너먼트는 부문(학년 × 성별)마다 명단의 체급(비었으면 몸무게로 정한 체급)마다 대진 하나입니다. 4명 조 토너먼트는 체급 안에서 4명씩 한 조(남으면 3명 조, 몸무게가 모두 있으면 몸무게 순)이고 조마다 1~4위가 나옵니다. 선수(팀) 이름을 차례로 두 번 누르면 두 자리를 맞바꿉니다(같은 체급 안, 부전승 자리와도). 코트를 바꾸면 그 체급의 경기가 모두 옮겨 갑니다. 3·4위전을 빼면 준결승 패자는 공동 3위입니다(3·4위전을 넣고 빼도 코트 배정은 그대로).' }),
     ...state.draw.classes.map((_, i) => classCard(ctx, state, i, numbers, feeds, handlers)),
     el('p', { className: 'hint', text: NO_AUTO }),
     el('div', { className: 'row' }, [
@@ -168,8 +183,10 @@ export function drawPanel(ctx, existing, done) {
   const out = el('div', { attrs: { 'aria-live': 'polite' } });
   let state = null;
   const defaultRule = ctx.detail.presets.find((p) => p.isDefault)?.id ?? ctx.detail.presets[0]?.id ?? null;
+  const presetOf = (id) => ctx.detail.presets.find((p) => p.id === id) ?? null;
   const drawOf = (s) => makeDraw(s.players, {
     classes: s.classes, format: s.format, courts, thirdPlace: s.thirdPlace, events: { individual: s.individual, team: s.team }, teamPresetId: s.teamPresetId,
+    rules: presetOf(s.presetId)?.rules ?? null, presetId: s.presetId,
   });
   const redraw = (changes) => { const next = { ...state, ...changes, picked: null }; show({ ...next, draw: drawOf(next) }); };
   const show = (next, focus = null) => {
@@ -220,6 +237,7 @@ export function drawPanel(ctx, existing, done) {
       const hasTeams = players.some((p) => p.squad);
       state = {
         fileName: chosen.name, players, hasTeams, classes: CLASSES_DEFAULT, format: FORMATS.weight, individual: true, team: hasTeams, thirdPlace: true, teamPresetId: defaultRule,
+        presetId: individualRule.value,
       };
       redraw({});
     } catch (err) {
@@ -227,9 +245,17 @@ export function drawPanel(ctx, existing, done) {
       replace(out, el('p', { className: 'error', attrs: { role: 'alert' }, text: errorText(err) }));
     }
   });
+  // 개인전 규칙(C-154·C-155) — 체급표·명단 양식·넣는 경기의 규칙. 기본은 대회 기본 규칙. 바꾸면 미리보기를 다시 짠다
+  const individualRule = select(ctx.detail.presets.filter(inUse).map((p) => [p.id, p.name]), defaultRule ?? '', { 'aria-label': '개인전 규칙', 'data-opt': 'individual-rule' });
+  individualRule.addEventListener('change', () => { if (state) redraw({ presetId: individualRule.value }); });
   return el('div', { className: 'draw' }, [
-    el('p', { className: 'hint', text: `선수 명단(엑셀 .xlsx 또는 CSV)을 고르면 부문(학년 × 성별)마다 몸무게 순으로 인원이 고른 체급으로 나누고, 체급마다 토너먼트를 짜서 코트에 고르게 나눕니다. 칸: ${ROSTER_COLUMNS.join(', ')} — 소속·학번·팀은 없어도 됩니다. 성별 칸이 비면 학번 끝자리(1 남·2 여)로 정합니다. 단체전(단체 겨루기 — 태그 방식으로 교대)은 '팀' 칸에 같은 팀 이름을 적은 선수끼리 한 팀(2~5명)이고, 팀이 있는 선수는 몸무게를 비워도 됩니다(개인전에서 빠짐).` }),
-    el('div', { className: 'row' }, [file, button('명단 양식 받기', rosterTemplate)]),
+    el('p', { className: 'hint', text: `[명단 양식 받기]로 엑셀 양식을 받아 채운 뒤 고르십시오(CSV 도 됩니다). 양식의 체급 칸은 고른 개인전 규칙의 체급표에서 고르는 목록이고, 몸무게는 적지 않아도 됩니다. 칸: ${ROSTER_COLUMNS.join(', ')} — 이름·학년·성별과 체급(또는 몸무게)이 필요하고, 소속·학번·팀은 없어도 됩니다. 성별 칸이 비면 학번 끝자리(1 남·2 여)로 정합니다. 단체전(단체 겨루기 — 태그 방식으로 교대)은 '팀' 칸에 같은 팀 이름을 적은 선수끼리 한 팀(2~5명)이고, 팀이 있는 선수는 체급을 비워도 됩니다(개인전에서 빠짐).` }),
+    el('div', { className: 'row' }, [
+      el('label', { className: 'inline', text: '개인전 규칙' }, [individualRule]),
+      el('span', { className: 'hint', text: '바꾸면 대진을 새로 짭니다(바꾼 자리도 처음으로).' }),
+      button('명단 양식 받기', () => rosterTemplate(presetOf(individualRule.value))),
+    ]),
+    el('div', { className: 'row' }, [file]),
     out,
   ]);
 }

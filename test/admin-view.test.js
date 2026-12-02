@@ -172,7 +172,9 @@ describe('F-02 규칙 만들기 — 공식 규칙을 가져오거나 처음부�
   });
 
   it('규칙 요약 한 줄 — 표와 고르는 창이 함께 쓴다', () => {
-    expect(rulesSummary(WT_2026_06)).toBe('라운드 120초 · 휴식 60초 · 점수차승 15점 · 감점 한도 5 · 부심 3명·인정 2명 · 마지막 10초 소극 감점 2점');
+    expect(rulesSummary(WT_2026_06)).toBe('라운드 120초 · 휴식 60초 · 점수차승 15점 · 감점 한도 5 · 부심 3명·인정 2명 · 마지막 10초 소극 감점 2점 · 체급 WT 주니어(15~17세)');
+    expect(rulesSummary({ ...WT_2026_06, weightClasses: { male: [41, 45], female: [] } })).toContain('체급 남 3개·여 없음');   // C-153 공식 표가 아니면 개수
+    expect(rulesSummary({ ...WT_2026_06, weightClasses: { male: [], female: [] } })).toContain('체급표 없음');
     expect(rulesSummary({ ...KTA_2026, pointGap: null })).toContain('점수차승 없음');
     expect(rulesSummary(KTA_2026)).toBe(ruleFacts(KTA_2026).join(' · '));
   });
@@ -182,7 +184,7 @@ describe('F-02 규칙 만들기 — 공식 규칙을 가져오거나 처음부�
     expect(wt.facts.map((f) => f.text)).toEqual(ruleFacts(WT_2026_06));
     expect(wt.facts.some((f) => f.differs)).toBe(false);
     expect(kta.diffFrom).toBe('WT 2026-06');
-    expect(kta.facts.filter((f) => f.differs).map((f) => f.text)).toEqual(['점수차승 12점', '마지막 10초 소극 감점 2점 없음']);
+    expect(kta.facts.filter((f) => f.differs).map((f) => f.text)).toEqual(['점수차승 12점', '마지막 10초 소극 감점 2점 없음', '체급 KTA 고등부']);
     expect(blank.facts).toEqual([]);
   });
 });

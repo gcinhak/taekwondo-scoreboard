@@ -4,7 +4,7 @@
 import { bracketsOf, roundOf, titleOf } from './bracket-view.js';
 
 const SLOTS = Object.freeze(['chung', 'hong']);
-const CLASS_SUFFIX = /\s(?:[-+]\d+(?:\.\d+)?kg|\d+조)$/;
+const CLASS_SUFFIX = /(?:\s(?:[-+]\d+(?:\.\d+)?kg|\d+조))+$/;   // 체급 안 4명 조(C-154)는 '-45kg 1조' 둘을 함께
 const GROUP_ORDER = Object.freeze(['bracket', 'section', 'other']);
 
 export const seatKey = (matchId, slot) => `${matchId}:${slot}`;

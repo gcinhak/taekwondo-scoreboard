@@ -8,8 +8,16 @@ import { HttpError } from './http.js';
 
 const DUPLICATE_NAME = '같은 이름의 규칙이 이미 있습니다.';
 
+/** 체급표 없이 저장된 옛 규칙(2026-12-02 전) — 공식 규칙은 그 공식 체급표로, 직접 만든 규칙은 빈 표로 읽는다(C-153). */
+function withClasses(rules, builtin) {
+  if (rules.weightClasses) return rules;
+  const official = BUILTIN_PRESETS.find((p) => p.id === builtin)?.weightClasses;
+  return { ...rules, weightClasses: { male: [...(official?.male ?? [])], female: [...(official?.female ?? [])] } };
+}
+
 const presetView = (row) => ({
-  id: row.id, name: row.name, builtin: row.builtin, isDefault: row.is_default === 1, inUse: row.in_use !== 0, rules: JSON.parse(row.rules),
+  id: row.id, name: row.name, builtin: row.builtin, isDefault: row.is_default === 1, inUse: row.in_use !== 0,
+  rules: withClasses(JSON.parse(row.rules), row.builtin),
 });
 
 /** 새 대회에 넣을 내장 프리셋 둘(WT 2026-06 기본, KTA 2026 — C-16). 프리셋 값의 id 는 행 id 와 같게 둔다. */
