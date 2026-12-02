@@ -1,7 +1,7 @@
 // 대진표 보기 배치(public/shared/bracket-view.js) — PRD F-09, C-144. 경기 목록(matchView 모양)을 대진마다 열·세로 위치로. 합성 이름만.
 import { describe, expect, it } from 'vitest';
 import { makeDraw } from '../public/shared/bracket.js';
-import { bracketsOf } from '../public/shared/bracket-view.js';
+import { bracketsOf, inRoundOrder, standings } from '../public/shared/bracket-view.js';
 
 const COURTS = [{ id: 'c1', name: '1코트', position: 1 }, { id: 'c2', name: '2코트', position: 2 }];
 const people = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ name: `합성 선수${i + 1}`, grade: '9학년', sex: '남자', weight: 40 + i, team: '', ...extra }));
@@ -62,5 +62,51 @@ describe('C-144 대진표 배치', () => {
     const done = list.map((m, i) => (i === 0 ? { ...m, status: 'done', result: { resultType: 'RSC', winner: 'chung' } } : m));
 
     expect(bracketsOf(done)[0]).toMatchObject({ done: 1, total: 4 });
+  });
+});
+
+describe('대진별 묶어 보기 — 회전 순서와 순위(2026-12-02 사용자 요청)', () => {
+  const finish = (list, number, winner) => list.map((m) => (m.number === number ? { ...m, status: 'done', result: { resultType: 'PTF', winner } } : m));
+  /** 결과를 넣고 이긴·진 선수를 다음 칸에 채운다(서버의 자동 진출을 흉내). */
+  function play(list, number, winner) {
+    let out = finish(list, number, winner);
+    const m = out.find((x) => x.number === number);
+    const lose = winner === 'chung' ? 'hong' : 'chung';
+    for (const [link, side] of [[m.next, winner], [m.loserNext, lose]]) {
+      if (!link) continue;
+      out = out.map((x) => (x.id === link.id ? { ...x, [`${link.slot}Name`]: m[`${side}Name`], [`${link.slot}Team`]: m[`${side}Team`] } : x));
+    }
+    return out;
+  }
+
+  it('묶음 안의 차례는 회전 순서 — 준결승, 3·4위전, 결승', () => {
+    const [b] = bracketsOf(listed(makeDraw(people(4), { classes: 1, courts: COURTS, rand: steady })));
+    expect(inRoundOrder(b).map((n) => n.round)).toEqual(['준결승', '준결승', '3·4위전', '결승']);
+  });
+
+  it('모두 끝나면 1~4위, 끝나기 전에는 null', () => {
+    let list = listed(makeDraw(people(4), { classes: 1, courts: COURTS, rand: steady }));
+    const [s1, s2] = list.filter((m) => m.division.endsWith('준결승'));
+    const third = list.find((m) => m.division.endsWith('3·4위전'));
+    const final = list.find((m) => m.division.endsWith(' 결승'));
+    expect(standings(bracketsOf(list)[0])).toBeNull();
+    list = play(play(list, s1.number, 'chung'), s2.number, 'hong');
+    list = play(list, third.number, 'hong');
+    expect(standings(bracketsOf(list)[0])).toBeNull();   // 결승 전
+    list = play(list, final.number, 'hong');
+
+    expect(standings(bracketsOf(list)[0])).toEqual([
+      { rank: 1, name: s2.hongName, team: s2.hongTeam }, { rank: 2, name: s1.chungName, team: s1.chungTeam },
+      { rank: 3, name: s2.chungName, team: s2.chungTeam }, { rank: 4, name: s1.hongName, team: s1.hongTeam },
+    ]);
+  });
+
+  it('3·4위전이 없으면 두 준결승 패자가 공동 3위', () => {
+    let list = listed(makeDraw(people(4), { classes: 1, courts: COURTS, rand: steady, thirdPlace: false }));
+    const [s1, s2] = list.filter((m) => m.division.endsWith('준결승'));
+    const final = list.find((m) => m.division.endsWith(' 결승'));
+    list = play(play(play(list, s1.number, 'chung'), s2.number, 'chung'), final.number, 'chung');
+
+    expect(standings(bracketsOf(list)[0]).map((r) => [r.rank, r.name])).toEqual([[1, s1.chungName], [2, s2.chungName], [3, s1.hongName], [3, s2.hongName]]);
   });
 });

@@ -83,3 +83,35 @@ export function bracketsOf(matches) {
     done: b.nodes.filter((n) => n.match.status === 'done').length, total: b.nodes.length,
   }));
 }
+
+/** 묶어 보기(대진별)의 차례 — 회전 순서(앞 회전 먼저), 3·4위전은 결승 앞, 같은 회전은 위에서 아래로. */
+export function inRoundOrder(bracket) {
+  const key = (n) => n.col * 2 - (n.kind === 'third' ? 1 : 0);
+  return [...bracket.nodes].sort((a, b) => key(a) - key(b) || a.y - b.y);
+}
+
+const sideOf = (m, slot) => ({ name: m[`${slot}Name`], team: m[`${slot}Team`] });
+const other = (slot) => (slot === 'chung' ? 'hong' : 'chung');
+
+/**
+ * 대진이 모두 끝났을 때의 순위 — 1위 결승 승자, 2위 결승 패자, 3·4위는 3·4위전 승·패(3·4위전이 없으면 준결승 패자 둘이 공동 3위).
+ * 끝나지 않았으면 null. 선수가 없는 자리(부전승)는 뺀다.
+ * @returns {{rank:number, name:string, team:string}[]|null}
+ */
+export function standings(bracket) {
+  if (bracket.done < bracket.total) return null;
+  const final = bracket.nodes.find((n) => n.id === bracket.id)?.match;
+  const win = final?.result?.winner;
+  if (!win) return null;
+  const rows = [{ rank: 1, ...sideOf(final, win) }, { rank: 2, ...sideOf(final, other(win)) }];
+  const third = bracket.nodes.find((n) => n.kind === 'third')?.match;
+  if (third?.result?.winner) {
+    rows.push({ rank: 3, ...sideOf(third, third.result.winner) }, { rank: 4, ...sideOf(third, other(third.result.winner)) });
+  } else if (!third) {
+    for (const n of bracket.nodes.filter((x) => x.match.next?.id === final.id)) {
+      const w = n.match.result?.winner;
+      if (w) rows.push({ rank: 3, ...sideOf(n.match, other(w)) });
+    }
+  }
+  return rows.filter((r) => r.name);
+}

@@ -6,6 +6,7 @@ import { TEXT_MAX } from '/shared/match-list.js';
 import { button, el } from './dom.js';
 import { bracketBoard } from './admin-bracket.js';
 import { drawPanel } from './admin-draw.js';
+import { groupedCourt } from './admin-groups.js';
 import { importPanel } from './admin-import.js';
 import { resultForm } from './admin-result.js';
 import { action, call, field, input, notify, openForm, select, withFullName } from './admin-ui.js';
@@ -70,20 +71,26 @@ function playerCell(className, name, team) {
 }
 
 // 규칙 열은 두지 않는다(2026-12-02 사용자 요청 — 경기마다 규칙은 [고치기] 창에서 보고 바꾼다)
-function matchRow(ctx, m, pendingIds) {
+/** 목록 줄. grouped 면 '대진별' 모양 — 순번(코트 진행 순서)·회전 칸, 순서 바꾸기(↑↓)는 없다. */
+function matchRow(ctx, m, pendingIds, grouped = null) {
   const i = pendingIds.indexOf(m.id);
   const pending = m.status === 'pending' && !ctx.closed;
   const tags = [m.manual ? '수기 입력' : '', m.extra ? '번외' : ''].filter(Boolean).join('·');
   const resultLabel = m.status === 'done' ? '결과 고치기' : '결과 입력';
+  const lead = grouped
+    ? [el('td', { className: 'num order', text: String(grouped.order) }), el('td', { className: 'num', text: m.number }), el('td', { className: 'round', text: grouped.round })]
+    : [el('td', { className: 'num', text: m.number }), el('td', { text: m.division })];
+  const moves = grouped ? [] : [
+    action('↑', (btn) => move(ctx, btn, pendingIds, i, -1, m.courtId), { ariaLabel: `제${m.number}경기 앞으로`, disabled: !pending || i <= 0 }),
+    action('↓', (btn) => move(ctx, btn, pendingIds, i, 1, m.courtId), { ariaLabel: `제${m.number}경기 뒤로`, disabled: !pending || i >= pendingIds.length - 1 }),
+  ];
   return el('tr', { className: `match ${m.status}` }, [
-    el('td', { className: 'num', text: m.number }),
-    el('td', { text: m.division }),
+    ...lead,
     playerCell('chung-cell', m.chungName, m.chungTeam),
     playerCell('hong-cell', m.hongName, m.hongTeam),
     el('td', {}, [el('span', { className: `pill ${m.status}`, text: matchStatusLabel(m.status) }), ...(tags ? [el('span', { className: 'tag', text: tags })] : [])]),
     el('td', { className: 'actions' }, [
-      action('↑', (btn) => move(ctx, btn, pendingIds, i, -1, m.courtId), { ariaLabel: `제${m.number}경기 앞으로`, disabled: !pending || i <= 0 }),
-      action('↓', (btn) => move(ctx, btn, pendingIds, i, 1, m.courtId), { ariaLabel: `제${m.number}경기 뒤로`, disabled: !pending || i >= pendingIds.length - 1 }),
+      ...moves,
       button('고치기', () => matchForm(ctx, m), { ariaLabel: `제${m.number}경기 고치기`, disabled: !pending }),
       // 결과 고치기·수기 입력은 종료한 대회에서도 된다(K19 ② — 대회 종료 뒤 착오를 바로잡는다)
       button(resultLabel, () => resultForm(ctx, m), { ariaLabel: `제${m.number}경기 ${resultLabel}`, disabled: m.status === 'live' }),
@@ -96,17 +103,31 @@ function matchRow(ctx, m, pendingIds) {
   ]);
 }
 
-function courtSection(ctx, court, matches) {
+function courtSection(ctx, court, matches, order = 'play') {
   const list = matches.filter((m) => m.courtId === court.id).sort((a, b) => a.position - b.position);
   const pendingIds = list.filter((m) => m.status === 'pending').map((m) => m.id);
   const head = el('tr', {}, ['번호', '부문', '청', '홍', '상태', '관리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   const done = list.filter((m) => m.status === 'done').length;
   return el('section', { className: 'court-matches', attrs: { 'aria-label': `${court.name} 경기` } }, [
     el('h3', {}, [el('span', { text: court.name }), el('span', { className: 'count', text: `${list.length}경기 · 끝 ${done}` })]),
-    list.length
-      ? el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, list.map((m) => matchRow(ctx, m, pendingIds)))])
-      : el('p', { className: 'hint empty', text: '경기가 없습니다.' }),
+    ...(!list.length ? [el('p', { className: 'hint empty', text: '경기가 없습니다.' })]
+      : order === 'group' ? groupedCourt(list, (m, g) => matchRow(ctx, m, pendingIds, g))
+        : [el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, list.map((m) => matchRow(ctx, m, pendingIds)))])]),
   ]);
+}
+
+const ORDER_KEY = 'tkd:matches-order';
+const ORDERS = Object.freeze([['play', '진행 순서'], ['group', '대진별']]);
+const savedOrder = () => { try { return sessionStorage.getItem(ORDER_KEY) === 'group' ? 'group' : 'play'; } catch { return 'play'; } };
+const saveOrder = (o) => { try { sessionStorage.setItem(ORDER_KEY, o); } catch { /* 이번 화면만 */ } };
+
+/** 목록 차례 [진행 순서 | 대진별](2026-12-02 사용자 요청 — 대진별로 묶어 보기). */
+function orderSwitch(current, choose) {
+  return el('div', { className: 'segmented small', attrs: { role: 'group', 'aria-label': '목록 차례' } }, ORDERS.map(([key, label]) => {
+    const b = button(label, () => choose(key));
+    b.setAttribute('aria-pressed', String(key === current));
+    return b;
+  }));
 }
 
 const VIEW_KEY = 'tkd:matches-view';
@@ -132,7 +153,9 @@ export async function matchesTab(ctx) {
     saveView(view);
     const body = view === 'bracket'
       ? [bracketBoard(ctx, matches, actions)]
-      : [...(ctx.closed ? [] : [importPanel(ctx), drawPanel(ctx, matches)]), ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches))];
+      : [...(ctx.closed ? [] : [importPanel(ctx), drawPanel(ctx, matches)]),
+        el('div', { className: 'row order-row' }, [el('span', { className: 'hint', text: '목록 차례' }), orderSwitch(savedOrder(), (o) => { saveOrder(o); show(view); root.querySelector('.order-row [aria-pressed="true"]')?.focus(); })]),
+        ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches, savedOrder()))];
     root.replaceChildren(
       el('div', { className: 'row between matches-toolbar' }, [button('경기 추가', () => matchForm(ctx), { className: 'primary', disabled: ctx.closed }), viewSwitch(view, (v) => show(v, true))]),
       ...body,

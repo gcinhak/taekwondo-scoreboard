@@ -248,6 +248,14 @@ test('C-138 C-140 F-09 명단으로 대진 짜기 — 명단을 올려 체급·�
   await admin.reload();
   const final = admin.locator('section.court-matches tr').filter({ hasText: '9학년 여자 결승' });
   await expect(final.locator('td.chung-cell')).toContainText(semi.hongName);
+
+  // 목록 차례 '대진별' — 대진마다 묶음, 안은 회전 순서(준결승 → 3·4위전 → 결승), 순번은 진행 순서
+  await admin.getByRole('group', { name: '목록 차례' }).getByRole('button', { name: '대진별' }).click();
+  const groups = admin.locator('details.match-group');
+  await expect(groups.locator('summary .g-title')).toHaveText(['9학년 남자', '9학년 여자']);
+  await expect(groups.nth(1).locator('summary .g-progress')).toHaveText('1/4');
+  await expect(groups.nth(1).locator('td.round')).toHaveText(['준결승', '준결승', '3·4위전', '결승']);
+  await expect(groups.nth(1).getByRole('button', { name: /앞으로$/ })).toHaveCount(0);   // 순서 바꾸기는 진행 순서 보기에서
   expect(errors).toEqual([]);
 });
 
