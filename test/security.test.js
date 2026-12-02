@@ -46,6 +46,8 @@ const adminRoutes = (f) => [
   ['POST', `/api/admin/courts/${f.c1.id}/reissue`, { boardKey: true }],
   ['PUT', `/api/admin/presets/${f.presetId}`, { name: '바뀐 프리셋' }],
   ['DELETE', `/api/admin/presets/${f.presetId}`],
+  ['PUT', `/api/admin/presets/${f.presetId}/default`, { moveMatches: true }],
+  ['PUT', `/api/admin/presets/${f.presetId}/use`, { inUse: false }],
   ['GET', `/api/admin/tournaments/${f.tournament.id}/matches`],
   ['POST', `/api/admin/tournaments/${f.tournament.id}/matches`, { courtId: f.c1.id }],
   ['POST', `/api/admin/tournaments/${f.tournament.id}/matches/import`, { rows: [], dryRun: false }],
@@ -337,22 +339,25 @@ describe('C-93 N-41 오류 응답·로그에 이름·PIN·키·세션이 없다'
     const session = await signSession('other@gvcs-mg.org', SESSION_SECRET, 600);
     spyConsole();
 
-    const responses = await Promise.all([
-      jsonPost('/api/join', { code: f.c1.code, role: 'operator', pin: '987654' }),
-      jsonPost('/api/join', { code: f.c1.code, role: 'judge', pin: f.c1.operatorPin }),
-      jsonPost('/api/join', { code: 'NOPE99', role: 'judge', pin: f.c1.judgePin, name: NAME }),
-      raw('/api/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: `{"pin":"${f.c1.judgePin}",` }),
-      raw(`/api/court/${f.c1.boardKey}`),
-      raw(`/ws/board/${f.c1.boardKey.slice(0, -1)}A`, { headers: { upgrade: 'websocket' } }),
-      raw(`/ws/board/${f.c1.boardKey}`),
-      raw(`/b/${f.c1.boardKey}x`),
-      send('GET', '/api/admin/tournaments', undefined, { cookie: `${SESSION_COOKIE}=${session}` }),
-      api('POST', `/api/admin/tournaments/${f.tournament.id}/matches`, { courtId: f.c1.id, chungName: `${NAME}${'가'.repeat(40)}` }),
-      api('POST', `/api/admin/tournaments/${f.tournament.id}/matches`, { courtId: 'no-court', chungName: NAME }),
-      api('PUT', `/api/admin/matches/${f.m1.id}`, { courtId: f.c1.id, hongTeam: { name: NAME } }),
-      api('POST', `/api/admin/tournaments/${f.tournament.id}/matches/import`, { rows: [['경기 번호'], ['', '없는 코트', '', NAME]] }),
-      api('POST', '/api/admin/tournaments', { name: `${NAME}${'가'.repeat(100)}`, startsOn: '2099-11-07', endsOn: '2099-11-07', courts: ['1코트'] }),
-    ]);
+    // 차례로 보낸다 — 한꺼번에 보내면 가끔 흔들렸다(2026-10·12 두 번, 인계 문서의 '되풀이되면 고칠 것')
+    const requests = [
+      () => jsonPost('/api/join', { code: f.c1.code, role: 'operator', pin: '987654' }),
+      () => jsonPost('/api/join', { code: f.c1.code, role: 'judge', pin: f.c1.operatorPin }),
+      () => jsonPost('/api/join', { code: 'NOPE99', role: 'judge', pin: f.c1.judgePin, name: NAME }),
+      () => raw('/api/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: `{"pin":"${f.c1.judgePin}",` }),
+      () => raw(`/api/court/${f.c1.boardKey}`),
+      () => raw(`/ws/board/${f.c1.boardKey.slice(0, -1)}A`, { headers: { upgrade: 'websocket' } }),
+      () => raw(`/ws/board/${f.c1.boardKey}`),
+      () => raw(`/b/${f.c1.boardKey}x`),
+      () => send('GET', '/api/admin/tournaments', undefined, { cookie: `${SESSION_COOKIE}=${session}` }),
+      () => api('POST', `/api/admin/tournaments/${f.tournament.id}/matches`, { courtId: f.c1.id, chungName: `${NAME}${'가'.repeat(40)}` }),
+      () => api('POST', `/api/admin/tournaments/${f.tournament.id}/matches`, { courtId: 'no-court', chungName: NAME }),
+      () => api('PUT', `/api/admin/matches/${f.m1.id}`, { courtId: f.c1.id, hongTeam: { name: NAME } }),
+      () => api('POST', `/api/admin/tournaments/${f.tournament.id}/matches/import`, { rows: [['경기 번호'], ['', '없는 코트', '', NAME]] }),
+      () => api('POST', '/api/admin/tournaments', { name: `${NAME}${'가'.repeat(100)}`, startsOn: '2099-11-07', endsOn: '2099-11-07', courts: ['1코트'] }),
+    ];
+    const responses = [];
+    for (const request of requests) responses.push(await request());
     const bodies = await Promise.all(responses.map((r) => (r instanceof Response ? r.text() : JSON.stringify(r.body))));
 
     expect(responses.map((r) => r.status)).toEqual([403, 403, 404, 400, 404, 404, 400, 404, 403, 400, 400, 400, 200, 400]); // 가져오기는 오류 행을 200 으로 알린다

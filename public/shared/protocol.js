@@ -139,7 +139,7 @@ const seatsForJudge = (seats = {}) => Object.fromEntries(Object.entries(seats).m
  * @param {object|null} view match.view() 결과(경기가 없으면 null)
  * 전광판에는 그 전광판의 좌우(flipped), 운영자에게는 전광판 목록(boards — F-66), 프리셋 이름(presets — F-50), 진단 자료(diag — F-64)를 더한다.
  * @param {{meta:object|null, court?:object|null, next?:object|null, seat?:number|null, input?:object, seats?:object, queue?:object[],
- *   flipped?:boolean, boards?:object[], presets?:{id:string,name:string}[], diag?:object, bracket?:object|null, bracketShow?:boolean}} ctx
+ *   flipped?:boolean, boards?:object[], presets?:{id:string,name:string,inUse:boolean}[], diag?:object, bracket?:object|null, bracketShow?:boolean}} ctx
  * 전광판에는 대진표(bracket — 보이기를 켰고 대진이 있을 때만, C-146), 기록원에게는 대진표 보이기 켜짐(bracketShow)과 대진이 있는지(hasBracket).
  */
 export function viewFor(role, view, ctx) {

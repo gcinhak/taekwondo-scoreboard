@@ -1,7 +1,7 @@
 // 경기 목록(PRD F-03, F-04, C-60, C-61). 칸 검사는 public/shared/match-list.js 한 곳 — 화면 미리보기와 같은 규칙이다.
 // 시작 전(pending) 경기만 고치고 옮기고 지운다. 상태 조건을 UPDATE·DELETE 문 안에 넣어, 그 사이 코트가 불러온 경기는 건드리지 않는다.
 // 다른 대회의 코트·프리셋은 쓸 수 없다(C-121) — 코트·프리셋은 그 대회 것 가운데에서만 찾는다.
-import { MAX_ROWS, checkMatchRows, checkTexts, nextNumber } from '../../public/shared/match-list.js';
+import { MAX_ROWS, checkMatchRows, checkTexts, inUse, nextNumber } from '../../public/shared/match-list.js';
 import { auditIfChanged, auditStatement } from './audit.js';
 import { batchUnique } from './db.js';
 import { HttpError } from './http.js';
@@ -39,13 +39,13 @@ async function contextOf(db, tournamentId) {
   const [tournament, courts, presets, numbers] = await db.batch([
     db.prepare('SELECT id FROM tournaments WHERE id = ?').bind(tournamentId),
     db.prepare('SELECT id, name, position FROM courts WHERE tournament_id = ? ORDER BY position').bind(tournamentId),
-    db.prepare('SELECT id, name, is_default FROM presets WHERE tournament_id = ?').bind(tournamentId),
+    db.prepare('SELECT id, name, is_default, in_use FROM presets WHERE tournament_id = ?').bind(tournamentId),
     db.prepare('SELECT number FROM matches WHERE tournament_id = ?').bind(tournamentId),
   ]);
   if (tournament.results.length === 0) return null;
   return {
     courts: courts.results,
-    presets: presets.results.map((p) => ({ id: p.id, name: p.name, isDefault: p.is_default === 1 })),
+    presets: presets.results.map((p) => ({ id: p.id, name: p.name, isDefault: p.is_default === 1, inUse: p.in_use !== 0 })),
     usedNumbers: numbers.results.map((n) => n.number),
   };
 }
@@ -174,6 +174,8 @@ function resolveFields(ctx, input, keepPresetId = null) {
   const wanted = input.presetId || keepPresetId;
   const preset = wanted ? ctx.presets.find((p) => p.id === wanted) : ctx.presets.find((p) => p.isDefault);
   if (!preset) throw new HttpError('invalid', '규칙을 확인해 주십시오.');
+  // 끈 규칙(C-151)은 새로 고를 수 없다 — 이미 그 규칙인 경기를 고칠 때(지금 규칙 그대로)는 둔다
+  if (!inUse(preset) && preset.id !== keepPresetId) throw new HttpError('invalid', '사용하지 않는 규칙입니다. 규칙 탭에서 [사용]을 켜십시오.');
   return { ...checked.value, courtId: court.id, courtPosition: court.position, presetId: preset.id };
 }
 

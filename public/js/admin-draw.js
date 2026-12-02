@@ -9,7 +9,7 @@ import {
   FORMATS, ROSTER_COLUMNS, arrange, drawRows, feedsOf, makeDraw, moveClass, numberDraw, parseRoster, setTeamPreset, swapSeats,
 } from '/shared/bracket.js';
 import { toCsv } from '/shared/csv.js';
-import { TEXT_MAX } from '/shared/match-list.js';
+import { TEXT_MAX, inUse } from '/shared/match-list.js';
 import { writeXlsx } from '/shared/xlsx-write.js';
 import { button, el, replace } from './dom.js';
 import { ACCEPT, readRows } from './admin-import.js';
@@ -112,7 +112,7 @@ function options(ctx, state, handlers) {
   const format = select([[FORMATS.weight, '체급별 토너먼트'], [FORMATS.group4, '4명 조 토너먼트']], state.format, { 'aria-label': '대진 방식', 'data-opt': 'format' });
   format.addEventListener('change', () => handlers.events({ format: format.value }));
   format.disabled = !state.individual;
-  const rule = select(ctx.detail.presets.map((p) => [p.id, p.name]), state.teamPresetId, { 'aria-label': '단체전 규칙', 'data-opt': 'rule' });
+  const rule = select(ctx.detail.presets.filter(inUse).map((p) => [p.id, p.name]), state.teamPresetId, { 'aria-label': '단체전 규칙', 'data-opt': 'rule' });
   rule.addEventListener('change', () => handlers.teamPreset(rule.value));
   rule.disabled = !state.team;
   return el('div', { className: 'draw-options' }, [

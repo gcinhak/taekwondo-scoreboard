@@ -83,7 +83,8 @@ export function matchInfoDialog({ match = null, presets, act }) {
     hongName: text(match?.hong?.name), hongTeam: text(match?.hong?.team),
   };
   const preset = el('select', {}, [...(match ? [] : [el('option', { text: '기본 규칙', attrs: { value: '' } })]),
-    ...presets.map((p) => el('option', { text: p.name, attrs: { value: p.id } }))]);
+    // 규칙 탭에서 [사용]을 켠 규칙만(C-151) — 고치는 경기의 지금 규칙은 꺼져 있어도 보인다(빈 칸으로 보이지 않게)
+    ...presets.filter((p) => p.inUse !== false || p.id === match?.presetId).map((p) => el('option', { text: p.name, attrs: { value: p.id } }))]);
   preset.value = match?.presetId ?? '';
   openDialog(match ? `제${match.number}경기 정보 고치기` : '번외 경기 만들기', [
     ...(match ? [] : [el('p', { className: 'hint', text: '연습·시범 경기입니다. 대기 목록 맨 앞에 서고, 결과 파일에 번외로 표시됩니다.' })]),

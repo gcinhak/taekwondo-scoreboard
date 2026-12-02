@@ -541,7 +541,7 @@ describe('C-76 운영자의 경기 정보 수정·번외 경기 (F-50 — 자기
     expect(await rowOf(court.m2)).toMatchObject({ chung_name: '합성선수 청가', hong_team: '가상고', status: 'pending' });
     const patch = lastPatch(op, (v) => v.queue?.some((q) => q.chung.name === '합성선수 청가'));
     expect(patch.view.queue[0]).toMatchObject({ id: court.m2, hong: { name: '합성선수 홍가', team: '가상고' }, presetId: `${court.t}-p` });
-    expect(patch.view.presets).toEqual([{ id: `${court.t}-p`, name: 'WT 2026-06' }]);   // 고를 프리셋(이름만)
+    expect(patch.view.presets).toEqual([{ id: `${court.t}-p`, name: 'WT 2026-06', inUse: true }]);   // 고를 프리셋(이름과 [사용] — C-151)
   });
 
   it('불러왔지만 시작하지 않은 경기는 고칠 수 있고, 프리셋을 바꾸면 새 규칙으로 다시 준비된다', async () => {

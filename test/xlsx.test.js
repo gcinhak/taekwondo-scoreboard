@@ -2,7 +2,7 @@
 // 시험용 xlsx 는 여기서 zip 을 직접 짜서 만든다(합성 이름만).
 import { describe, expect, it } from 'vitest';
 import { fileKind, readXlsx } from '../public/shared/xlsx.js';
-import { writeXlsx } from '../public/shared/xlsx-write.js';
+import { writeBook, writeXlsx } from '../public/shared/xlsx-write.js';
 
 const utf8 = (s) => new TextEncoder().encode(s);
 
@@ -154,5 +154,29 @@ describe('C-140 엑셀(.xlsx) 쓰기 — 대진을 경기 목록 양식으로 �
       checked += 1;
     }
     expect(checked).toBe(5);
+  });
+});
+
+describe('C-152 엑셀 쓰기 — 시트 여럿과 드롭다운(목록 검사)', () => {
+  const text = (bytes) => new TextDecoder().decode(bytes);   // 압축하지 않은 zip 이라 XML 이 그대로 보인다
+
+  it('첫 시트의 칸 범위에 다른 시트 목록을 고르는 드롭다운을 걸고, 읽기는 첫 시트만 본다', async () => {
+    const bytes = writeBook([
+      { name: '경기 목록', rows: [['경기 번호', '코트']], widths: [10, 12], validations: [{ sqref: 'B2:B1001', source: "'목록'!$A$2:$A$3", error: '목록에서 고르십시오.' }] },
+      { name: '목록', rows: [['코트'], ['1코트'], ['2코트']] },
+    ]);
+
+    expect(await readXlsx(bytes)).toEqual([['경기 번호', '코트']]);
+    const xml = text(bytes);
+    expect(xml).toContain('<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="고를 수 없는 값" error="목록에서 고르십시오." sqref="B2:B1001"><formula1>\'목록\'!$A$2:$A$3</formula1></dataValidation>');
+    expect(xml).toContain('<sheet name="목록" sheetId="2" r:id="rId2"/>');
+    expect(xml).toContain('<col min="2" max="2" width="12" customWidth="1"/>');
+  });
+
+  it('writeXlsx(시트 하나)는 그대로 — 드롭다운 없음', async () => {
+    const bytes = writeXlsx([['a', 'b']]);
+
+    expect(await readXlsx(bytes)).toEqual([['a', 'b']]);
+    expect(text(bytes)).not.toContain('dataValidation');
   });
 });

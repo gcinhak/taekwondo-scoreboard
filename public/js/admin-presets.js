@@ -1,13 +1,15 @@
 // 규칙 탭(PRD F-02 '프리셋', §5.6, D17 — 화면 이름은 '규칙') — 공식 규칙(WT 2026-06 기본, KTA 2026)은 고치지도 지우지도 않고(K17),
 // [규칙 만들기]로 공식 규칙의 값을 가져오거나 처음부터 부문별 규칙을 만든다. 직접 만든 규칙은 표의 [복사해 만들기]로 다시 복사한다.
 // 경기가 시작되면 그 경기의 값은 고정된다(규칙을 고쳐도 진행 중·끝난 경기는 바뀌지 않는다). 경기가 쓰는 규칙은 지우지 못한다.
+// 규칙마다 [사용]을 켜고 끄고(끈 규칙은 대진 추가·한번에 넣기 양식·대진 생성·기록원 화면에서 고를 수 없다 — C-151), [기본으로]로 이 대회의
+// 기본 규칙을 바꾼다(규칙 칸을 비운 경기가 쓴다 — C-150). 옛 기본을 쓰는 시작 전 경기가 있으면 함께 바꿀지 묻는다(2026-12-02 사용자 결정).
 // 편집 창은 이름 아래에 칸을 묶음(경기 시간 · 승패와 감점 · 기술별 점수 · 부심 판정)으로 나누고 단위를 입력칸 오른쪽에 붙인다.
 // 고칠 칸은 칸마다 표시하고(aria-invalid) 첫 칸으로 가며, 원래 값과 달라진 칸에는 '바뀜'을 붙인다. 만들기 단추와 오류 문구는 창 아래에 붙어 있다.
 import {
   PRESET_FIELDS, PRESET_GROUPS, changedPaths, checkRuleForm, fieldValue, ruleStarts, rulesSummary, serverErrorPaths,
 } from '/shared/admin-view.js';
 import { button, el } from './dom.js';
-import { action, call, input, notify, openForm } from './admin-ui.js';
+import { action, call, errorText, input, notify, openForm } from './admin-ui.js';
 
 const enc = encodeURIComponent;
 const NAME_FIELD = PRESET_FIELDS.find((f) => f.path === 'name');
@@ -183,13 +185,80 @@ function startForm(ctx) {
   });
 }
 
+/** 기본 규칙을 바꾼다 — moveMatches 면 옛 기본을 쓰는 시작 전 경기도 함께. */
+async function putDefault(ctx, preset, moveMatches) {
+  const { moved } = await call('PUT', `/api/admin/presets/${enc(preset.id)}/default`, { moveMatches });
+  notify(`기본 규칙을 '${preset.name}'(으)로 바꿨습니다.${moved ? ` 시작 전 경기 ${moved}개도 바꿨습니다.` : ''}`);
+  await ctx.reload();
+}
+
+/** 옛 기본을 쓰는 시작 전 경기를 함께 바꿀지 묻는 창 — [함께 바꾸기] [새 경기부터] [취소]. */
+function askMove(ctx, preset, current, count) {
+  const dialog = el('dialog', { className: 'admin-dialog', attrs: { 'aria-label': '기본 규칙 바꾸기' } });
+  const close = () => dialog.close();
+  const error = el('p', { className: 'error', attrs: { role: 'alert' } });
+  const choose = (moveMatches) => async () => {
+    dialog.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    try {
+      await putDefault(ctx, preset, moveMatches);
+      close();
+    } catch (err) {
+      error.textContent = errorText(err);
+      dialog.querySelectorAll('button').forEach((b) => { b.disabled = false; });
+    }
+  };
+  dialog.append(
+    el('h2', { text: '기본 규칙 바꾸기' }),
+    el('p', { text: `시작 전 경기 ${count}개가 지금 기본 규칙(${current.name})을 씁니다. 이 경기들도 '${preset.name}'(으)로 바꿀까요?` }),
+    el('p', { className: 'hint', text: '시작했거나 끝난 경기, 다른 규칙을 고른 경기는 그대로입니다. [새 경기부터]를 고르면 이미 넣은 경기는 그대로 두고, 앞으로 규칙 칸을 비워 넣는 경기만 새 기본 규칙을 씁니다.' }),
+    error,
+    el('div', { className: 'row dialog-actions' }, [
+      button('취소', close),
+      button('새 경기부터', choose(false)),
+      button('함께 바꾸기', choose(true), { className: 'primary' }),
+    ]),
+  );
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+}
+
+/** [기본으로] — 옛 기본을 쓰는 시작 전 경기가 있으면 묻고, 없으면 바로 바꾼다. */
+async function makeDefault(ctx, preset) {
+  const current = ctx.detail.presets.find((p) => p.isDefault);
+  const { matches } = await call('GET', `/api/admin/tournaments/${enc(ctx.id)}/matches`);
+  const count = current ? matches.filter((m) => m.status === 'pending' && m.presetId === current.id).length : 0;
+  if (count === 0) return putDefault(ctx, preset, false);
+  return askMove(ctx, preset, current, count);
+}
+
+/** [사용] 켜고 끄기 — 기본 규칙은 늘 사용(끌 수 없음). */
+function useToggle(ctx, preset) {
+  const on = preset.isDefault || preset.inUse !== false;
+  const node = action(on ? '사용' : '사용 안 함', async () => {
+    await call('PUT', `/api/admin/presets/${enc(preset.id)}/use`, { inUse: !on });
+    return !on;
+  }, {
+    className: `use-toggle${on ? ' on' : ''}`, ariaLabel: `${preset.name} 사용`, disabled: preset.isDefault || ctx.closed,
+    then: (now) => {
+      notify(now ? `'${preset.name}'을(를) 씁니다.` : `'${preset.name}'을(를) 쓰지 않습니다 — 대진 추가·양식·대진 생성에서 고를 수 없습니다.`);
+      ctx.reload().catch(() => notify('바꿨지만 화면을 다시 읽지 못했습니다. 새로 고침해 확인하십시오.', 'bad'));
+    },
+  });
+  node.setAttribute('aria-pressed', String(on));
+  if (preset.isDefault) node.title = '기본 규칙은 늘 사용합니다';
+  return node;
+}
+
 function presetRow(ctx, preset) {
   const tags = [preset.builtin ? '공식' : '', preset.isDefault ? '기본' : ''].filter(Boolean).join('·');
   const own = !preset.builtin && !ctx.closed;
-  return el('tr', {}, [
-    el('td', {}, [el('strong', { text: preset.name }), ...(tags ? [el('span', { className: 'tag', text: tags })] : [])]),
+  return el('tr', { className: preset.isDefault || preset.inUse !== false ? '' : 'unused' }, [
+    el('td', {}, [el('strong', { text: preset.name }), ...(tags ? [el('span', { className: `tag${preset.isDefault ? ' default' : ''}`, text: tags })] : [])]),
     el('td', { className: 'hint', text: rulesSummary(preset.rules) }),
+    el('td', {}, [useToggle(ctx, preset)]),
     el('td', { className: 'actions' }, [
+      action('기본으로', () => makeDefault(ctx, preset), { ariaLabel: `${preset.name} 기본으로`, disabled: preset.isDefault || ctx.closed }),
       button('복사해 만들기', () => copyForm(ctx, preset), { ariaLabel: `${preset.name} 복사해 만들기`, disabled: ctx.closed }),
       button('고치기', () => editForm(ctx, preset), { ariaLabel: `${preset.name} 고치기`, disabled: !own }),
       action('지우기', async () => {
@@ -203,12 +272,12 @@ function presetRow(ctx, preset) {
 
 /** @param {{ detail: { presets: object[] }, closed: boolean }} ctx */
 export async function presetsTab(ctx) {
-  const head = el('tr', {}, ['규칙', '주요 값', '관리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
+  const head = el('tr', {}, ['규칙', '주요 값', '사용', '관리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   return el('div', {}, [
     el('div', { className: 'row between tab-head' }, [
-      el('p', { className: 'hint', text: '공식 규칙(WT·KTA)은 고칠 수 없습니다. 부문별 규칙(예: 중등부 1분 30초)은 [규칙 만들기]로 만드십시오. 이미 시작한 경기의 값은 바뀌지 않습니다.' }),
+      el('p', { className: 'hint', text: "공식 규칙(WT·KTA)은 고칠 수 없습니다. 부문별 규칙(예: 중등부 1분 30초)은 [규칙 만들기]로 만드십시오. 이미 시작한 경기의 값은 바뀌지 않습니다. '기본' 규칙은 규칙 칸을 비운 경기가 쓰고([기본으로]로 바꿈), [사용]을 끈 규칙은 대진 추가·한번에 넣기 양식·대진 생성에서 고를 수 없습니다." }),
       button('규칙 만들기', () => startForm(ctx), { className: 'primary', disabled: ctx.closed }),
     ]),
-    el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, ctx.detail.presets.map((p) => presetRow(ctx, p)))]),
+    el('table', { className: 'list preset-list' }, [el('thead', {}, [head]), el('tbody', {}, ctx.detail.presets.map((p) => presetRow(ctx, p)))]),
   ]);
 }

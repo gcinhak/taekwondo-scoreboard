@@ -455,3 +455,16 @@ button.cand.hong .side { background: var(--hong); }
 button.cand .cand-name { font-weight: 600; }
 button.cand .cand-where { font-size: 0.78rem; color: var(--muted); }
 .swap-picker .cand-none { margin: 0.5rem 0 0; }
+
+/* 규칙 탭 [사용] 켜고 끄기·기본 꼬리표(F-02, C-150·C-151) — 끈 규칙 줄은 흐리게 */
+.page-admin button.use-toggle { min-height: 2rem; padding: 0.2rem 0.8rem; color: var(--muted); }
+.page-admin button.use-toggle.on { background: var(--ok-bg); border-color: var(--ok-ink); color: var(--ok-ink); }
+.page-admin button.use-toggle.on:disabled { opacity: 1; cursor: default; }
+tr.unused td:not(:nth-child(3)):not(.actions) { color: var(--muted); }
+tr.unused td strong { font-weight: 500; }
+.tag.default { background: var(--ink); color: #fff; }
+.preset-list td:nth-child(3) { width: 1%; white-space: nowrap; }
+table.list.preset-list td.actions { flex-wrap: nowrap; }
+table.list.preset-list td.actions button { white-space: nowrap; }
+.preset-list td:first-child { white-space: nowrap; }
+.page-admin button.use-toggle { white-space: nowrap; }

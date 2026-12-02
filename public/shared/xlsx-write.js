@@ -1,5 +1,5 @@
 // 엑셀(.xlsx) 쓰기(PRD F-09, C-140 — 2026-12-02 사용자 요청: 대진을 경기 목록 양식으로 내려받기). 순수 모듈, 라이브러리 없이.
-// 시트 하나, 칸은 모두 글자(inlineStr — sharedStrings 없이). zip 은 압축하지 않고(stored) 항목마다 CRC-32 를 적는다 — CRC 가 틀리면
+// 2026-12-02: 시트 여럿과 목록 검사(드롭다운)도 — 경기 목록 양식의 코트·규칙 칸(C-152). 칸은 모두 글자(inlineStr — sharedStrings 없이). zip 은 압축하지 않고(stored) 항목마다 CRC-32 를 적는다 — CRC 가 틀리면
 // 엑셀이 손상된 파일로 본다. 읽기는 xlsx.js(readXlsx)가 하고, 시험은 쓴 것을 다시 읽어 본다.
 
 const SIG = Object.freeze({ local: 0x04034b50, central: 0x02014b50, end: 0x06054b50 });
@@ -50,32 +50,42 @@ function columnWidths(rows) {
   return widths;
 }
 
-function sheetXml(rows) {
-  const widths = columnWidths(rows);
+/** 목록 검사(드롭다운) — source 는 다른 시트의 범위 수식("'목록'!$A$2:$A$3"). 목록에 없는 값은 막는다. */
+function validationsXml(validations) {
+  if (!validations?.length) return '';
+  const one = (v) => `<dataValidation type="list" allowBlank="1" showErrorMessage="1" errorTitle="고를 수 없는 값" error="${escapeXml(v.error ?? '')}" sqref="${v.sqref}">`
+    + `<formula1>${escapeXml(v.source)}</formula1></dataValidation>`;
+  return `<dataValidations count="${validations.length}">${validations.map(one).join('')}</dataValidations>`;
+}
+
+function sheetXml({ rows, widths: fixed, validations }) {
+  const widths = fixed ?? columnWidths(rows);
   const cols = widths.length ? `<cols>${widths.map((w, i) => `<col min="${i + 1}" max="${i + 1}" width="${w}" customWidth="1"/>`).join('')}</cols>` : '';
   const body = rows.map((row, r) => {
     const cells = row.map((cell, c) => [c, String(cell ?? '')]).filter(([, text]) => text !== '')
       .map(([c, text]) => `<c r="${columnName(c)}${r + 1}" t="inlineStr"><is><t xml:space="preserve">${escapeXml(text)}</t></is></c>`);
     return cells.length ? `<row r="${r + 1}">${cells.join('')}</row>` : '';
   }).join('');
-  return `${XML_HEAD}<worksheet xmlns="${NS}/spreadsheetml/2006/main">${cols}<sheetData>${body}</sheetData></worksheet>`;
+  return `${XML_HEAD}<worksheet xmlns="${NS}/spreadsheetml/2006/main">${cols}<sheetData>${body}</sheetData>${validationsXml(validations)}</worksheet>`;
 }
 
-function bookFiles(rows, sheetName) {
+function bookFiles(sheets) {
   const rel = `${NS}/officeDocument/2006/relationships`;
+  const n = sheets.map((_, i) => i + 1);
   return [
     ['[Content_Types].xml', `${XML_HEAD}<Types xmlns="${NS}/package/2006/content-types">`
       + '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
       + '<Default Extension="xml" ContentType="application/xml"/>'
       + '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>'
-      + '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>'],
+      + n.map((i) => `<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')
+      + '</Types>'],
     ['_rels/.rels', `${XML_HEAD}<Relationships xmlns="${NS}/package/2006/relationships">`
       + `<Relationship Id="rId1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ['xl/workbook.xml', `${XML_HEAD}<workbook xmlns="${NS}/spreadsheetml/2006/main" xmlns:r="${rel}">`
-      + `<sheets><sheet name="${escapeXml(sheetName)}" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+      + `<sheets>${sheets.map((sh, i) => `<sheet name="${escapeXml(sh.name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`).join('')}</sheets></workbook>`],
     ['xl/_rels/workbook.xml.rels', `${XML_HEAD}<Relationships xmlns="${NS}/package/2006/relationships">`
-      + `<Relationship Id="rId1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`],
-    ['xl/worksheets/sheet1.xml', sheetXml(rows)],
+      + n.map((i) => `<Relationship Id="rId${i}" Type="${rel}/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('') + '</Relationships>'],
+    ...sheets.map((sh, i) => [`xl/worksheets/sheet${i + 1}.xml`, sheetXml(sh)]),
   ];
 }
 
@@ -131,5 +141,14 @@ function zipStored(files) {
  * @returns {Uint8Array}
  */
 export function writeXlsx(rows, { sheetName = '경기 목록' } = {}) {
-  return zipStored(bookFiles(rows, sheetName));
+  return writeBook([{ name: sheetName, rows }]);
+}
+
+/**
+ * 시트 여럿 → xlsx 바이트. 첫 시트가 엑셀에서 처음 열리는 시트이고 읽기(readXlsx)도 첫 시트만 본다.
+ * @param {{ name: string, rows: string[][], widths?: number[], validations?: { sqref: string, source: string, error?: string }[] }[]} sheets
+ * @returns {Uint8Array}
+ */
+export function writeBook(sheets) {
+  return zipStored(bookFiles(sheets));
 }

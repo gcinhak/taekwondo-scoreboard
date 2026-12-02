@@ -574,8 +574,8 @@ export class CourtRoom extends DurableObject {
       ).bind(this.room.tournamentId, this.room.courtId, QUEUE_LIMIT),
       this.env.DB.prepare('SELECT c.name, t.name AS tournament FROM courts c JOIN tournaments t ON t.id = c.tournament_id WHERE c.id = ?')
         .bind(this.room.courtId),
-      // 운영자가 경기 정보를 고칠 때 고를 프리셋(F-50) — 이름만
-      this.env.DB.prepare('SELECT id, name FROM presets WHERE tournament_id = ? ORDER BY is_default DESC, builtin IS NULL, name')
+      // 운영자가 경기 정보를 고칠 때 고를 프리셋(F-50) — 이름과 [사용](C-151). 끈 규칙은 화면이 고르지 못하게 하되, 고치는 경기의 지금 규칙이면 보인다
+      this.env.DB.prepare('SELECT id, name, in_use, is_default FROM presets WHERE tournament_id = ? ORDER BY is_default DESC, builtin IS NULL, name')
         .bind(this.room.tournamentId),
     ]);
     const info = court.results[0];
@@ -584,7 +584,7 @@ export class CourtRoom extends DurableObject {
     const bracket = await bracketAround(this.env.DB, { tournamentId: this.room.tournamentId, candidates: [queue[0]?.id, this.room.match?.id] });
     this.room = {
       ...this.room, queue, court: info ? { name: info.name, tournament: info.tournament } : null,
-      presets: presets.results.map((p) => ({ id: p.id, name: p.name })), bracket,
+      presets: presets.results.map((p) => ({ id: p.id, name: p.name, inUse: p.in_use !== 0 || p.is_default === 1 })), bracket,
     };
   }
 

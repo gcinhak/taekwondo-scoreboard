@@ -2,7 +2,7 @@
 // 선수 칸은 비워 둘 수 있다(앞 경기 승자가 정해지면 사람이 채운다 — Q8, 명단으로 짠 대진은 자동으로 채운다 — F-09 admin-draw.js).
 // 시작한 경기는 고치거나 옮기지 못한다(서버가 409).
 import { matchStatusLabel, moveItem, playerLabel } from '/shared/admin-view.js';
-import { TEXT_MAX } from '/shared/match-list.js';
+import { TEXT_MAX, inUse } from '/shared/match-list.js';
 import { button, el } from './dom.js';
 import { bracketBoard } from './admin-bracket.js';
 import { drawPanel } from './admin-draw.js';
@@ -20,8 +20,10 @@ function matchForm(ctx, match = null) {
   const { courts, presets } = ctx.detail;
   const court = select(courts.map((c) => [c.id, c.name]), match?.courtId ?? courts[0]?.id, { 'aria-label': '코트' });
   // 고칠 때는 지금 프리셋이 골라져 있다(서버는 비워 보내면 그대로 둔다 — '기본으로 바꾸기'가 아니다)
-  const presetOptions = presets.map((p) => [p.id, p.name]);
-  const preset = select(match ? presetOptions : [['', '기본 규칙'], ...presetOptions], match?.presetId ?? '', { 'aria-label': '규칙' });
+  // 규칙 탭에서 [사용]을 켠 규칙만(C-151) — 고치는 경기가 이미 끈 규칙이면 그 규칙도 둔다
+  const presetOptions = presets.filter((p) => inUse(p) || p.id === match?.presetId).map((p) => [p.id, p.name]);
+  const defaultName = presets.find((p) => p.isDefault)?.name;
+  const preset = select(match ? presetOptions : [['', defaultName ? `기본 규칙(${defaultName})` : '기본 규칙'], ...presetOptions], match?.presetId ?? '', { 'aria-label': '규칙' });
   const text = (key, max = TEXT_MAX) => input({ value: match?.[key] ?? '', maxlength: String(max) });
   const inputs = {
     number: text('number', NUMBER_MAX), division: text('division'),

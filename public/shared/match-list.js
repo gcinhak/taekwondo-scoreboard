@@ -47,18 +47,27 @@ const GUIDE_MARK = '#';   // 이것으로 시작하는 줄은 안내 — 읽지 
 const NAMES_SHOWN = 10;   // 안내·오류 문구에 늘어놓는 이름 수(넘으면 '외 N개')
 const isGuideRow = (row) => cellOf(row, 0).startsWith(GUIDE_MARK);
 
-/** 쓸 수 있는 규칙 이름 — 기본 규칙이 먼저, 나머지는 받은 순서(양식·화면 안내·오류 문구가 함께 쓴다). */
+/** 규칙 탭에서 [사용]을 켠 규칙(C-151 — inUse 가 없는 옛 값은 켠 것으로 본다). 기본 규칙은 늘 켜져 있다. */
+export const inUse = (p) => p.isDefault || p.inUse !== false;
+
+/** 쓸 수 있는 규칙 이름 — 사용하는 것만, 기본 규칙이 먼저, 나머지는 받은 순서(양식·화면 안내·오류 문구가 함께 쓴다). */
 export function ruleNames(presets) {
-  return [...presets.filter((p) => p.isDefault), ...presets.filter((p) => !p.isDefault)].map((p) => p.name);
+  const usable = presets.filter(inUse);
+  return [...usable.filter((p) => p.isDefault), ...usable.filter((p) => !p.isDefault)].map((p) => p.name);
 }
 
 const listed = (names) => (names.length > NAMES_SHOWN
   ? `${names.slice(0, NAMES_SHOWN).join(', ')} 외 ${names.length - NAMES_SHOWN}개`
   : names.join(', '));
 const defaultRuleName = (presets) => presets.find((p) => p.isDefault)?.name ?? '기본 규칙';
+const SHEET_LISTS = '목록';
+const columnLetter = (i) => String.fromCharCode(65 + i);   // 경기 목록 칸은 8개 — A~H
+const listRange = (column, count) => `'${SHEET_LISTS}'!$${column}$2:$${column}$${Math.max(2, count + 1)}`;
+const TEMPLATE_WIDTHS = Object.freeze([10, 12, 26, 14, 14, 14, 14, 18]);
 
 /**
- * 경기 목록 양식 파일의 줄 — 머리글, 쓸 수 있는 규칙·코트(칸마다 이름 하나 — 엑셀에서 복사해 붙이기 쉽게), 설명.
+ * 옛 CSV 양식의 줄(2026-12-02 까지 [양식 받기]가 내려 주던 것 — 지금은 templateBook 의 엑셀 양식). 그때 받은 양식을 그대로 채워
+ * 올려도 되도록 '#' 안내 줄 건너뛰기를 지키는 시험이 쓴다. — 머리글, 쓸 수 있는 규칙·코트(칸마다 이름 하나 — 엑셀에서 복사해 붙이기 쉽게), 설명.
  * '#' 줄은 가져올 때 건너뛴다(checkMatchRows). 양식을 받는 때의 이름이라 규칙을 더 만들면 양식을 다시 받는다.
  * @param {{ courts: {name:string}[], presets: {name:string, isDefault:boolean}[] }} p
  */
@@ -68,6 +77,40 @@ export function templateRows({ courts, presets }) {
     [`${GUIDE_MARK} 쓸 수 있는 규칙`, ...ruleNames(presets)],
     [`${GUIDE_MARK} 쓸 수 있는 코트`, ...courts.map((c) => c.name)],
     [`${GUIDE_MARK} #으로 시작하는 줄은 읽지 않습니다. 한 줄에 한 경기씩 적고, 규칙을 비우면 기본 규칙(${defaultRuleName(presets)}), 코트는 번호(1·2…)로 적어도 됩니다.`],
+  ];
+}
+
+/**
+ * 엑셀 경기 목록 양식(C-152 — 2026-12-02 사용자 요청: 코트는 코트 탭의 코트만, 규칙은 사용하는 규칙만 드롭다운으로).
+ * 첫 시트 '경기 목록'은 머리글만 두고 코트·규칙 칸(2~1001행)에 둘째 시트 '목록'의 범위를 고르는 목록 검사를 건다. '목록' 시트에는
+ * 코트·규칙 이름과 안내. 가져오기는 첫 시트만 읽는다. 받는 때의 이름이라 코트·규칙을 바꾸면 양식을 다시 받는다.
+ * @param {{ courts: {name:string}[], presets: {name:string, isDefault:boolean, inUse?:boolean}[] }} p
+ * @returns {{ name: string, rows: string[][], widths?: number[], validations?: {sqref:string, source:string, error:string}[] }[]} xlsx-write.js 의 writeBook 입력
+ */
+export function templateBook({ courts, presets }) {
+  const rules = ruleNames(presets);
+  const notes = [
+    '안내',
+    "'경기 목록' 시트에 한 줄에 한 경기씩 적습니다.",
+    '코트·규칙 칸은 칸을 누르면 나오는 목록에서 고릅니다.',
+    `규칙을 비우면 기본 규칙(${defaultRuleName(presets)})입니다.`,
+    '경기 번호를 비우면 코트 번호 + 일련번호(1코트는 101, 102 …)입니다.',
+    '코트를 늘리거나 규칙의 [사용]을 바꿨으면 양식을 다시 받으십시오.',
+  ];
+  const height = Math.max(courts.length, rules.length, notes.length - 1) + 1;
+  const lists = Array.from({ length: height }, (_, r) => (r === 0
+    ? ['코트', '규칙', notes[0]]
+    : [courts[r - 1]?.name ?? '', rules[r - 1] ?? '', notes[r] ?? '']));
+  const last = MAX_ROWS + 1;
+  return [
+    {
+      name: '경기 목록', rows: [[...MATCH_COLUMNS]], widths: [...TEMPLATE_WIDTHS],
+      validations: [
+        { sqref: `${columnLetter(COLUMN.court)}2:${columnLetter(COLUMN.court)}${last}`, source: listRange('A', courts.length), error: '코트 탭에 있는 코트만 고를 수 있습니다.' },
+        { sqref: `${columnLetter(COLUMN.preset)}2:${columnLetter(COLUMN.preset)}${last}`, source: listRange('B', rules.length), error: '규칙 탭에서 사용하는 규칙만 고를 수 있습니다(비우면 기본 규칙).' },
+      ],
+    },
+    { name: SHEET_LISTS, rows: lists },
   ];
 }
 
@@ -83,6 +126,9 @@ function readRow(row, ctx) {
   if (!court) return { message: `없는 코트입니다. 쓸 수 있는 코트: ${listed(ctx.courts.map((c) => c.name))}(번호로 적어도 됩니다).` };
   const presetText = cellOf(row, COLUMN.preset);
   const preset = presetText === '' ? ctx.presets.find((p) => p.isDefault) : ctx.presets.find((p) => p.name === presetText);
+  if (preset && !inUse(preset)) {
+    return { message: `사용하지 않는 규칙입니다. 규칙 탭에서 [사용]을 켜거나 쓸 수 있는 규칙을 적으십시오: ${listed(ruleNames(ctx.presets))}(비우면 ${defaultRuleName(ctx.presets)}).` };
+  }
   if (!preset) return { message: `없는 규칙입니다. 쓸 수 있는 규칙: ${listed(ruleNames(ctx.presets))}(비우면 ${defaultRuleName(ctx.presets)}).` };
   const fields = Object.fromEntries(TEXT_FIELDS.map(([key, col]) => [key, cellOf(row, col)]));
   const checked = checkTexts({ number: cellOf(row, COLUMN.number), ...fields });

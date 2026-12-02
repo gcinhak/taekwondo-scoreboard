@@ -5,6 +5,8 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from '@playwright/test';
 import { makeDraw } from '../../public/shared/bracket.js';
 import { WT_2026_06 } from '../../public/shared/preset.js';
+import { MATCH_COLUMNS } from '../../public/shared/match-list.js';
+import { readXlsx } from '../../public/shared/xlsx.js';
 import { adminApi, createTournament, openAdmin } from './helpers.js';
 
 const FULL_RULES = Object.freeze({
@@ -130,28 +132,36 @@ test('F-05 접속 안내지 — 만든 직후 코트마다 세 조각, PIN·주�
   expect(errors).toEqual([]);
 });
 
-test('F-03 경기 목록 양식 — 쓸 수 있는 규칙·코트가 # 줄로 적혀 오고, 그대로 채워 올리면 안내 줄은 건너뛴다', async ({ browser }) => {
+test('F-03 C-151 C-152 경기 목록 양식 — 엑셀 양식의 코트·규칙 칸은 드롭다운(코트 탭의 코트, 사용하는 규칙만), 끈 규칙·없는 규칙은 줄마다 알린다', async ({ browser }) => {
   const errors = [];
   const { tournament } = await createTournament([]);
   await adminApi('POST', `/api/admin/tournaments/${tournament.id}/presets`, { ...WT_2026_06, id: undefined, name: '합성 중등부' });
+  const kta = (await adminApi('GET', `/api/admin/tournaments/${tournament.id}`)).presets.find((p) => p.name === 'KTA 2026');
+  await adminApi('PUT', `/api/admin/presets/${kta.id}/use`, { inUse: false });
   const admin = await openAdmin(browser, errors);
   await admin.goto(`/admin#/t/${tournament.id}/matches`);
   await admin.getByRole('button', { name: '한번에 넣기' }).click();
-  await expect(admin.getByRole('dialog', { name: '한번에 넣기' })).toContainText('규칙 칸에 쓸 수 있는 이름: WT 2026-06 · KTA 2026 · 합성 중등부');
+  await expect(admin.getByRole('dialog', { name: '한번에 넣기' })).toContainText('쓸 수 있는 규칙: WT 2026-06 · 합성 중등부(비우면 기본 규칙)');
 
   const downloading = admin.waitForEvent('download');
   await admin.getByRole('button', { name: '양식 받기' }).click();
-  const template = readFileSync(await (await downloading).path(), 'utf8').replace(/^﻿/, '');
-  const lines = template.split('\r\n');
-  const base = template.replace(/\r\n$/, '');   // 양식은 줄바꿈으로 끝난다 — 엑셀에서 바로 아래 줄부터 채운 것처럼 잇는다
-  expect(lines[1]).toBe('# 쓸 수 있는 규칙,WT 2026-06,KTA 2026,합성 중등부');
-  expect(lines[2]).toBe('# 쓸 수 있는 코트,1코트');
+  const file = await downloading;
+  expect(file.suggestedFilename()).toBe('경기목록-양식.xlsx');
+  const bytes = readFileSync(await file.path());
+  expect(await readXlsx(new Uint8Array(bytes))).toEqual([[...MATCH_COLUMNS]]);   // 첫 시트는 머리글만
+  const xml = bytes.toString('utf8');   // 압축하지 않은 zip — XML 이 그대로 보인다
+  expect(xml).toContain('sqref="B2:B1001"><formula1>\'목록\'!$A$2:$A$2</formula1>');   // 코트 1면
+  expect(xml).toContain('sqref="H2:H1001"><formula1>\'목록\'!$B$2:$B$3</formula1>');   // 사용하는 규칙 둘
+  expect(xml).toContain('합성 중등부');
+  expect(xml).not.toContain('KTA 2026');
 
-  const upload = (text) => admin.getByLabel('경기 목록 파일 고르기').setInputFiles({ name: '경기목록.csv', mimeType: 'text/csv', buffer: Buffer.from(`﻿${text}`) });
-  const filled = `${base}\r\n501,1코트,합성 부문,합성선수 청,가상중,합성선수 홍,가상고,합성 중등부\r\n502,1코트,합성 부문,,,,,합성 없는 규칙\r\n`;
-  await upload(filled);
-  await expect(admin.locator('.error-list')).toContainText('6번째 줄: 없는 규칙입니다. 쓸 수 있는 규칙: WT 2026-06, KTA 2026, 합성 중등부(비우면 WT 2026-06).');
+  const head = MATCH_COLUMNS.join(',');
+  const upload = (text) => admin.getByLabel('경기 목록 파일 고르기').setInputFiles({ name: '경기목록.csv', mimeType: 'text/csv', buffer: Buffer.from(`\uFEFF${text}`) });
+  await upload(`${head}\r\n501,1코트,합성 부문,합성선수 청,가상중,합성선수 홍,가상고,합성 중등부\r\n502,1코트,합성 부문,,,,,합성 없는 규칙\r\n503,1코트,합성 부문,,,,,KTA 2026\r\n`);
+  await expect(admin.locator('.error-list')).toContainText('3번째 줄: 없는 규칙입니다. 쓸 수 있는 규칙: WT 2026-06, 합성 중등부(비우면 WT 2026-06).');
+  await expect(admin.locator('.error-list')).toContainText('4번째 줄: 사용하지 않는 규칙입니다.');
 
+  const base = head;
   await upload(`${base}\r\n501,1코트,합성 부문,합성선수 청,가상중,합성선수 홍,가상고,합성 중등부\r\n`);
   await expect(admin.locator('.import-preview')).toContainText('오류 없음 — 1경기를 넣을 수 있습니다.');
   await admin.getByRole('button', { name: '1경기 넣기' }).click();
@@ -453,5 +463,37 @@ test('C-149 F-09 대진표의 ⇄ — 그 칸이 골라진 채로 자리 바꾸�
   await admin.locator('#notice').getByRole('button', { name: '되돌리기' }).click();
   await expect.poll(async () => (await listed()).find((m) => m.id === s1.id).chungName).toBe(s1.chungName);
   await expect(admin.getByRole('button', { name: '자리 바꾸기 끝내기' })).toBeVisible();   // 되돌린 뒤에도 같은 모드
+  expect(errors).toEqual([]);
+});
+
+test('C-150 C-151 F-02 규칙 탭 — [사용]을 끈 규칙은 대진 추가에서 고를 수 없고, [기본으로]는 옛 기본을 쓰는 시작 전 경기를 함께 바꿀지 묻는다', async ({ browser }) => {
+  const errors = [];
+  const { tournament, court } = await createTournament([]);
+  for (const n of [1, 2]) await adminApi('POST', `/api/admin/tournaments/${tournament.id}/matches`, { courtId: court.id, division: `합성 부문${n}`, chungName: '합성 청', hongName: '합성 홍' });
+  const admin = await openAdmin(browser, errors);
+  await admin.goto(`/admin#/t/${tournament.id}/presets`);
+
+  await expect(admin.getByRole('button', { name: 'WT 2026-06 사용' })).toBeDisabled();   // 기본 규칙은 늘 사용
+  await admin.getByRole('button', { name: 'KTA 2026 사용' }).click();
+  await expect(admin.getByRole('button', { name: 'KTA 2026 사용' })).toHaveAttribute('aria-pressed', 'false');
+  await expect(admin.getByRole('button', { name: 'KTA 2026 사용' })).toHaveText('사용 안 함');
+
+  await admin.getByRole('link', { name: '대진' }).click();
+  await admin.getByRole('button', { name: '대진 추가' }).click();
+  const options = await admin.getByRole('dialog', { name: '대진 추가' }).getByLabel('규칙').locator('option').allTextContents();
+  expect(options).toEqual(['기본 규칙(WT 2026-06)', 'WT 2026-06']);   // 끈 KTA 는 없다
+  await admin.getByRole('button', { name: '취소' }).click();
+
+  await admin.getByRole('link', { name: '규칙' }).click();
+  await admin.getByRole('button', { name: 'KTA 2026 기본으로' }).click();
+  const ask = admin.getByRole('dialog', { name: '기본 규칙 바꾸기' });
+  await expect(ask).toContainText('시작 전 경기 2개가 지금 기본 규칙(WT 2026-06)을 씁니다.');
+  await ask.getByRole('button', { name: '함께 바꾸기' }).click();
+  await expect(admin.locator('#notice')).toContainText("기본 규칙을 'KTA 2026'(으)로 바꿨습니다. 시작 전 경기 2개도 바꿨습니다.");
+  await expect(admin.getByRole('button', { name: 'KTA 2026 사용' })).toHaveAttribute('aria-pressed', 'true');   // 기본이 되며 사용도 켜짐
+  await expect(admin.getByRole('button', { name: 'WT 2026-06 사용' })).toBeEnabled();
+  const kta = (await adminApi('GET', `/api/admin/tournaments/${tournament.id}`)).presets.find((p) => p.name === 'KTA 2026');
+  const { matches } = await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`);
+  expect(matches.map((m) => m.presetId)).toEqual([kta.id, kta.id]);
   expect(errors).toEqual([]);
 });

@@ -1,7 +1,7 @@
 // CSV 읽기·쓰기(public/shared/csv.js)와 경기 목록 행 검사(public/shared/match-list.js) — 계획 Task 13, PRD F-03, C-60.
 import { describe, expect, it } from 'vitest';
 import { decodeCsv, parseCsv, toCsv } from '../public/shared/csv.js';
-import { MATCH_COLUMNS, checkMatchRows, ruleNames, templateRows } from '../public/shared/match-list.js';
+import { MATCH_COLUMNS, checkMatchRows, ruleNames, templateBook, templateRows } from '../public/shared/match-list.js';
 
 const bytes = (hex) => new Uint8Array(hex.split(' ').map((h) => parseInt(h, 16)));
 const utf8 = (text) => new TextEncoder().encode(text);
@@ -173,5 +173,43 @@ describe('경기 목록 양식의 규칙·코트 안내 (F-03 — 사용자 요�
 
     expect(errors[0].message).toContain('합성 규칙 10 외 2개');
     expect(errors[0].message).not.toContain('합성 규칙 11');
+  });
+});
+
+describe('C-151 C-152 사용하지 않는 규칙과 엑셀 양식의 드롭다운 (F-03 — 사용자 요청 2026-12-02)', () => {
+  const CTX = Object.freeze({
+    courts: [{ id: 'c1', name: '1코트', position: 1 }, { id: 'c2', name: '2코트', position: 2 }, { id: 'c3', name: '3코트', position: 3 }],
+    presets: [
+      { id: 'p-wt', name: 'WT 2026-06', isDefault: false, inUse: true },
+      { id: 'p-kta', name: 'KTA 2026', isDefault: false, inUse: false },
+      { id: 'p-mid', name: '중등부', isDefault: true, inUse: true },
+    ],
+    usedNumbers: [],
+  });
+  const row = (number, preset) => [number, '1코트', '합성 부문', '합성선수 청', '', '합성선수 홍', '', preset];
+
+  it('쓸 수 있는 규칙은 사용을 켠 것만 — 기본 규칙이 먼저', () => {
+    expect(ruleNames(CTX.presets)).toEqual(['중등부', 'WT 2026-06']);
+  });
+
+  it('사용하지 않는 규칙을 적은 줄은 오류 — 규칙 탭에서 사용을 켜라고 알린다', () => {
+    const { matches, errors } = checkMatchRows([row('101', 'KTA 2026'), row('102', '')], CTX);
+
+    expect(errors).toEqual([{ line: 1, message: '사용하지 않는 규칙입니다. 규칙 탭에서 [사용]을 켜거나 쓸 수 있는 규칙을 적으십시오: 중등부, WT 2026-06(비우면 중등부).' }]);
+    expect(matches.map((m) => m.presetId)).toEqual(['p-mid']);   // 비우면 기본 규칙
+  });
+
+  it('엑셀 양식 — 첫 시트는 머리글만, 코트·규칙 칸에 둘째 시트 목록의 드롭다운(코트탭의 코트, 사용하는 규칙만)', () => {
+    const [main, lists] = templateBook(CTX);
+
+    expect(main).toMatchObject({ name: '경기 목록', rows: [[...MATCH_COLUMNS]] });
+    expect(main.validations).toEqual([
+      { sqref: 'B2:B1001', source: "'목록'!$A$2:$A$4", error: '코트 탭에 있는 코트만 고를 수 있습니다.' },
+      { sqref: 'H2:H1001', source: "'목록'!$B$2:$B$3", error: '규칙 탭에서 사용하는 규칙만 고를 수 있습니다(비우면 기본 규칙).' },
+    ]);
+    expect(lists.name).toBe('목록');
+    expect(lists.rows.slice(0, 4).map((r) => r.slice(0, 2))).toEqual([['코트', '규칙'], ['1코트', '중등부'], ['2코트', 'WT 2026-06'], ['3코트', '']]);
+    expect(lists.rows.slice(4).every((r) => r[0] === '' && r[1] === '')).toBe(true);   // 그 아래는 안내 칸만
+    expect(lists.rows.map((r) => r[2]).join(' ')).toContain('비우면 기본 규칙(중등부)');
   });
 });

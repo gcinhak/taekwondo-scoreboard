@@ -57,6 +57,23 @@ async function updatePreset({ request, env, actor, now, id }) {
   return found(await presets.updatePreset(env.DB, { presetId: id, input, actor, now }), 'preset');
 }
 
+/** 대회 기본 규칙 바꾸기(C-150) — 함께 바꾼 경기가 있으면 그 대회 코트들의 대기 목록을 다시 읽힌다. */
+async function setDefaultPreset({ request, env, actor, now, id }) {
+  const { moveMatches } = await readJson(request, FORM_BODY_BYTES);
+  const result = await presets.setDefaultPreset(env.DB, { presetId: id, moveMatches, actor, now });
+  if (!result) return fail('not_found');
+  if (result.moved > 0) {
+    const { results } = await env.DB.prepare('SELECT id FROM courts WHERE tournament_id = ?').bind(result.tournamentId).all();
+    await requeueCourts(env, results.map((c) => c.id));
+  }
+  return json({ moved: result.moved });
+}
+
+async function setPresetUse({ request, env, actor, now, id }) {
+  const { inUse } = await readJson(request, FORM_BODY_BYTES);
+  return found(await presets.setPresetUse(env.DB, { presetId: id, inUse, actor, now }), 'preset');
+}
+
 async function deletePreset({ env, actor, now, id }) {
   return (await presets.deletePreset(env.DB, { presetId: id, actor, now })) ? json({ ok: true }) : fail('not_found');
 }
@@ -72,6 +89,8 @@ export const ROUTES = Object.freeze([
   ['POST', /^\/api\/admin\/courts\/([^/]+)\/reissue$/, reissueCourt],
   ['PUT', /^\/api\/admin\/presets\/([^/]+)$/, updatePreset],
   ['DELETE', /^\/api\/admin\/presets\/([^/]+)$/, deletePreset],
+  ['PUT', /^\/api\/admin\/presets\/([^/]+)\/default$/, setDefaultPreset],
+  ['PUT', /^\/api\/admin\/presets\/([^/]+)\/use$/, setPresetUse],
   ...MATCH_ROUTES,
   ...RESULT_ROUTES,
 ]);
