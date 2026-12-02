@@ -6,6 +6,7 @@ import { boardName } from '/shared/board-alerts.js';
 import { clockAt } from '/shared/display.js';
 import { resultName, roundReasonLabel } from '/shared/export.js';
 import { clockLabel } from '/shared/timer.js';
+import { bracketScreen } from './board-bracket.js';
 import { playSound } from './board-sound.js';
 import { clientNow, connect } from './conn.js';
 import { $, button, el, replace } from './dom.js';
@@ -32,9 +33,10 @@ function boardId() {
   return id;
 }
 
-const state = { id: boardId(), view: null, meta: null, downAt: null, final: false, started: false, flash: {}, testUntil: 0 };
+const state = { id: boardId(), view: null, meta: null, downAt: null, final: false, started: false, flash: {}, testUntil: 0, betweenAt: null };
 const NAME = boardName(state.id);   // 운영자 콘솔의 전광판 목록과 같은 이름(서버에는 `b-${id}`로 알린다 — 끝 4자는 같다)
 const TEST_BADGE_MS = 3_000;
+const ALTERNATE_MS = 10_000;   // 경기 사이 안내 화면 ↔ 대진표(C-146)
 let conn = null;
 
 const hello = () => ({ type: 'board', id: `b-${state.id}`, sound: state.started });
@@ -121,7 +123,17 @@ const startOverlay = () => el('div', { className: 'start' }, [
   el('p', { className: 'board-name', text: `${NAME} — 소리를 켜기 전까지 기록원 화면에 경고가 뜹니다.` }),   // C-70
 ]);
 
+/** 경기 사이(대기·결과 화면) — 대진표를 번갈아 보일 수 있는 때. 경기 중(준비·진행·휴식)에는 점수·시계만. */
+const between = (view) => view.phase === 'idle' || view.phase === 'final' || !view.match;
+/** 경기 사이에 들어온 뒤 10초는 안내 화면, 다음 10초는 대진표 … (C-146). 대진표가 없으면 늘 안내 화면. */
+const showingBracket = (view) => Boolean(view?.bracket) && between(view) && state.betweenAt !== null
+  && Math.floor((Date.now() - state.betweenAt) / ALTERNATE_MS) % 2 === 1;
+
 function overlayOf(view, order) {
+  if (showingBracket(view)) {
+    const screen = bracketScreen(view);
+    if (screen) return screen;
+  }
   if (view.phase === 'idle' || !view.match) return idleScreen(view, order);
   if (view.phase === 'rest') return restScreen(view, order);
   return view.phase === 'final' ? finalScreen(view, order) : null;
@@ -155,6 +167,12 @@ function tick() {
 }
 setInterval(tick, TICK_MS);
 setInterval(() => { if (state.downAt) render(); }, 1_000);
+// 번갈아 보이기 — 보일 화면이 바뀔 때만 다시 그린다
+let shownBracket = false;
+setInterval(() => {
+  const now = showingBracket(state.view);
+  if (now !== shownBracket) { shownBracket = now; render(); }
+}, 500);
 
 let wake = null;
 async function keepAwake() {
@@ -181,6 +199,7 @@ conn = connect({
   onView(view, meta) {
     if (!meta.full) noteChanges(state.view, view);
     if (!meta.full && state.started) for (const s of meta.msg.sounds ?? []) playSound(s);
+    state.betweenAt = between(view) ? state.betweenAt ?? Date.now() : null;   // 경기 사이에 들어온 때(번갈아 보이기의 시작)
     state.view = view;
     state.meta = meta;
     render();

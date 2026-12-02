@@ -248,6 +248,7 @@ function render() {
         }),
         boardsPanel({
           boards: boardsNow(), oneDevice: view.oneDevice === true, onOpenBoard: () => openBoardWindow(),
+          bracketShow: view.bracketShow !== false, hasBracket: view.hasBracket === true, onBracket: (on) => act({ type: 'board-bracket', on }),
           onFlip: (b) => act({ type: 'board-flip', board: b.id, flipped: !b.flipped }),
           onBuzz: (b) => act({ type: 'board-buzz', board: b.id }),
           onForget: (b) => { state.seenBoards = Object.fromEntries(Object.entries(state.seenBoards).filter(([id]) => id !== b.id)); render(); },

@@ -14,6 +14,7 @@ import { parseClientMessage, viewFor } from '../public/shared/protocol.js';
 import { tallyRound } from '../public/shared/tally.js';
 import { isRunning } from '../public/shared/timer.js';
 import { advanceAfter } from './lib/advance.js';
+import { bracketAround } from './lib/bracket-board.js';
 import { boardList, boardsKey, flipBoard } from './lib/boards.js';
 import { requeueCourts } from './lib/court-calls.js';
 import { findDevice, hashToken } from './lib/devices.js';
@@ -375,12 +376,20 @@ export class CourtRoom extends DurableObject {
     if (command.type === 'board-flip' || command.type === 'board-buzz') return this.boardCommand(command, now, key);
     if (command.type === 'edit-match' || command.type === 'extra-match') return this.matchInfoCommand(command, now, key);
     if (command.type === 'one-device') return this.oneDeviceCommand(command.on, now, key);
+    if (command.type === 'board-bracket') return this.bracketCommand(command.on, now, key);
     return this.applyCommand(command, now, key);
   }
 
   /** 노트북 한 대 운영 켜고 끄기(F-67). 이미 불러온 경기의 직접 입력은 화면이 따로 settings 로 바꾼다(시계가 멈춘 동안만). */
   async oneDeviceCommand(on, now, key) {
     this.room = { ...this.room, oneDevice: on, recentIds: this.remember(key) };
+    await this.publish([], now);
+    return {};
+  }
+
+  /** 전광판 대진표 보이기 켜고 끄기(F-09, C-146). */
+  async bracketCommand(on, now, key) {
+    this.room = { ...this.room, bracketShow: on, recentIds: this.remember(key) };
     await this.publish([], now);
     return {};
   }
@@ -524,7 +533,7 @@ export class CourtRoom extends DurableObject {
       meta, court: court ?? null, next: queue[0] ?? null,
       seat: att.device ? seatOf(seats, att.device) : null, input: inputWindow(match, now), seats: seatsShown, queue,
       boards: cache.get('boards'), flipped: this.room.boards[att.boardId]?.flipped === true, presets: this.room.presets ?? [], diag: cache.get('diag'),
-      oneDevice: this.room.oneDevice === true,
+      oneDevice: this.room.oneDevice === true, bracket: this.room.bracket ?? null, bracketShow: this.room.bracketShow !== false,
     });
   }
 
@@ -570,9 +579,12 @@ export class CourtRoom extends DurableObject {
         .bind(this.room.tournamentId),
     ]);
     const info = court.results[0];
+    const queue = rows.results.map(metaOf);
+    // 전광판 대진표(C-146) — 다음 경기가 속한 대진, 대진이 아니면 지금(방금 끝난) 경기의 대진
+    const bracket = await bracketAround(this.env.DB, { tournamentId: this.room.tournamentId, candidates: [queue[0]?.id, this.room.match?.id] });
     this.room = {
-      ...this.room, queue: rows.results.map(metaOf), court: info ? { name: info.name, tournament: info.tournament } : null,
-      presets: presets.results.map((p) => ({ id: p.id, name: p.name })),
+      ...this.room, queue, court: info ? { name: info.name, tournament: info.tournament } : null,
+      presets: presets.results.map((p) => ({ id: p.id, name: p.name })), bracket,
     };
   }
 
@@ -596,6 +608,9 @@ export class CourtRoom extends DurableObject {
       await this.env.DB.prepare(`UPDATE matches SET status = 'pending', started_at = NULL WHERE id = ? AND status = 'live'`).bind(current.id).run();
     }
     await this.refreshQueue();
+    // 대진표(C-146) — 대기 목록을 읽을 때는 아직 이 경기가 '지금 경기'가 아니므로, 불러오는 경기를 후보로 다시 정한다
+    const bracket = await bracketAround(this.env.DB, { tournamentId: this.room.tournamentId, candidates: [this.room.queue[0]?.id, row.id] });
+    this.room = { ...this.room, bracket };
     const match = this.newMatch(row);
     await this.commit({ match, meta: metaOf(row), metrics: createMetrics() }, [], now, key);   // 측정은 경기마다 새로
     return {};

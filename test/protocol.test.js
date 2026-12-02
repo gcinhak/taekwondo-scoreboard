@@ -147,4 +147,13 @@ describe('역할별 보기 (D8, F-43, C-125)', () => {
     expect(viewFor('board', null, { meta: null, flipped: true }).flipped).toBe(true);
     expect(viewFor('operator', null, { meta: null, boards: [{ id: 'b' }] }).boards).toEqual([{ id: 'b' }]);
   });
+  it('C-146 대진표는 전광판에만(보이기를 켰을 때), 기록원에게는 켜짐 여부와 대진이 있는지만, 부심에게는 없다', () => {
+    const bracket = { focus: 'm1', matches: [{ id: 'm1' }] };
+    expect(viewFor('board', null, { meta: null, bracket, bracketShow: true }).bracket).toEqual(bracket);
+    expect(viewFor('board', null, { meta: null, bracket, bracketShow: false })).not.toHaveProperty('bracket');
+    expect(viewFor('board', null, { meta: null, bracket: null, bracketShow: true })).not.toHaveProperty('bracket');
+    expect(viewFor('judge', null, { meta: null, bracket, bracketShow: true })).not.toHaveProperty('bracket');
+    expect(viewFor('operator', null, { meta: null, bracket, bracketShow: true })).toMatchObject({ bracketShow: true, hasBracket: true });
+    expect(viewFor('operator', null, { meta: null, bracket })).not.toHaveProperty('bracket');
+  });
 });

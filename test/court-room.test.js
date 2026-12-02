@@ -387,6 +387,31 @@ describe('보존·한 경기 한 코트·기록 (C-46, C-118, F-70)', () => {
     expect(await slot()).toEqual({ chung_name: '', chung_team: '' });
   });
 
+  it('C-146 전광판은 다음 경기(대진이 아니면 지금 경기)가 속한 대진표를 받고, 기록원이 끄면 받지 않는다. 부심은 받지 않는다', async () => {
+    const court = await setupCourt();
+    const m3 = `${court.c}-m3`;
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO matches (id, tournament_id, court_id, number, position, division, hong_name, hong_team, preset_id)
+        VALUES (?, ?, ?, '103', 3, '합성 부문 결승', '합성선수 홍3', '가상고', ?)`).bind(m3, court.t, court.c, `${court.t}-p`),
+      env.DB.prepare("UPDATE matches SET next_match_id = ?, next_slot = 'chung', division = '합성 부문 준결승' WHERE id = ?").bind(m3, court.m1),
+    ]);
+    const op = await device(court, 'operator');
+    expect((await cmd(op, { type: 'load', matchId: court.m1 })).ok).toBe(true);
+    const board = await open(`/ws/board/${court.boardKey}`);
+    const judge = await device(court, 'judge');
+
+    const shown = (await board.take((m) => m.type === 'welcome')).view.bracket;
+    expect(shown.focus).toBe(court.m1);   // 다음 경기(m2)는 대진이 아니라서 지금 경기의 대진
+    expect(shown.matches.map((m) => [m.id, m.number, m.next?.id ?? null])).toEqual([[court.m1, '101', m3], [m3, '103', null]]);
+    expect(shown.matches[1]).toMatchObject({ hongName: '합성선수 홍3', status: 'pending' });
+    expect(judge.welcome.view).not.toHaveProperty('bracket');
+
+    await cmd(op, { type: 'board-bracket', on: false });
+    expect((await board.take((m) => m.type === 'patch' && !('bracket' in m.view))).view.match.id).toBe(court.m1);   // 그 앞 patch(부심 연결)는 건너뛴다
+    op.send({ type: 'resync' });
+    expect((await op.take((m) => m.type === 'welcome')).view).toMatchObject({ bracketShow: false, hasBracket: true });
+  });
+
   it('진행 중인 경기가 있으면 다른 경기를 불러올 수 없고, 손대지 않은 경기는 바꿀 수 있다', async () => {
     const { court, op } = await readyCourt();
 

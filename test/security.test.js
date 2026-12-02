@@ -78,6 +78,7 @@ const SAMPLE_COMMANDS = Object.freeze({
   'board-flip': { board: 'b1', flipped: true },
   'board-buzz': { board: 'b1' },
   'one-device': { on: true },
+  'board-bracket': { on: false },
   adjust: { remainingMs: 60_000 },
   kyeshi: { action: 'start' },
   penalty: { color: 'chung' },

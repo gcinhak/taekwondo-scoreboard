@@ -202,6 +202,13 @@ button.big.stop:hover:not(:disabled) { background: #961f18; border-color: #961f1
 .board-row .actions { grid-column: 1 / -1; display: flex; gap: 0.35rem; }
 
 /* 노트북 한 대 운영(F-67) — 전광판 칸 아래. 켜져 있으면 노란 판 */
+.boards-panel .bracket-toggle { display: grid; gap: 0.3rem; margin-top: 0.75rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }   /* 대진표 보이기(C-146) */
+.boards-panel .bracket-toggle .hint { font-size: 0.82rem; }
+.bracket-toggle button.toggle { justify-self: start; display: inline-flex; align-items: center; gap: 0.5rem; }
+.bracket-toggle button.toggle .switch { position: relative; flex: none; width: 2rem; height: 1.1rem; border-radius: 999px; background: #b9bec8; transition: background-color 0.15s; }
+.bracket-toggle button.toggle .switch::after { content: ""; position: absolute; top: 0.15rem; left: 0.15rem; width: 0.8rem; height: 0.8rem; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.bracket-toggle button.toggle.on .switch { background: var(--ok, #157f3b); }
+.bracket-toggle button.toggle.on .switch::after { transform: translateX(0.9rem); }
 .boards-panel .laptop { margin-top: 0.75rem; padding-top: 0.7rem; border-top: 1px solid var(--line); }
 .boards-panel .laptop p { margin: 0 0 0.5rem; font-size: 0.88rem; }
 .boards-panel .laptop.on { padding: 0.6rem 0.7rem; border: 1px solid #efdca0; border-radius: 10px; background: var(--warn-bg); }

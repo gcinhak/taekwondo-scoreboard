@@ -132,11 +132,21 @@ function laptopBlock({ oneDevice, onOpenBoard }) {
   ])];
 }
 
+/** 전광판 대진표 보이기(F-09, C-146) — 켜고 끄는 단추. 경기 사이에 다음 경기의 대진표를 안내 화면과 번갈아 보인다. */
+function bracketBlock({ bracketShow, hasBracket, onBracket }) {
+  const toggle = button('대진표 보이기', () => onBracket(!bracketShow), { className: `toggle${bracketShow ? ' on' : ''}` });
+  toggle.setAttribute('aria-pressed', String(bracketShow));
+  toggle.prepend(el('span', { className: 'switch', attrs: { 'aria-hidden': 'true' } }));
+  const hint = !hasBracket ? '보일 대진표가 없습니다 — 다음 경기가 명단으로 짠 대진이 아닙니다.'
+    : bracketShow ? '경기 사이에 다음 경기의 대진표를 안내 화면과 10초씩 번갈아 보입니다.' : '전광판은 안내 화면만 보입니다.';
+  return el('div', { className: 'bracket-toggle' }, [toggle, el('span', { className: 'hint', text: hint })]);
+}
+
 /**
  * 전광판 관리(F-66, F-26) — 연결·소리·방향, 좌우 바꾸기, 버저 시험. 끊겨서 사라진 전광판은 목록에서 지울 수 있다.
  * @param {{ boards: object[], onFlip: (b:object) => void, onBuzz: (b:object) => void, onForget: (b:object) => void }} p
  */
-export function boardsPanel({ boards, onFlip, onBuzz, onForget, oneDevice = false, onOpenBoard }) {
+export function boardsPanel({ boards, onFlip, onBuzz, onForget, oneDevice = false, onOpenBoard, bracketShow = true, hasBracket = false, onBracket }) {
   const rows = boards.map((b) => {
     const name = boardName(b.id);
     const actions = b.gone
@@ -154,6 +164,7 @@ export function boardsPanel({ boards, onFlip, onBuzz, onForget, oneDevice = fals
   return el('section', { className: 'panel boards-panel', attrs: { 'aria-label': '전광판' } }, [
     el('h2', { text: '전광판' }),
     rows.length ? el('ul', {}, rows) : el('p', { className: 'hint', text: '연결된 전광판이 없습니다. 전광판 주소를 화면 기기에서 여세요.' }),
+    bracketBlock({ bracketShow, hasBracket, onBracket }),
     ...laptopBlock({ oneDevice, onOpenBoard }),
   ]);
 }

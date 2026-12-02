@@ -64,6 +64,7 @@ const COMMANDS = Object.freeze({
   'board-flip': { board: req(V.id), flipped: req(V.bool) }, // 전광판별 청·홍 좌우(F-26, F-66) — 코트가 처리
   'board-buzz': { board: req(V.id) },                       // 전광판 버저 시험(F-66) — 코트가 처리
   'one-device': { on: req(V.bool) },                        // 노트북 한 대 운영(F-67) — 켜 있는 동안 불러오는 경기는 기록원 직접 입력. 코트가 처리
+  'board-bracket': { on: req(V.bool) },                     // 전광판 대진표 보이기(F-09, C-146) — 코트가 처리
   adjust: { remainingMs: req(V.ms) },
   kyeshi: { action: req(oneOf('start', 'stop', 'add', 'end')), ms: opt(V.ms) },
   penalty: { color: req(V.color), passive: opt(V.bool), round: opt(V.round) },
@@ -138,7 +139,8 @@ const seatsForJudge = (seats = {}) => Object.fromEntries(Object.entries(seats).m
  * @param {object|null} view match.view() 결과(경기가 없으면 null)
  * 전광판에는 그 전광판의 좌우(flipped), 운영자에게는 전광판 목록(boards — F-66), 프리셋 이름(presets — F-50), 진단 자료(diag — F-64)를 더한다.
  * @param {{meta:object|null, court?:object|null, next?:object|null, seat?:number|null, input?:object, seats?:object, queue?:object[],
- *   flipped?:boolean, boards?:object[], presets?:{id:string,name:string}[], diag?:object}} ctx
+ *   flipped?:boolean, boards?:object[], presets?:{id:string,name:string}[], diag?:object, bracket?:object|null, bracketShow?:boolean}} ctx
+ * 전광판에는 대진표(bracket — 보이기를 켰고 대진이 있을 때만, C-146), 기록원에게는 대진표 보이기 켜짐(bracketShow)과 대진이 있는지(hasBracket).
  */
 export function viewFor(role, view, ctx) {
   const shared = { match: ctx.meta ?? null, court: ctx.court ?? null, next: ctx.next ?? null };
@@ -152,8 +154,9 @@ export function viewFor(role, view, ctx) {
   if (role === 'operator') {
     return {
       ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [], boards: ctx.boards ?? [], presets: ctx.presets ?? [], diag: ctx.diag ?? null,
-      oneDevice: ctx.oneDevice === true,
+      oneDevice: ctx.oneDevice === true, bracketShow: ctx.bracketShow !== false, hasBracket: Boolean(ctx.bracket),
     };
   }
-  return { ...base, flipped: ctx.flipped === true };
+  const bracket = ctx.bracketShow !== false && ctx.bracket ? { bracket: ctx.bracket } : {};
+  return { ...base, flipped: ctx.flipped === true, ...bracket };
 }

@@ -1,6 +1,7 @@
 // 화면 종단 시험 E — 기기별 동작(PRD §13 C-119, C-124, C-126, C-67, C-115, C-131). 합성 이름만 쓴다(N-45).
 import { expect, test } from '@playwright/test';
-import { boardSide, createTournament, openBoard, openJudge, openNamedBoard, openOperator, openPage } from './helpers.js';
+import { makeDraw } from '../../public/shared/bracket.js';
+import { adminApi, boardSide, createTournament, openBoard, openJudge, openNamedBoard, openOperator, openPage } from './helpers.js';
 
 const PAIR = { chungName: '합성 청', chungTeam: '가상중', hongName: '합성 홍', hongTeam: '가상고' };
 
@@ -273,5 +274,32 @@ test('E C-134 F-67 노트북 한 대 운영 — 머리 줄 토글을 켜면 기�
   await dialog.getByRole('button', { name: '예' }).click();
   await expect(laptop).toHaveAttribute('aria-pressed', 'false');
   await expect(boards.getByRole('button', { name: 'TV 전광판 창 열기' })).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('E C-146 F-09 전광판 대진표 — 경기 사이에 안내 화면과 10초씩 번갈아 대진표를 보이고 다음 경기를 강조한다. 기록원이 끄면 안내 화면만', async ({ browser }) => {
+  const errors = [];
+  const { tournament, court } = await createTournament([]);
+  const four = ['갑', '을', '병', '정'].map((n, i) => ({ name: `합성 판${n}`, grade: '9학년', sex: '남자', weight: 50 + i, team: `${i + 1}반` }));
+  const draw = makeDraw(four, { classes: 1, courts: [{ id: court.id, name: court.name, position: 1 }], rand: () => 0.42 });
+  await adminApi('POST', `/api/admin/tournaments/${tournament.id}/matches/draw`, { matches: draw.matches.map((m) => ({ ...m, presetId: null })) });
+  const op = await openOperator(browser, court, errors);
+  const board = await openBoard(browser, court, errors);
+
+  await expect(board.locator('.overlay.idle')).toContainText('다음 경기 — 제101경기');
+  const screen = board.locator('.bracket-screen');
+  await expect(screen).toBeVisible({ timeout: 12_000 });   // 10초 뒤 대진표
+  await expect(screen.locator('.b-title')).toContainText('9학년 남자 대진표');
+  await expect(screen.locator('.b-card.focus')).toContainText('제101경기');
+  await expect(screen.locator('.b-card.focus .b-next')).toHaveText('다음 경기');
+  await expect(screen.locator('.b-card')).toHaveCount(4);
+  await expect(board.locator('.overlay.idle')).toBeVisible({ timeout: 12_000 });   // 다시 안내 화면
+
+  const toggle = op.getByRole('button', { name: '대진표 보이기' });
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await board.waitForTimeout(11_000);
+  await expect(screen).toHaveCount(0);   // 끄면 안내 화면만
   expect(errors).toEqual([]);
 });
