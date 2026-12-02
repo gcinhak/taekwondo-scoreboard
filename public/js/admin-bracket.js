@@ -3,6 +3,7 @@
 // 평소에는 경기 상자가 단추이고 누르면 그 경기의 작업 창(정보 고치기·결과 입력/고치기·청홍 바꾸기). '선수 자리 바꾸기'를 켜면
 // 바꿀 수 있는 칸(시작 전 경기의, 앞 경기에서 오지 않는 칸)만 단추가 되고, 두 칸을 차례로 누르면 서버가 한 번에 맞바꾼다.
 // 보는 대진·바꾸기 모드는 탭 세션에 기억한다(바꾼 뒤 목록을 다시 읽어도 같은 대진·같은 모드로 돌아온다).
+import { playerLabel } from '/shared/admin-view.js';
 import { resultName } from '/shared/export.js';
 import { bracketsOf } from '/shared/bracket-view.js';
 import { button, el } from './dom.js';
@@ -39,8 +40,9 @@ function slotLine(node, slot, { asButton, picked, onPick, busy = false }) {
   const wait = node.waits[slot];
   const won = winnerOf(m);
   const state = won ? (won === slot ? ' won' : ' lost') : '';
+  const shownName = playerLabel(name, team);   // '이름(소속)', 길면 '..' — 마우스를 올리면 전체(title)
   const label = name
-    ? [el('span', { className: 'who', text: name }), ...(team ? [el('span', { className: 'team', text: team })] : [])]
+    ? [el('span', { className: 'who', text: shownName.shown, attrs: shownName.full !== shownName.shown ? { title: shownName.full } : {} })]
     : [el('span', { className: 'who waiting', text: wait ? `${wait.number} ${wait.who} 기다림` : '비어 있음' })];
   const children = [el('span', { className: 'side', text: SIDE_NAME[slot] }), ...label, ...(won === slot ? [el('span', { className: 'mark', text: '✓', attrs: { 'aria-label': '승' } })] : [])];
   if (!asButton) return el('span', { className: `slot ${slot}${state}${name ? '' : ' vacant'}` }, children);

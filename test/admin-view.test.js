@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import {
   PRESET_FIELDS, PRESET_GROUPS, changedPaths, checkRuleForm, courtLinks, courtSlips, deviceSummary, fieldValue, matchStatusLabel, moveItem,
   phaseLabel, ruleFacts, ruleStarts, rulesFromForm, rulesSummary, serverErrorPaths,
+  NAME_SHOWN_MAX, playerLabel,
 } from '../public/shared/admin-view.js';
 import { KTA_2026, WT_2026_06, validatePreset } from '../public/shared/preset.js';
 
@@ -240,5 +241,20 @@ describe('F-02 규칙 편집 창 — 묶음, 칸 단위 검사, 바뀐 칸', () 
     expect(changedPaths(WT_2026_06, values)).toEqual([]);
     expect(changedPaths(WT_2026_06, { ...values, name: '새 이름', roundMs: '90', restMs: '60.0', pointGap: '', passiveTwoPoints: false }))
       .toEqual(['roundMs', 'pointGap', 'passiveTwoPoints']);
+  });
+});
+
+describe('경기 칸의 선수 표시 — 이름(소속), 길면 뒤를 .. 으로(2026-12-02 사용자 요청)', () => {
+  it('이름(소속) — 소속이 없으면 이름만, 이름이 없으면 빈 글', () => {
+    expect(playerLabel('합성 갑', '9-1')).toEqual({ full: '합성 갑(9-1)', shown: '합성 갑(9-1)' });
+    expect(playerLabel('합성 갑', '')).toEqual({ full: '합성 갑', shown: '합성 갑' });
+    expect(playerLabel('', '9-1')).toEqual({ full: '', shown: '' });
+  });
+
+  it(`${NAME_SHOWN_MAX}자를 넘으면 앞 ${NAME_SHOWN_MAX}자 뒤에 .. — 전체 글은 full 에 남는다`, () => {
+    const label = playerLabel('합성 아주긴이름선수', '가상고등학교');
+    expect(label.full).toBe('합성 아주긴이름선수(가상고등학교)');
+    expect(label.shown).toBe(`${Array.from(label.full).slice(0, NAME_SHOWN_MAX).join('')}..`);
+    expect(playerLabel('가'.repeat(NAME_SHOWN_MAX), '').shown).toBe('가'.repeat(NAME_SHOWN_MAX));   // 딱 맞으면 줄이지 않는다
   });
 });

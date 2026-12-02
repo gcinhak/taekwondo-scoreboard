@@ -254,3 +254,17 @@ export function changedPaths(base, values) {
     .filter((f) => f.kind !== 'text' && Object.hasOwn(values, f.path) && !Object.is(getPath(next, f.path), getPath(base, f.path)))
     .map((f) => f.path);
 }
+
+/** 경기 칸에 보이는 선수 글의 최대 글자 수 — 넘으면 뒤를 '..'으로 줄인다(목록 칸·대진표 상자가 넓어지지 않게). */
+export const NAME_SHOWN_MAX = 12;
+
+/**
+ * 경기 칸의 선수 표시(2026-12-02 사용자 요청) — '이름(소속)', 소속이 없으면 이름만. 최대 글자 수를 넘으면 앞부분 + '..'.
+ * full 은 줄이지 않은 글 — 화면은 title 로 마우스를 올리면 보인다.
+ * @returns {{ full: string, shown: string }}
+ */
+export function playerLabel(name, team, max = NAME_SHOWN_MAX) {
+  const full = name ? (team ? `${name}(${team})` : name) : '';
+  const chars = Array.from(full);
+  return { full, shown: chars.length > max ? `${chars.slice(0, max).join('')}..` : full };
+}

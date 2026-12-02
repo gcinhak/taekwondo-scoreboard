@@ -157,6 +157,12 @@ test('F-03 경기 목록 양식 — 쓸 수 있는 규칙·코트가 # 줄로 �
   await admin.getByRole('button', { name: '1경기 넣기' }).click();
   await expect(admin.getByRole('button', { name: '제501경기 고치기' })).toBeVisible();
   await expect(admin.locator('section.court-matches thead th')).toHaveText(['번호', '부문', '청', '홍', '상태', '관리']);   // 목록에 규칙 열은 없다
+  await expect(admin.locator('td.chung-cell').first()).toHaveText('합성선수 청(가상중)');   // 이름(소속)
+  await adminApi('POST', `/api/admin/tournaments/${tournament.id}/matches`, { courtId: (await adminApi('GET', `/api/admin/tournaments/${tournament.id}`)).courts[0].id, division: '합성 부문', chungName: '합성 아주긴이름선수', chungTeam: '가상고등학교' });
+  await admin.reload();
+  const long = admin.locator('td.chung-cell').filter({ hasText: '..' });
+  await expect(long).toHaveText('합성 아주긴이름선수(가..');   // 12자 넘으면 뒤를 .. 으로
+  await expect(long).toHaveAttribute('title', '합성 아주긴이름선수(가상고등학교)');   // 마우스를 올리면 전체
   const presetId = (await adminApi('GET', `/api/admin/tournaments/${tournament.id}`)).presets.find((p) => p.name === '합성 중등부').id;
   expect((await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`)).matches.find((m) => m.number === '501').presetId).toBe(presetId);
   expect(errors).toEqual([]);
@@ -303,7 +309,7 @@ test('C-144 C-145 F-09 대진표 보기 — 회전별 열에 승자·기다리�
   const board = admin.getByRole('group', { name: '9학년 남자 대진표' });
   await expect(admin.getByRole('navigation', { name: '대진 목록' })).toContainText('1/4');
   await expect(board.locator('.col-head')).toHaveText(['준결승', '결승']);
-  await expect(board.locator('.slot.won .who')).toHaveText(s1.hongName);
+  await expect(board.locator('.slot.won .who')).toHaveText(`${s1.hongName}(${s1.hongTeam})`);   // 이름(소속)
   await expect(board.locator('.who').filter({ hasText: s1.hongName })).toHaveCount(2);   // 준결승의 이긴 칸과 결승 청 칸(자동 진출)
   await expect(board).toContainText(`${s2.number} 승자 기다림`);
   await expect(board).toContainText(`${s2.number} 패자 기다림`);

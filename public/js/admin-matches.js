@@ -1,7 +1,7 @@
 // 경기 탭(PRD F-03, F-04) — 코트별 경기 목록, 한 건 추가·고치기·지우기, 시작 전 경기의 순서 바꾸기, CSV 가져오기(admin-import.js).
 // 선수 칸은 비워 둘 수 있다(앞 경기 승자가 정해지면 사람이 채운다 — Q8, 명단으로 짠 대진은 자동으로 채운다 — F-09 admin-draw.js).
 // 시작한 경기는 고치거나 옮기지 못한다(서버가 409).
-import { matchStatusLabel, moveItem } from '/shared/admin-view.js';
+import { matchStatusLabel, moveItem, playerLabel } from '/shared/admin-view.js';
 import { TEXT_MAX } from '/shared/match-list.js';
 import { button, el } from './dom.js';
 import { bracketBoard } from './admin-bracket.js';
@@ -63,6 +63,12 @@ async function move(ctx, pressed, pendingIds, index, delta, courtId) {
   }
 }
 
+/** 청·홍 칸 — '이름(소속)', 길면 '..'으로 줄이고 마우스를 올리면 전체(title). 비었으면 (미정). */
+function playerCell(className, name, team) {
+  const { full, shown } = playerLabel(name, team);
+  return el('td', { className, text: shown || '(미정)', attrs: full && full !== shown ? { title: full } : {} });
+}
+
 // 규칙 열은 두지 않는다(2026-12-02 사용자 요청 — 경기마다 규칙은 [고치기] 창에서 보고 바꾼다)
 function matchRow(ctx, m, pendingIds) {
   const i = pendingIds.indexOf(m.id);
@@ -72,8 +78,8 @@ function matchRow(ctx, m, pendingIds) {
   return el('tr', { className: `match ${m.status}` }, [
     el('td', { className: 'num', text: m.number }),
     el('td', { text: m.division }),
-    el('td', { className: 'chung-cell', text: [m.chungName, m.chungTeam].filter(Boolean).join(' · ') || '(미정)' }),
-    el('td', { className: 'hong-cell', text: [m.hongName, m.hongTeam].filter(Boolean).join(' · ') || '(미정)' }),
+    playerCell('chung-cell', m.chungName, m.chungTeam),
+    playerCell('hong-cell', m.hongName, m.hongTeam),
     el('td', {}, [el('span', { className: `pill ${m.status}`, text: matchStatusLabel(m.status) }), ...(tags ? [el('span', { className: 'tag', text: tags })] : [])]),
     el('td', { className: 'actions' }, [
       action('↑', (btn) => move(ctx, btn, pendingIds, i, -1, m.courtId), { ariaLabel: `제${m.number}경기 앞으로`, disabled: !pending || i <= 0 }),
