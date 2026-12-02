@@ -63,12 +63,12 @@ export async function manageTab(ctx) {
       el('h3', { text: '대회 종료' }),
       ...(tournament.closedAt
         ? [el('p', { text: `${kstDateTime(tournament.closedAt).slice(0, 16)}에 종료 처리했습니다.` })]
-        : [el('p', { className: 'hint', text: '모든 경기를 마치면 종료 처리합니다. PIN·QR 로 더는 들어올 수 없습니다.' }), button('대회 종료 처리…', () => closeForm(ctx), { className: 'danger' })]),
+        : [el('p', { className: 'hint', text: '모든 경기를 마치면 종료 처리합니다. PIN·QR 로 더는 들어올 수 없습니다.' }), button('대회 종료 처리', () => closeForm(ctx), { className: 'danger' })]),
     ]),
     el('section', { className: 'danger-zone', attrs: { 'aria-label': '삭제' } }, [
       el('h3', { text: '삭제' }),
       el('p', { className: 'hint', text: `지우지 않아도 ${kstDateTime(tournament.deleteAfter).slice(0, 10)}에 자동으로 지워집니다.` }),
-      button('대회 삭제…', () => deleteForm(ctx), { className: 'danger' }),
+      button('대회 삭제', () => deleteForm(ctx), { className: 'danger' }),
     ]),
   ]);
 }

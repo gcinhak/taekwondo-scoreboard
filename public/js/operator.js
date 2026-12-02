@@ -161,12 +161,12 @@ function header(view) {
     el('a', { text: '사용 안내', className: 'guide', attrs: { href: '/manual/#operator', target: '_blank', rel: 'noopener' } }),
     el('span', { className: `conn ${state.status}`, text: CONN[state.status] ?? '' }),
     // 불러왔지만 시작하지 않은 경기(준비·이벤트 없음)만 고칠 수 있다 — 서버도 확인한다(F-50, C-76)
-    button('경기 정보…', () => matchInfoDialog({ match: m, presets: view.presets ?? [], act }), {
+    button('경기 정보', () => matchInfoDialog({ match: m, presets: view.presets ?? [], act }), {
       disabled: !m || view.phase !== 'ready' || state.events.length > 0,
     }),
     laptopToggle(view),
     soloToggle(view),
-    button('부심 설정…', () => settingsDialog({ settings: view.settings, act }), { disabled: !view?.match || view.running }),
+    button('부심 설정', () => settingsDialog({ settings: view.settings, act }), { disabled: !view?.match || view.running }),
     button('이 기기에서 나가기', leave, { className: 'danger' }),
   ]);
 }

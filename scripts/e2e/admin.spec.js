@@ -155,7 +155,10 @@ test('F-03 경기 목록 양식 — 쓸 수 있는 규칙·코트가 # 줄로 �
   await upload(`${base}\r\n501,1코트,합성 부문,합성선수 청,가상중,합성선수 홍,가상고,합성 중등부\r\n`);
   await expect(admin.locator('.import-preview')).toContainText('오류 없음 — 1경기를 넣을 수 있습니다.');
   await admin.getByRole('button', { name: '1경기 넣기' }).click();
-  await expect(admin.getByRole('cell', { name: '합성 중등부', exact: true })).toBeVisible();
+  await expect(admin.getByRole('button', { name: '제501경기 고치기' })).toBeVisible();
+  await expect(admin.locator('section.court-matches thead th')).toHaveText(['번호', '부문', '청', '홍', '상태', '관리']);   // 목록에 규칙 열은 없다
+  const presetId = (await adminApi('GET', `/api/admin/tournaments/${tournament.id}`)).presets.find((p) => p.name === '합성 중등부').id;
+  expect((await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`)).matches.find((m) => m.number === '501').presetId).toBe(presetId);
   expect(errors).toEqual([]);
 });
 

@@ -63,7 +63,8 @@ async function move(ctx, pressed, pendingIds, index, delta, courtId) {
   }
 }
 
-function matchRow(ctx, m, pendingIds, presetName) {
+// 규칙 열은 두지 않는다(2026-12-02 사용자 요청 — 경기마다 규칙은 [고치기] 창에서 보고 바꾼다)
+function matchRow(ctx, m, pendingIds) {
   const i = pendingIds.indexOf(m.id);
   const pending = m.status === 'pending' && !ctx.closed;
   const tags = [m.manual ? '수기 입력' : '', m.extra ? '번외' : ''].filter(Boolean).join('·');
@@ -73,7 +74,6 @@ function matchRow(ctx, m, pendingIds, presetName) {
     el('td', { text: m.division }),
     el('td', { className: 'chung-cell', text: [m.chungName, m.chungTeam].filter(Boolean).join(' · ') || '(미정)' }),
     el('td', { className: 'hong-cell', text: [m.hongName, m.hongTeam].filter(Boolean).join(' · ') || '(미정)' }),
-    el('td', { text: presetName }),
     el('td', {}, [el('span', { className: `pill ${m.status}`, text: matchStatusLabel(m.status) }), ...(tags ? [el('span', { className: 'tag', text: tags })] : [])]),
     el('td', { className: 'actions' }, [
       action('↑', (btn) => move(ctx, btn, pendingIds, i, -1, m.courtId), { ariaLabel: `제${m.number}경기 앞으로`, disabled: !pending || i <= 0 }),
@@ -90,15 +90,15 @@ function matchRow(ctx, m, pendingIds, presetName) {
   ]);
 }
 
-function courtSection(ctx, court, matches, presetNames) {
+function courtSection(ctx, court, matches) {
   const list = matches.filter((m) => m.courtId === court.id).sort((a, b) => a.position - b.position);
   const pendingIds = list.filter((m) => m.status === 'pending').map((m) => m.id);
-  const head = el('tr', {}, ['번호', '부문', '청', '홍', '규칙', '상태', '관리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
+  const head = el('tr', {}, ['번호', '부문', '청', '홍', '상태', '관리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   const done = list.filter((m) => m.status === 'done').length;
   return el('section', { className: 'court-matches', attrs: { 'aria-label': `${court.name} 경기` } }, [
     el('h3', {}, [el('span', { text: court.name }), el('span', { className: 'count', text: `${list.length}경기 · 끝 ${done}` })]),
     list.length
-      ? el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, list.map((m) => matchRow(ctx, m, pendingIds, presetNames.get(m.presetId) ?? '')))])
+      ? el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, list.map((m) => matchRow(ctx, m, pendingIds)))])
       : el('p', { className: 'hint empty', text: '경기가 없습니다.' }),
   ]);
 }
@@ -120,14 +120,13 @@ function viewSwitch(current, choose) {
 /** @param {{ detail: { courts: object[], presets: object[] }, id: string, closed: boolean }} ctx */
 export async function matchesTab(ctx) {
   const { matches } = await call('GET', `/api/admin/tournaments/${enc(ctx.id)}/matches`);
-  const presetNames = new Map(ctx.detail.presets.map((p) => [p.id, p.name]));
   const root = el('div', { className: 'matches-tab' });
   const actions = { edit: (m) => matchForm(ctx, m), result: (m) => resultForm(ctx, m) };
   const show = (view, fromSwitch = false) => {
     saveView(view);
     const body = view === 'bracket'
       ? [bracketBoard(ctx, matches, actions)]
-      : [...(ctx.closed ? [] : [importPanel(ctx), drawPanel(ctx, matches)]), ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches, presetNames))];
+      : [...(ctx.closed ? [] : [importPanel(ctx), drawPanel(ctx, matches)]), ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches))];
     root.replaceChildren(
       el('div', { className: 'row between matches-toolbar' }, [button('경기 추가', () => matchForm(ctx), { className: 'primary', disabled: ctx.closed }), viewSwitch(view, (v) => show(v, true))]),
       ...body,

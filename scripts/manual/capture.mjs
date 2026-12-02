@@ -198,7 +198,7 @@ async function runCourt(browser, court) {
 
   // 라운드 끝 — 정지, 보정으로 1초, 시작 → 제시 승자 확정
   await op.locator('body').press('Space');
-  await op.getByRole('button', { name: '시간 수정…' }).click();
+  await op.getByRole('button', { name: '시간 수정' }).click();
   await shot(op, 'o04-adjust');
   await op.getByRole('dialog').getByRole('textbox').fill('0:01');
   await op.getByRole('dialog').getByRole('button', { name: '확인' }).click();
@@ -211,7 +211,7 @@ async function runCourt(browser, court) {
 
   // 경기 결과 — 2선승이 아닌 결과 유형으로 확정(주심직권승)
   await op.getByRole('button', { name: '휴식 건너뛰기' }).click();
-  await op.getByRole('button', { name: '다른 결과 입력…' }).click();
+  await op.getByRole('button', { name: '다른 결과 입력' }).click();
   const dialog = op.getByRole('dialog');
   await dialog.getByRole('combobox', { name: '결과 유형' }).selectOption('RSC');
   await dialog.getByRole('combobox', { name: '승자' }).selectOption('hong');
@@ -243,7 +243,7 @@ async function adminAfter(admin, tournament) {
   await shot(admin, 'a11-result-edit');
   await admin.getByRole('button', { name: '취소' }).click();
   await admin.goto(`${BASE}/admin#/t/${tournament.id}/manage`);
-  await admin.getByRole('button', { name: '대회 삭제…' }).waitFor();
+  await admin.getByRole('button', { name: '대회 삭제' }).waitFor();
   await shot(admin, 'a12-manage', { fullPage: true });
 }
 

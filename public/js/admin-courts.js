@@ -55,7 +55,7 @@ function courtRow(ctx, court) {
       el('a', { text: '기록원', attrs: { href: links.operator, target: '_blank', rel: 'noopener' } })]),
     el('td', { className: 'actions' }, [
       button('이름 바꾸기', () => renameForm(ctx, court), { ariaLabel: `${court.name} 이름 바꾸기`, disabled: ctx.closed }),
-      button('재발급…', () => reissueForm(ctx, court), { ariaLabel: `${court.name} 재발급`, disabled: ctx.closed }),
+      button('재발급', () => reissueForm(ctx, court), { ariaLabel: `${court.name} 재발급`, disabled: ctx.closed }),
     ]),
   ]);
 }

@@ -46,7 +46,7 @@ export function clockPanel({ view, act, openAdjust }) {
       ? keyButton('정지', 'Space', () => act({ type: 'stop' }), { className: 'big stop' })
       : keyButton('시작', 'Space', () => act({ type: 'start' }), { className: 'big start', disabled: !STARTABLE.has(view.phase) }),
     el('div', { className: 'row clock-tools' }, [   // 한 줄: 시간 조작 | 계시 — 단추가 늘면(휴식·계시 중) 접힌다
-      button('시간 수정…', openAdjust, { disabled: view.running || !SCORING.has(view.phase) }),
+      button('시간 수정', openAdjust, { disabled: view.running || !SCORING.has(view.phase) }),
       ...(view.phase === 'rest' ? [button('휴식 건너뛰기', () => act({ type: 'skip-rest' }))] : []),
       el('span', { className: 'sep', attrs: { 'aria-hidden': 'true' } }),
       ...kyeshi,
@@ -123,10 +123,10 @@ function matchChoice({ view, act, openResult }) {
     return el('div', { className: 'decision' }, [
       el('p', { text: `경기 제시: 최종점수승 ${COLOR[s.winner]}` }),
       button('경기 확정', () => act({ type: 'confirm-match' }), { className: 'primary' }),
-      button('다른 결과 입력…', openResult),
+      button('다른 결과 입력', openResult),
     ]);
   }
-  return el('div', { className: 'decision' }, [el('p', { text: '결과 유형과 승자를 입력하세요(2선승이 아닙니다).' }), button('결과 입력…', openResult, { className: 'primary' })]);
+  return el('div', { className: 'decision' }, [el('p', { text: '결과 유형과 승자를 입력하세요(2선승이 아닙니다).' }), button('결과 입력', openResult, { className: 'primary' })]);
 }
 
 function finalSummary(view) {
@@ -150,7 +150,7 @@ export function phasePanel({ view, act, openResult }) {
   if (view.phase === 'rest') parts.push(el('p', { text: '휴식 중입니다. 다음 라운드는 [시작]으로 엽니다.' }));
   if (view.phase === 'match-end') parts.push(matchChoice({ view, act, openResult }));
   if (view.phase === 'final') parts.push(finalSummary(view));
-  const anyTime = view.match && view.phase !== 'final' && view.phase !== 'match-end' ? [button('다른 결과 입력…', openResult)] : [];
+  const anyTime = view.match && view.phase !== 'final' && view.phase !== 'match-end' ? [button('다른 결과 입력', openResult)] : [];
   return el('section', { className: `panel phase-panel phase-${view.phase}`, attrs: { 'aria-label': '진행' } }, [
     el('h2', { text: '진행' }), ...parts,
     el('div', { className: 'row' }, [...anyTime, keyButton('되돌리기', 'Ctrl+Z', () => act({ type: 'undo' }), { disabled: !view.match })]),

@@ -78,7 +78,7 @@ test('E C-123 C-95 C-68 C-77 C-110 C-69 C-129 C-104 경기 하나를 처음부�
   // 라운드 끝 — Space 정지, 보정으로 1초 남기고 다시 시작 → 끝나면 제시 승자를 Enter 로 확정(C-110)
   await op.locator('body').press('Space');
   await expect(board.locator('.centre .clock')).toHaveClass(/stopped/);
-  await op.getByRole('button', { name: '시간 수정…' }).click();
+  await op.getByRole('button', { name: '시간 수정' }).click();
   await op.getByRole('dialog').getByRole('textbox').fill('0:01');
   await op.getByRole('dialog').getByRole('button', { name: '확인' }).click();
   await op.locator('body').press('Space');
@@ -94,7 +94,7 @@ test('E C-123 C-95 C-68 C-77 C-110 C-69 C-129 C-104 경기 하나를 처음부�
 
   // C-129 — 2선승이 아닌 결과: 유형·승자·메모를 골라 확정 → 전광판 종료 화면(F-23)
   await op.getByRole('button', { name: '휴식 건너뛰기' }).click();
-  await op.getByRole('button', { name: '다른 결과 입력…' }).click();
+  await op.getByRole('button', { name: '다른 결과 입력' }).click();
   const dialog = op.getByRole('dialog');
   await dialog.getByRole('combobox', { name: '결과 유형' }).selectOption('RSC');
   await dialog.getByRole('combobox', { name: '승자' }).selectOption('chung');

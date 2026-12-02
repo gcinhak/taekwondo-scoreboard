@@ -97,7 +97,7 @@
       <figure><img src="a04-issue-sheet.png" alt="코트마다 부심·전광판·기록원 세 조각으로 나뉜 접속 안내지" loading="lazy"><figcaption>코트마다 A4 한 장. 점선대로 잘라 부심 조각은 부심석에, 전광판 조각은 전광판 기기를 켜는 사람에게, 기록원 조각(기록원 PIN)은 기록원에게만 줍니다. 조각마다 대회·코트 이름과 발급 시각이 있어 재발급 뒤에도 새것을 가릴 수 있습니다.</figcaption></figure>
       <ul>
         <li>부심은 QR 을 찍고 부심 PIN 을 넣습니다. 전광판 링크는 그 자체가 열쇠이니 채팅·문서에 붙이지 마십시오.</li>
-        <li>'코트' 탭의 <span class="btn">재발급…</span>은 이전 PIN·링크를 즉시 막고 연결된 기기를 끊습니다. 경기 중에는 하지 마십시오.</li>
+        <li>'코트' 탭의 <span class="btn">재발급</span>은 이전 PIN·링크를 즉시 막고 연결된 기기를 끊습니다. 경기 중에는 하지 마십시오.</li>
       </ul>
 
       <h3>코트와 규칙</h3>
@@ -227,7 +227,7 @@
       <h3 id="op-run">경기 진행</h3>
       <ol class="flow">
         <li><span>부심이 모두 '연결'인지 봅니다. 부심이 누른 시험 입력이 자리 옆에 표시됩니다.</span></li>
-        <li><span>다음 경기에서 <span class="btn">불러오기</span> — 전광판에 선수가 뜹니다. 시작 전이면 <span class="btn">경기 정보…</span>로 이름·소속·규칙을 고칠 수 있습니다.</span></li>
+        <li><span>다음 경기에서 <span class="btn">불러오기</span> — 전광판에 선수가 뜹니다. 시작 전이면 <span class="btn">경기 정보</span>로 이름·소속·규칙을 고칠 수 있습니다.</span></li>
         <li><span>주심 신호에 <span class="btn">시작</span> / <kbd>Space</kbd>. 부심 누름이 1초 안에 득점 인정 인원(기본 3명 중 2명)만큼 같은 기술로 들어오면 점수가 오릅니다. 인정 인원을 못 채운 누름은 '미인정'으로 경기 기록에 남습니다.</span></li>
       </ol>
       <figure><img src="o03-console-running.png" alt="기록원 화면 — 경기 중" loading="lazy"></figure>
@@ -235,14 +235,14 @@
         <li><strong>감점</strong>은 주심 선언에 따라 <span class="btn">감점</span> / <kbd>Q</kbd>·<kbd>P</kbd>. 상대에게 1점이 갑니다. 마지막 10초에는 <span class="btn">소극 감점(+2)</span>이 나옵니다(WT 2026-06 규칙만). 휴식 중에 들어온 감점은 '정정 사유' 옆에서 직전·다음 라운드 가운데 고릅니다.</li>
         <li><strong>정정</strong>은 주심 지시에 따라 '정정 사유'를 고른 뒤 +/− 를 누르거나, 경기 기록에서 <span class="btn">취소</span>(회전이 붙은 득점은 <span class="btn">회전만 취소</span>)합니다. 부심 소집 뒤 미인정 누름을 인정하기로 했으면 그 줄의 <span class="btn">인정</span>. 모든 정정은 사유와 함께 기록됩니다.</li>
         <li><strong>부상·중단</strong>은 <kbd>Space</kbd> 로 시계를 멈춘 뒤 <span class="btn">계시 시작</span>(1분 계시 시계, <span class="btn">1분 연장</span>, <span class="btn">계시 끝</span>). 전광판에 '계시'가 표시됩니다.</li>
-        <li>시계가 멈춘 동안 <span class="btn">시간 수정…</span>으로 남은 시간을 맞춥니다.</li>
+        <li>시계가 멈춘 동안 <span class="btn">시간 수정</span>으로 남은 시간을 맞춥니다.</li>
       </ul>
       <figure><img src="o04-adjust.png" alt="남은 시간 수정 창" loading="lazy"></figure>
 
       <h3 id="op-confirm">라운드와 경기 확정</h3>
       <p>라운드 시간이 끝나면 마지막 입력을 잠깐 기다린 뒤 <strong>제시 승자</strong>가 나옵니다. 점수차(15점)나 감점 한도(5개)에 닿으면 시간이 남아도 라운드가 끝납니다. 주심 선언과 같으면 <span class="btn">확정</span> / <kbd>Enter</kbd>, 다르면 <span class="btn">○ 승으로 고쳐 확정</span>. 동점을 규칙으로 가르지 못하면(우세 판정) 주심이 선언한 승자를 고릅니다. 그다음 휴식 시계가 돌고, 다음 라운드는 <span class="btn">시작</span>으로 엽니다.</p>
       <figure><img src="o05-round-end.png" alt="라운드 끝 — 제시 승자 확정" loading="lazy"></figure>
-      <p>두 라운드를 먼저 이기면 '경기 확정'이 제시됩니다. 주심직권승·기권승·실격승처럼 다른 결과는 <span class="btn">다른 결과 입력…</span>에서 유형·승자·메모를 골라 확정합니다(유형 목록은 <a href="#rules">규칙 요약</a>).</p>
+      <p>두 라운드를 먼저 이기면 '경기 확정'이 제시됩니다. 주심직권승·기권승·실격승처럼 다른 결과는 <span class="btn">다른 결과 입력</span>에서 유형·승자·메모를 골라 확정합니다(유형 목록은 <a href="#rules">규칙 요약</a>).</p>
       <div class="pair">
         <figure><img src="o06-result.png" alt="경기 결과 입력 창" loading="lazy"><figcaption>결과 입력</figcaption></figure>
         <figure><img src="o07-final.png" alt="경기 확정 뒤 기록원 화면 — 연결 점검 펼침" loading="lazy"><figcaption>확정 뒤(연결 점검을 펼친 모습)</figcaption></figure>
@@ -266,9 +266,9 @@
 
       <h3>그 밖에</h3>
       <ul>
-        <li><span class="btn">번외 경기…</span>는 목록에 없는 시범·연습 경기를 바로 만들어 대기 목록 맨 앞에 세웁니다.</li>
-        <li>부심이 모자라면 시계를 멈춘 뒤 <span class="btn">부심 설정…</span>에서 부심 수(2~4)·득점 인정 인원을 줄입니다.</li>
-        <li>부심 없이 기록원이 직접 득점을 넣으려면 시계를 멈춘 뒤 <span class="btn">부심 설정…</span> 왼쪽의 <span class="btn">기록원 직접 입력</span>을 누르고, 안내 창에서 <span class="btn">예</span>를 고릅니다. 켜지면 단추가 노랗게 바뀌고 점수 판 아래에 직접 득점 단추가 나오며, 그동안 부심의 누름은 받지 않습니다. 다시 누르고 <span class="btn">예</span>를 고르면 끕니다.</li>
+        <li><span class="btn">번외 경기</span>는 목록에 없는 시범·연습 경기를 바로 만들어 대기 목록 맨 앞에 세웁니다.</li>
+        <li>부심이 모자라면 시계를 멈춘 뒤 <span class="btn">부심 설정</span>에서 부심 수(2~4)·득점 인정 인원을 줄입니다.</li>
+        <li>부심 없이 기록원이 직접 득점을 넣으려면 시계를 멈춘 뒤 <span class="btn">부심 설정</span> 왼쪽의 <span class="btn">기록원 직접 입력</span>을 누르고, 안내 창에서 <span class="btn">예</span>를 고릅니다. 켜지면 단추가 노랗게 바뀌고 점수 판 아래에 직접 득점 단추가 나오며, 그동안 부심의 누름은 받지 않습니다. 다시 누르고 <span class="btn">예</span>를 고르면 끕니다.</li>
         <li>'전광판' 칸에서 전광판마다 <span class="btn">좌우 바꾸기</span>(관중석에서 본 청·홍 위치)와 <span class="btn">버저 시험</span>을 합니다.</li>
         <li>'전광판' 칸의 <span class="btn">대진표 보이기</span>(기본 켬)를 끄면 전광판은 경기 사이에 안내 화면만 보입니다. 다음 경기가 명단으로 짠 대진이 아니면 보일 대진표가 없다고 알려 줍니다.</li>
         <li><span class="btn">연결 점검</span>을 펼치면 부심 기기별 응답 시간과 이 경기의 측정값이 보입니다. 응답이 느리면 그 휴대폰의 와이파이를 확인합니다.</li>
@@ -363,17 +363,17 @@
       <div class="table-wrap"><table>
         <thead><tr><th>증상</th><th>할 일</th></tr></thead>
         <tbody>
-          <tr><td>PIN·전광판 링크를 잃어버림</td><td>관리자: '코트' 탭 <span class="btn">재발급…</span> → 새 접속 안내지. 이전 것은 즉시 막힙니다</td></tr>
+          <tr><td>PIN·전광판 링크를 잃어버림</td><td>관리자: '코트' 탭 <span class="btn">재발급</span> → 새 접속 안내지. 이전 것은 즉시 막힙니다</td></tr>
           <tr><td>'PIN 을 여러 번 틀려 잠시 잠겼습니다'</td><td>1분 뒤 다시(되풀이되면 더 길어짐). PIN 을 다시 확인</td></tr>
           <tr><td>부심 화면 '다른 창에서 열렸습니다'</td><td>같은 휴대폰에서 창을 둘 열었습니다. 나중에 연 창을 씁니다</td></tr>
           <tr><td>부심 '전송 실패'</td><td>와이파이 확인. 기록원 화면의 부심 자리가 '끊김'이면 자리 비우기 후 다시 잡기</td></tr>
-          <tr><td>'부심 연결이 득점 인정 인원보다 적습니다'</td><td>시계를 시작할 수 없습니다. 부심 연결을 기다리거나 <span class="btn">부심 설정…</span>에서 부심 수를 줄이거나 <span class="btn">기록원 직접 입력</span>을 켭니다</td></tr>
+          <tr><td>'부심 연결이 득점 인정 인원보다 적습니다'</td><td>시계를 시작할 수 없습니다. 부심 연결을 기다리거나 <span class="btn">부심 설정</span>에서 부심 수를 줄이거나 <span class="btn">기록원 직접 입력</span>을 켭니다</td></tr>
           <tr><td>기록원 노트북이 멈춤·고장</td><td>예비 노트북에서 기록원 주소 + PIN 으로 들어가면 같은 경기가 그대로 이어집니다(점수·시계는 노트북이 아니라 대회 시스템에 있습니다)</td></tr>
           <tr><td>경기 중 와이파이가 끊김</td><td>경기 시계는 계속 갑니다. 기록원 화면은 조작이 잠기고, 다시 연결되면 그대로 이어집니다. 그동안 들어온 부심 입력은 받지 않습니다</td></tr>
           <tr><td>전광판에 소리가 안 남</td><td>전광판에서 <span class="btn">시작</span>을 눌렀는지, 기기 음량. 기록원 화면 '전광판'의 <span class="btn">버저 시험</span></td></tr>
           <tr><td>전광판 '연결 끊김'</td><td>기기 네트워크 확인. 점수는 대회 시스템에 있으니 다시 연결되면 맞춰집니다</td></tr>
           <tr><td>전광판 두 대의 청·홍 방향이 같음</td><td>기록원 화면 '전광판' 칸에서 한쪽만 <span class="btn">좌우 바꾸기</span></td></tr>
-          <tr><td>규칙을 잘못 골랐음</td><td>시작 전이면 기록원 <span class="btn">경기 정보…</span>나 관리자 <span class="btn">고치기</span>에서 바꿉니다. 시작한 뒤에는 바꿀 수 없습니다</td></tr>
+          <tr><td>규칙을 잘못 골랐음</td><td>시작 전이면 기록원 <span class="btn">경기 정보</span>나 관리자 <span class="btn">고치기</span>에서 바꿉니다. 시작한 뒤에는 바꿀 수 없습니다</td></tr>
           <tr><td>결과를 잘못 확정함</td><td>다음 경기를 불러오기 전: 기록원 <span class="btn">되돌리기</span>. 그 뒤: 관리자 <span class="btn">결과 고치기</span>(사유 필수)</td></tr>
           <tr><td>다음 단계 경기의 선수가 비어 있음</td><td>관리자 '경기' 탭 또는 기록원 대기 목록의 <span class="btn">고치기</span>로 이름을 채웁니다</td></tr>
           <tr><td>관리자를 더 넣고 싶음</td><td>시스템 담당자에게 요청합니다</td></tr>

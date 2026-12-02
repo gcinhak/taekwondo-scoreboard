@@ -196,7 +196,7 @@ test('E 기록원 화면은 한 화면에 맞고(문서 스크롤 없음), 다�
 
   // 오른쪽 칸을 내려 둔 채 설정을 바꾸면(서버 보기 → 다시 그림) 스크롤 자리와 펼침이 그대로다
   await op.locator('.col-right').evaluate((n) => { n.scrollTop = 120; });
-  await op.getByRole('button', { name: '부심 설정…' }).click();
+  await op.getByRole('button', { name: '부심 설정' }).click();
   const dialog = op.getByRole('dialog');
   await dialog.locator('select').first().selectOption('2');
   await dialog.locator('select').nth(1).selectOption('2');
@@ -209,7 +209,7 @@ test('E 기록원 화면은 한 화면에 맞고(문서 스크롤 없음), 다�
   // F-59 기록원 직접 입력 — 부심 설정 왼쪽의 켜고 끄는 단추. 누르면 안내와 함께 다시 묻고, '예'일 때만 바뀐다
   const solo = op.locator('.top-bar').getByRole('button', { name: '기록원 직접 입력' });
   const buttons = await op.locator('.top-bar button').allTextContents();
-  expect(buttons.indexOf('부심 설정…') - buttons.findIndex((t) => t.startsWith('기록원 직접 입력'))).toBe(1);
+  expect(buttons.indexOf('부심 설정') - buttons.findIndex((t) => t.startsWith('기록원 직접 입력'))).toBe(1);
   await expect(solo).toHaveAttribute('aria-pressed', 'false');
   await solo.click();
   await expect(dialog.getByRole('heading', { name: '기록원 직접 입력을 켤까요?' })).toBeVisible();
@@ -235,13 +235,13 @@ test('E C-134 F-67 노트북 한 대 운영 — 머리 줄 토글을 켜면 기�
   await op.getByRole('button', { name: `제${matches[0].number}경기 불러오기` }).click();
   await expect(op.locator('.top-bar .match')).toContainText(`제${matches[0].number}경기`);
 
-  // 머리 줄: [노트북 한 대 운영] [기록원 직접 입력] [부심 설정…] — 둘 다 켜고 끄는 단추
+  // 머리 줄: [노트북 한 대 운영] [기록원 직접 입력] [부심 설정] — 둘 다 켜고 끄는 단추
   const top = op.locator('.top-bar');
   const laptop = top.getByRole('button', { name: '노트북 한 대 운영' });
   const solo = top.getByRole('button', { name: '기록원 직접 입력' });
   const labels = await top.locator('button').allTextContents();
   const at = (text) => labels.findIndex((t) => t.startsWith(text));
-  expect([at('노트북 한 대 운영'), at('기록원 직접 입력')]).toEqual([at('부심 설정…') - 2, at('부심 설정…') - 1]);
+  expect([at('노트북 한 대 운영'), at('기록원 직접 입력')]).toEqual([at('부심 설정') - 2, at('부심 설정') - 1]);
   await expect(laptop).toHaveAttribute('aria-pressed', 'false');
   await expect(solo).toHaveAttribute('aria-pressed', 'false');
 

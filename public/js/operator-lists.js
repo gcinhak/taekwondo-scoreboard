@@ -186,7 +186,7 @@ export function queuePanel({ view, onLoad, onEdit, onExtra, moreOpen = false, on
     ]),
   ]));
   return el('section', { className: 'panel queue-panel', attrs: { 'aria-label': '대기 목록' } }, [
-    el('div', { className: 'row between' }, [el('h2', { text: '다음 경기' }), button('번외 경기…', onExtra)]),
+    el('div', { className: 'row between' }, [el('h2', { text: '다음 경기' }), button('번외 경기', onExtra)]),
     ...(busy ? [el('p', { className: 'hint', text: '진행 중인 경기를 확정한 뒤 불러올 수 있습니다.' })] : []),
     items.length ? el('ol', {}, items.slice(0, QUEUE_SHOWN)) : el('p', { className: 'hint', text: '남은 경기가 없습니다.' }),
     ...(items.length > QUEUE_SHOWN ? [moreQueue(items.slice(QUEUE_SHOWN), moreOpen, onToggleMore)] : []),
