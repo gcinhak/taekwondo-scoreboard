@@ -204,7 +204,7 @@ async function runCourt(browser, court) {
   await shot(op, 'o07-final');
   await op.setViewportSize(VIEWPORT.operator);
   // 노트북 한 대 운영(F-67) — 안내 창만 찍고 닫는다(TV 창은 열지 않는다)
-  await op.getByRole('button', { name: '노트북 한 대로 운영…' }).click();
+  await op.locator('.top-bar').getByRole('button', { name: '노트북 한 대 운영' }).click();
   await op.getByRole('heading', { name: '노트북 한 대로 운영할까요?' }).waitFor();
   await shot(op, 'o08-laptop');
   await op.getByRole('button', { name: '아니요' }).click();

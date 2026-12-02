@@ -227,15 +227,24 @@ test('E 기록원 화면은 한 화면에 맞고(문서 스크롤 없음), 다�
   expect(errors).toEqual([]);
 });
 
-test('E C-134 F-67 노트북 한 대 운영 — 켜면 TV 전광판 창이 기록원 권한으로 열리고, 기록원 직접 입력으로 진행한다', async ({ browser }) => {
+test('E C-134 F-67 노트북 한 대 운영 — 머리 줄 토글을 켜면 기록원 직접 입력도 함께 켜지고, TV 전광판 창이 기록원 권한으로 열린다', async ({ browser }) => {
   const errors = [];
   const { court, matches } = await createTournament([{ chungName: '합성 청', hongName: '합성 홍' }, { chungName: '합성 청둘', hongName: '합성 홍둘' }]);
   const op = await openOperator(browser, court, errors, '기록원');
   await op.getByRole('button', { name: `제${matches[0].number}경기 불러오기` }).click();
   await expect(op.locator('.top-bar .match')).toContainText(`제${matches[0].number}경기`);
 
-  const boards = op.getByRole('region', { name: '전광판' });
-  await boards.getByRole('button', { name: '노트북 한 대로 운영…' }).click();
+  // 머리 줄: [노트북 한 대 운영] [기록원 직접 입력] [부심 설정…] — 둘 다 켜고 끄는 단추
+  const top = op.locator('.top-bar');
+  const laptop = top.getByRole('button', { name: '노트북 한 대 운영' });
+  const solo = top.getByRole('button', { name: '기록원 직접 입력' });
+  const labels = await top.locator('button').allTextContents();
+  const at = (text) => labels.findIndex((t) => t.startsWith(text));
+  expect([at('노트북 한 대 운영'), at('기록원 직접 입력')]).toEqual([at('부심 설정…') - 2, at('부심 설정…') - 1]);
+  await expect(laptop).toHaveAttribute('aria-pressed', 'false');
+  await expect(solo).toHaveAttribute('aria-pressed', 'false');
+
+  await laptop.click();
   const dialog = op.getByRole('dialog');
   await expect(dialog.getByRole('heading', { name: '노트북 한 대로 운영할까요?' })).toBeVisible();
   await expect(dialog).toContainText('확장 화면');
@@ -244,21 +253,25 @@ test('E C-134 F-67 노트북 한 대 운영 — 켜면 TV 전광판 창이 기�
   const tv = await opened;
   tv.on('pageerror', (err) => errors.push(`TV: ${err.message}`));
   await expect(tv).toHaveURL(new RegExp(`/op/${court.code}/board$`));   // 전광판 링크 없이 기록원 권한으로
+  await expect(laptop).toHaveAttribute('aria-pressed', 'true');
+  await expect(solo).toHaveAttribute('aria-pressed', 'true');          // 함께 켜진다
   await tv.getByRole('button', { name: '시작' }).click();
-  await expect(boards.locator('.board-row')).toHaveCount(1);
+  const boards = op.getByRole('region', { name: '전광판' });
   await expect(boards.locator('.board-row')).toContainText('소리 켜짐');
-  await expect(boards).toContainText('노트북 한 대 운영 중');
-  await expect(op.locator('.top-bar').getByRole('button', { name: '기록원 직접 입력' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(boards.getByRole('button', { name: 'TV 전광판 창 열기' })).toBeVisible();
 
-  // 부심 없이 시작하고 직접 득점이 TV 전광판에 나온다
+  // 부심 없이 시작하고 직접 득점이 TV 전광판에 나온다. 시계가 가는 동안은 토글을 바꿀 수 없다
   await op.locator('body').press('Space');
+  await expect(laptop).toBeDisabled();
   await op.getByRole('button', { name: '청 직접 몸통', exact: true }).click();
   await expect(tv.locator('.side.chung .score')).toHaveText('2');
+  await op.locator('body').press('Space');
 
-  // 끝내기 — 다시 묻고, 끄면 시작 단추로 돌아온다
-  await boards.getByRole('button', { name: '한 대 운영 끝내기…' }).click();
+  // 끄기 — 다시 묻고, 끄면 토글이 꺼지고 TV 창 단추도 사라진다
+  await laptop.click();
   await expect(dialog.getByRole('heading', { name: '노트북 한 대 운영을 끝낼까요?' })).toBeVisible();
   await dialog.getByRole('button', { name: '예' }).click();
-  await expect(boards.getByRole('button', { name: '노트북 한 대로 운영…' })).toBeVisible();
+  await expect(laptop).toHaveAttribute('aria-pressed', 'false');
+  await expect(boards.getByRole('button', { name: 'TV 전광판 창 열기' })).toHaveCount(0);
   expect(errors).toEqual([]);
 });

@@ -123,25 +123,20 @@ export function diagPanel({ diag, open, onToggle }) {
   return details;
 }
 
+/** 노트북 한 대 운영 중(F-67 — 켜고 끄기는 머리 줄 토글)에는 닫힌 TV 전광판 창을 다시 여는 단추. */
+function laptopBlock({ oneDevice, onOpenBoard }) {
+  if (!oneDevice) return [];
+  return [el('div', { className: 'laptop on' }, [
+    el('p', {}, [el('strong', { text: '노트북 한 대 운영 중' }), el('span', { className: 'hint', text: ' — 전광판은 TV 창. 닫았으면 다시 엽니다.' })]),
+    button('TV 전광판 창 열기', onOpenBoard),
+  ])];
+}
+
 /**
  * 전광판 관리(F-66, F-26) — 연결·소리·방향, 좌우 바꾸기, 버저 시험. 끊겨서 사라진 전광판은 목록에서 지울 수 있다.
  * @param {{ boards: object[], onFlip: (b:object) => void, onBuzz: (b:object) => void, onForget: (b:object) => void }} p
  */
-/** 노트북 한 대 운영(F-67) — 꺼져 있으면 켜는 단추, 켜져 있으면 상태와 전광판 창 다시 열기·끝내기. */
-function laptopBlock({ oneDevice, onLaptop, onOpenBoard }) {
-  if (!oneDevice) {
-    return el('div', { className: 'laptop' }, [
-      el('p', { className: 'hint', text: 'TV 를 이 노트북의 확장 화면으로 연결하면 노트북 한 대로 기록원 화면과 전광판을 함께 씁니다.' }),
-      button('노트북 한 대로 운영…', onLaptop),
-    ]);
-  }
-  return el('div', { className: 'laptop on' }, [
-    el('p', {}, [el('strong', { text: '노트북 한 대 운영 중' }), el('span', { className: 'hint', text: ' — 경기는 기록원 직접 입력, 전광판은 TV 창' })]),
-    el('div', { className: 'row' }, [button('TV 전광판 창 열기', onOpenBoard), button('한 대 운영 끝내기…', onLaptop)]),
-  ]);
-}
-
-export function boardsPanel({ boards, onFlip, onBuzz, onForget, oneDevice = false, onLaptop, onOpenBoard }) {
+export function boardsPanel({ boards, onFlip, onBuzz, onForget, oneDevice = false, onOpenBoard }) {
   const rows = boards.map((b) => {
     const name = boardName(b.id);
     const actions = b.gone
@@ -159,7 +154,7 @@ export function boardsPanel({ boards, onFlip, onBuzz, onForget, oneDevice = fals
   return el('section', { className: 'panel boards-panel', attrs: { 'aria-label': '전광판' } }, [
     el('h2', { text: '전광판' }),
     rows.length ? el('ul', {}, rows) : el('p', { className: 'hint', text: '연결된 전광판이 없습니다. 전광판 주소를 화면 기기에서 여세요.' }),
-    laptopBlock({ oneDevice, onLaptop, onOpenBoard }),
+    ...laptopBlock({ oneDevice, onOpenBoard }),
   ]);
 }
 

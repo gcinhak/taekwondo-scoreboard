@@ -135,12 +135,22 @@ function toggleLaptop(view) {
 }
 
 /** 기록원 직접 입력(F-59) — 켜고 끄는 단추(aria-pressed). 누르면 한 번 더 묻는다. 부심 설정과 같이 시계가 멈춘 동안에만. */
-function soloToggle(view) {
-  const on = Boolean(view?.settings?.solo);
-  const node = button('기록원 직접 입력', () => soloDialog({ on, act }), { className: `toggle${on ? ' on' : ''}`, disabled: !view?.match || view.running });
+/** 머리 줄의 켜고 끄는 단추 — 스위치 모양, 상태는 aria-pressed. */
+function toggleButton(label, on, onClick, disabled) {
+  const node = button(label, onClick, { className: `toggle${on ? ' on' : ''}`, disabled });
   node.setAttribute('aria-pressed', String(on));
   node.prepend(el('span', { className: 'switch', attrs: { 'aria-hidden': 'true' } }));
   return node;
+}
+
+function soloToggle(view) {
+  const on = Boolean(view?.settings?.solo);
+  return toggleButton('기록원 직접 입력', on, () => soloDialog({ on, act }), !view?.match || view.running);
+}
+
+/** 노트북 한 대 운영(F-67) — 켜면 기록원 직접 입력도 함께 켜지므로 같은 때(시계가 멈춘 동안)에만 바꾼다. 경기를 불러오기 전에도 켤 수 있다. */
+function laptopToggle(view) {
+  return toggleButton('노트북 한 대 운영', view?.oneDevice === true, () => toggleLaptop(view), !view || view.running);
 }
 
 function header(view) {
@@ -154,6 +164,7 @@ function header(view) {
     button('경기 정보…', () => matchInfoDialog({ match: m, presets: view.presets ?? [], act }), {
       disabled: !m || view.phase !== 'ready' || state.events.length > 0,
     }),
+    laptopToggle(view),
     soloToggle(view),
     button('부심 설정…', () => settingsDialog({ settings: view.settings, act }), { disabled: !view?.match || view.running }),
     button('이 기기에서 나가기', leave, { className: 'danger' }),
@@ -236,8 +247,7 @@ function render() {
           moreOpen: state.queueOpen, onToggleMore: (open) => { state.queueOpen = open; },
         }),
         boardsPanel({
-          boards: boardsNow(), oneDevice: view.oneDevice === true,
-          onLaptop: () => toggleLaptop(view), onOpenBoard: () => openBoardWindow(),
+          boards: boardsNow(), oneDevice: view.oneDevice === true, onOpenBoard: () => openBoardWindow(),
           onFlip: (b) => act({ type: 'board-flip', board: b.id, flipped: !b.flipped }),
           onBuzz: (b) => act({ type: 'board-buzz', board: b.id }),
           onForget: (b) => { state.seenBoards = Object.fromEntries(Object.entries(state.seenBoards).filter(([id]) => id !== b.id)); render(); },
