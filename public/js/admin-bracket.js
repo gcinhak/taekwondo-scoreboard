@@ -7,7 +7,7 @@ import { playerLabel } from '/shared/admin-view.js';
 import { resultName } from '/shared/export.js';
 import { bracketsOf } from '/shared/bracket-view.js';
 import { button, el } from './dom.js';
-import { call, errorText, notify } from './admin-ui.js';
+import { call, errorText, notify, withFullName } from './admin-ui.js';
 
 const CARD_W = 232;
 const CARD_H = 84;
@@ -40,9 +40,9 @@ function slotLine(node, slot, { asButton, picked, onPick, busy = false }) {
   const wait = node.waits[slot];
   const won = winnerOf(m);
   const state = won ? (won === slot ? ' won' : ' lost') : '';
-  const shownName = playerLabel(name, team);   // '이름(소속)', 길면 '..' — 마우스를 올리면 전체(title)
+  const shownName = playerLabel(name, team);   // '이름(소속)', 길면 이름만 '..' — 마우스를 올리면 전체(말풍선)
   const label = name
-    ? [el('span', { className: 'who', text: shownName.shown, attrs: shownName.full !== shownName.shown ? { title: shownName.full } : {} })]
+    ? [withFullName(el('span', { className: 'who', text: shownName.shown }), shownName.full, shownName.shown)]
     : [el('span', { className: 'who waiting', text: wait ? `${wait.number} ${wait.who} 기다림` : '비어 있음' })];
   const children = [el('span', { className: 'side', text: SIDE_NAME[slot] }), ...label, ...(won === slot ? [el('span', { className: 'mark', text: '✓', attrs: { 'aria-label': '승' } })] : [])];
   if (!asButton) return el('span', { className: `slot ${slot}${state}${name ? '' : ' vacant'}` }, children);

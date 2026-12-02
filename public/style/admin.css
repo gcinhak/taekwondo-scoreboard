@@ -374,3 +374,7 @@ label.inline select { width: auto; }
   .bracket-board { grid-template-columns: minmax(0, 1fr); }
   .bracket-index { position: static; max-height: none; }
 }
+
+/* 줄여 보인 선수 이름의 전체(installNameTip) — 커서 오른쪽 위에 바로, 브라우저 기본 말풍선의 약 2배 크기 */
+.name-tip { position: fixed; z-index: 1000; max-width: min(40rem, 90vw); padding: 0.45rem 0.85rem; border-radius: 8px; background: var(--ink); color: #fff; font-size: 1.5rem; font-weight: 600; line-height: 1.3; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; box-shadow: 0 6px 20px rgba(16, 20, 28, 0.25); pointer-events: none; }
+.name-tip[hidden] { display: none; }

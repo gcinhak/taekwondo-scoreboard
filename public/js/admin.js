@@ -3,7 +3,7 @@
 import { $, button, el, replace } from './dom.js';
 import { detailView } from './admin-detail.js';
 import { listView } from './admin-list.js';
-import { SESSION_ENDED, call, errorText } from './admin-ui.js';
+import { SESSION_ENDED, call, errorText, installNameTip } from './admin-ui.js';
 
 const app = $('app');
 const who = $('who');
@@ -106,6 +106,7 @@ async function boot() {
 }
 
 window.addEventListener('hashchange', route);
+installNameTip();   // 줄여 보인 선수 이름의 전체를 커서 옆에 바로
 window.addEventListener('beforeunload', (e) => { if (sheetOpen()) e.preventDefault(); });
 window.addEventListener(SESSION_ENDED, () => { if (email) showLogin('로그인이 끝났습니다. 다시 로그인하십시오.'); });
 boot();

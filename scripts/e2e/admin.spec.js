@@ -162,7 +162,18 @@ test('F-03 경기 목록 양식 — 쓸 수 있는 규칙·코트가 # 줄로 �
   await admin.reload();
   const long = admin.locator('td.chung-cell').filter({ hasText: '..' });
   await expect(long).toHaveText('합성 아..(가상고등학교)');   // 12자 넘으면 이름만 .. 으로(괄호 안 소속은 그대로)
-  await expect(long).toHaveAttribute('title', '합성 아주긴이름선수(가상고등학교)');   // 마우스를 올리면 전체
+  await expect(long).not.toHaveAttribute('title', /.*/);   // 브라우저 기본 말풍선(늦게 뜨고 작다)은 쓰지 않는다
+  const box = await long.boundingBox();
+  const at = { x: box.x + 20, y: box.y + box.height / 2 };
+  await admin.mouse.move(at.x, at.y);
+  const tip = admin.locator('.name-tip');
+  await expect(tip).toHaveText('합성 아주긴이름선수(가상고등학교)', { timeout: 300 });   // 올리자마자 전체 이름
+  const tipBox = await tip.boundingBox();
+  expect(tipBox.x).toBeGreaterThan(at.x);                  // 커서 오른쪽
+  expect(tipBox.y + tipBox.height).toBeLessThan(at.y);     // 커서 위
+  expect(Number.parseFloat(await tip.evaluate((n) => getComputedStyle(n).fontSize))).toBeGreaterThanOrEqual(22);   // 기본 말풍선의 약 2배
+  await admin.mouse.move(5, 5);
+  await expect(tip).toBeHidden();
   const presetId = (await adminApi('GET', `/api/admin/tournaments/${tournament.id}`)).presets.find((p) => p.name === '합성 중등부').id;
   expect((await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`)).matches.find((m) => m.number === '501').presetId).toBe(presetId);
   expect(errors).toEqual([]);
@@ -184,7 +195,7 @@ test('C-135 F-03 엑셀(.xlsx) 경기 목록 — 엑셀에서 저장한 파일�
   await expect(admin.locator('.import-preview')).toContainText('오류 없음 — 2경기를 넣을 수 있습니다.');
   await admin.getByRole('button', { name: '2경기 넣기' }).click();
   await expect(admin.getByRole('button', { name: '제601경기 고치기' })).toBeVisible();
-  await expect(admin.locator('td.chung-cell[title="합성선수 엑셀청(가상중)"]')).toHaveText('합성선수 엑셀..(가상중)');   // 12자를 넘어 이름만 줄임, 전체는 title
+  await expect(admin.locator('td.chung-cell[data-full="합성선수 엑셀청(가상중)"]')).toHaveText('합성선수 엑셀..(가상중)');   // 12자를 넘어 이름만 줄임, 전체는 말풍선
 
   await pick.setInputFiles({ name: '명단.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]) });
   await expect(admin.locator('details.import [role="alert"]')).toContainText('옛 엑셀 형식(.xls)은 읽지 못합니다');

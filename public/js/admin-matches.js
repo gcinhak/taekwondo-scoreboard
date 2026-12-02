@@ -8,7 +8,7 @@ import { bracketBoard } from './admin-bracket.js';
 import { drawPanel } from './admin-draw.js';
 import { importPanel } from './admin-import.js';
 import { resultForm } from './admin-result.js';
-import { action, call, field, input, notify, openForm, select } from './admin-ui.js';
+import { action, call, field, input, notify, openForm, select, withFullName } from './admin-ui.js';
 
 const enc = encodeURIComponent;
 const NUMBER_MAX = 12;
@@ -63,10 +63,10 @@ async function move(ctx, pressed, pendingIds, index, delta, courtId) {
   }
 }
 
-/** 청·홍 칸 — '이름(소속)', 길면 '..'으로 줄이고 마우스를 올리면 전체(title). 비었으면 (미정). */
+/** 청·홍 칸 — '이름(소속)', 길면 이름만 '..'으로 줄이고 마우스를 올리면 전체(말풍선 — installNameTip). 비었으면 (미정). */
 function playerCell(className, name, team) {
   const { full, shown } = playerLabel(name, team);
-  return el('td', { className, text: shown || '(미정)', attrs: full && full !== shown ? { title: full } : {} });
+  return withFullName(el('td', { className, text: shown || '(미정)' }), full, shown);
 }
 
 // 규칙 열은 두지 않는다(2026-12-02 사용자 요청 — 경기마다 규칙은 [고치기] 창에서 보고 바꾼다)

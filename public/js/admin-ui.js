@@ -123,3 +123,43 @@ export function action(label, run, { then, className = '', ariaLabel, disabled =
   }, { className, ariaLabel, disabled });
   return node;
 }
+
+const TIP_GAP = 12;   // 커서와 말풍선 사이(px)
+
+/**
+ * 줄여 보인 선수 이름의 전체를 커서 오른쪽 위에 바로 띄우는 말풍선(2026-12-02 사용자 요청 — 브라우저 기본 title 은 늦게 뜨고 작다).
+ * data-full 이 붙은 요소에 마우스를 올리면 뜨고 커서를 따라가며, 화면 가장자리에서는 안쪽으로 비킨다. 관리 화면에서 한 번만 설치한다.
+ */
+export function installNameTip() {
+  const tip = el('div', { className: 'name-tip', attrs: { 'aria-hidden': 'true' } });
+  tip.hidden = true;
+  document.body.append(tip);
+  let target = null;
+  const place = (x, y) => {
+    const { width, height } = tip.getBoundingClientRect();
+    const left = Math.min(x + TIP_GAP, window.innerWidth - width - 4);
+    const above = y - TIP_GAP - height;
+    tip.style.left = `${Math.max(4, left)}px`;
+    tip.style.top = `${above >= 4 ? above : y + TIP_GAP * 2}px`;   // 위가 모자라면 커서 아래
+  };
+  document.addEventListener('pointerover', (e) => {
+    const found = e.target instanceof Element ? e.target.closest('[data-full]') : null;
+    if (found === target) return;
+    target = found;
+    tip.hidden = !found;
+    if (found) { tip.textContent = found.dataset.full; place(e.clientX, e.clientY); }
+  });
+  document.addEventListener('pointermove', (e) => { if (target) place(e.clientX, e.clientY); });
+  const hide = () => { target = null; tip.hidden = true; };
+  document.addEventListener('pointerout', (e) => { if (target && !(e.relatedTarget instanceof Node && target.contains(e.relatedTarget))) hide(); });
+  window.addEventListener('scroll', hide, { passive: true });
+}
+
+/** 줄여 보인 이름이면 전체를 말풍선(data-full)과 화면 읽기 이름(aria-label)으로 단다. 줄이지 않았으면 아무것도 달지 않는다. */
+export function withFullName(node, full, shown) {
+  if (full && full !== shown) {
+    node.dataset.full = full;
+    node.setAttribute('aria-label', full);
+  }
+  return node;
+}
