@@ -4,6 +4,7 @@
 import { matchStatusLabel, moveItem } from '/shared/admin-view.js';
 import { TEXT_MAX } from '/shared/match-list.js';
 import { button, el } from './dom.js';
+import { bracketBoard } from './admin-bracket.js';
 import { drawPanel } from './admin-draw.js';
 import { importPanel } from './admin-import.js';
 import { resultForm } from './admin-result.js';
@@ -102,13 +103,37 @@ function courtSection(ctx, court, matches, presetNames) {
   ]);
 }
 
+const VIEW_KEY = 'tkd:matches-view';
+const VIEWS = Object.freeze([['list', '목록'], ['bracket', '대진표']]);
+const savedView = () => { try { return sessionStorage.getItem(VIEW_KEY) === 'bracket' ? 'bracket' : 'list'; } catch { return 'list'; } };
+const saveView = (view) => { try { sessionStorage.setItem(VIEW_KEY, view); } catch { /* 저장이 막힌 브라우저 — 이번 화면만 */ } };
+
+/** [목록 | 대진표] — 누른 쪽이 aria-pressed. 고른 보기는 탭 세션에 기억한다(다시 읽어도 같은 보기). */
+function viewSwitch(current, choose) {
+  return el('div', { className: 'segmented', attrs: { role: 'group', 'aria-label': '경기 보기' } }, VIEWS.map(([key, label]) => {
+    const b = button(label, () => choose(key));
+    b.setAttribute('aria-pressed', String(key === current));
+    return b;
+  }));
+}
+
 /** @param {{ detail: { courts: object[], presets: object[] }, id: string, closed: boolean }} ctx */
 export async function matchesTab(ctx) {
   const { matches } = await call('GET', `/api/admin/tournaments/${enc(ctx.id)}/matches`);
   const presetNames = new Map(ctx.detail.presets.map((p) => [p.id, p.name]));
-  return el('div', {}, [
-    el('div', { className: 'row' }, [button('경기 추가', () => matchForm(ctx), { className: 'primary', disabled: ctx.closed })]),
-    ...(ctx.closed ? [] : [importPanel(ctx), drawPanel(ctx, matches)]),
-    ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches, presetNames)),
-  ]);
+  const root = el('div', { className: 'matches-tab' });
+  const actions = { edit: (m) => matchForm(ctx, m), result: (m) => resultForm(ctx, m) };
+  const show = (view, fromSwitch = false) => {
+    saveView(view);
+    const body = view === 'bracket'
+      ? [bracketBoard(ctx, matches, actions)]
+      : [...(ctx.closed ? [] : [importPanel(ctx), drawPanel(ctx, matches)]), ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches, presetNames))];
+    root.replaceChildren(
+      el('div', { className: 'row between matches-toolbar' }, [button('경기 추가', () => matchForm(ctx), { className: 'primary', disabled: ctx.closed }), viewSwitch(view, (v) => show(v, true))]),
+      ...body,
+    );
+    if (fromSwitch) root.querySelector('.segmented [aria-pressed="true"]')?.focus();   // 다시 그려도 누른 단추에 초점
+  };
+  show(savedView());
+  return root;
 }

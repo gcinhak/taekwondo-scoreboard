@@ -8,6 +8,8 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { chromium } from '@playwright/test';
+import { makeDraw, parseRoster } from '../../public/shared/bracket.js';
+import { parseCsv } from '../../public/shared/csv.js';
 import { signSession } from '../../src/lib/session.js';
 
 const { values: opts } = parseArgs({ options: { base: { type: 'string', default: 'http://localhost:8787' } } });
@@ -245,11 +247,44 @@ async function adminAfter(admin, tournament) {
   await shot(admin, 'a12-manage', { fullPage: true });
 }
 
+/**
+ * 대진표 보기(F-09, C-144) — 앞 장면의 대회는 그대로 두고, 따로 만든 합성 대회에 예시 명단의 대진을 넣고 8강 두 경기에 결과를 넣어
+ * (승자 표시·자동 진출) 경기 탭의 대진표를 찍은 뒤 그 대회를 지운다.
+ */
+async function bracketShot(admin) {
+  const cookie = `__Host-tkd_session=${await sessionValue()}`;
+  const api = async (method, path, body) => {
+    const res = await fetch(BASE + path, { method, headers: { cookie, 'content-type': 'application/json' }, body: body && JSON.stringify(body) });
+    const data = await res.json();
+    if (!res.ok) throw new Error(`${method} ${path} → ${res.status}`);
+    return data;
+  };
+  const name = `${TOURNAMENT} 대진표`;
+  const made = await api('POST', '/api/admin/tournaments', { name, startsOn: '2099-11-07', endsOn: '2099-11-07', courts: ['1코트', '2코트'] });
+  try {
+    const courts = made.courts.map((c) => ({ id: c.id, name: c.name, position: c.position }));
+    const { players } = parseRoster(parseCsv(readFileSync(new URL('2026-1-TEST-roster.csv', OUT), 'utf8').replace(/^\uFEFF/, '')));
+    const draw = makeDraw(players, { classes: 2, courts, rand: () => 0.31, events: { individual: true, team: true } });
+    await api('POST', `/api/admin/tournaments/${made.tournament.id}/matches/draw`, { matches: draw.matches.map((m) => ({ ...m, presetId: null })) });
+    const { matches } = await api('GET', `/api/admin/tournaments/${made.tournament.id}/matches`);
+    const first = matches.filter((m) => m.division.startsWith('9학년 남자 -') && m.division.endsWith('8강'));
+    for (const [i, m] of first.entries()) await api('PUT', `/api/admin/matches/${m.id}/result`, { resultType: 'PTF', winner: i % 2 ? 'hong' : 'chung', reason: '합성 사유', rounds: [] });
+    await admin.goto(`${BASE}/admin#/t/${made.tournament.id}/matches`);
+    await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '대진표' }).click();
+    await admin.locator('.bracket-board').waitFor();
+    await shot(admin.locator('.bracket-board'), 'a09-bracket');
+    await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '목록' }).click();   // 보기는 탭 세션에 남는다 — 목록으로 되돌려 둔다
+  } finally {
+    await api('DELETE', `/api/admin/tournaments/${made.tournament.id}`, { confirmName: name });
+  }
+}
+
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
   const { admin, tournament, court } = await adminSetup(browser);
   await runCourt(browser, court);
   await adminAfter(admin, tournament);
+  await bracketShot(admin);
   console.log(`끝 — 대회 '${TOURNAMENT}'(id ${tournament.id})는 로컬 D1 에 남겨 둔다.`);
 } finally {
   await browser.close();

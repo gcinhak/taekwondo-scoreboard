@@ -29,6 +29,9 @@ const matchView = (r) => ({
   chungName: r.chung_name, chungTeam: r.chung_team, hongName: r.hong_name, hongTeam: r.hong_team,
   presetId: r.preset_id, status: r.status, extra: r.extra === 1, manual: r.manual === 1,
   result: r.status === 'done' ? resultSummary(r.result) : null,
+  // 다음 경기 연결(F-09) — 관리 화면의 대진표 보기가 그린다(C-144)
+  next: r.next_match_id ? { id: r.next_match_id, slot: r.next_slot } : null,
+  loserNext: r.loser_next_id ? { id: r.loser_next_id, slot: r.loser_next_slot } : null,
 });
 
 /** 그 대회의 코트·프리셋·쓰인 경기 번호. 대회가 없으면 null. */
@@ -254,6 +257,46 @@ export async function addExtraMatch(db, { tournamentId, courtId, input, actor, n
     auditStatement(db, { tournamentId, actor, action: 'match.create', target: placed.id, detail: { extra: true }, now }),
   ]);
   return { id: placed.id };
+}
+
+const SWAP_FIELDS = Object.freeze(['name', 'team']);
+const isSeat = (v) => Boolean(v) && typeof v === 'object' && typeof v.matchId === 'string' && SLOT_NAMES.has(v.slot);
+
+/**
+ * 선수 자리 바꾸기(F-09, C-145) — 시작 전 경기의 두 칸(같은 경기의 청·홍도)의 이름·소속을 한 번에 맞바꾼다. 다음 경기 연결로 채워질 칸은
+ * 진출이 덮어쓰므로 거절한다. 두 경기가 모두 시작 전일 때만 쓰는 문 하나로 바꿔, 한쪽만 바뀌는 일이 없다. 없는 경기는 null.
+ */
+export async function swapSlots(db, { a, b, actor, now }) {
+  if (!isSeat(a) || !isSeat(b) || (a.matchId === b.matchId && a.slot === b.slot)) throw new HttpError('invalid', '바꿀 두 자리를 확인해 주십시오.');
+  const ids = [...new Set([a.matchId, b.matchId])];
+  const { results } = await db.prepare(`SELECT * FROM matches WHERE id IN (${ids.map(() => '?').join(', ')})`).bind(...ids).all();
+  const rowOf = new Map(results.map((r) => [r.id, r]));
+  if (ids.some((id) => !rowOf.has(id))) return null;
+  if (new Set(results.map((r) => r.tournament_id)).size !== 1) throw new HttpError('invalid', '같은 대회의 경기끼리만 바꿀 수 있습니다.');
+  if (results.some((r) => r.status !== 'pending')) throw new HttpError('conflict', NOT_PENDING);
+  const fed = await db.prepare(
+    `SELECT COUNT(*) AS n FROM matches WHERE (next_match_id = ? AND next_slot = ?) OR (loser_next_id = ? AND loser_next_slot = ?)
+       OR (next_match_id = ? AND next_slot = ?) OR (loser_next_id = ? AND loser_next_slot = ?)`,
+  ).bind(a.matchId, a.slot, a.matchId, a.slot, b.matchId, b.slot, b.matchId, b.slot).first();
+  if (fed.n > 0) throw new HttpError('invalid', '앞 경기의 승자·패자가 들어올 칸은 바꿀 수 없습니다.');
+  const valueOf = (seat, field) => rowOf.get(seat.matchId)[`${seat.slot}_${field}`];
+  // 칸마다: 이 경기의 이 칸이 a 면 b 의 값, b 면 a 의 값, 아니면 그대로
+  const sets = ['chung', 'hong'].flatMap((slot) => SWAP_FIELDS.map((field) => [slot, field]));
+  const sql = sets.map(([slot, field]) => `${slot}_${field} = CASE WHEN id = ? AND ? = '${slot}' THEN ? WHEN id = ? AND ? = '${slot}' THEN ? ELSE ${slot}_${field} END`).join(', ');
+  const binds = sets.flatMap(([, field]) => [a.matchId, a.slot, valueOf(b, field), b.matchId, b.slot, valueOf(a, field)]);
+  // 두 경기가 모두 시작 전이고, 두 칸이 읽은 값 그대로일 때만(그 사이 다른 고치기를 옛 값으로 덮지 않게) — 칸 이름은 위에서 검사한 chung|hong
+  const unchanged = [a, b].map((seat) => `(SELECT COUNT(*) FROM matches WHERE id = ? AND ${seat.slot}_name IS ? AND ${seat.slot}_team IS ?) = 1`).join(' AND ');
+  const unchangedBinds = [a, b].flatMap((seat) => [seat.matchId, valueOf(seat, 'name'), valueOf(seat, 'team')]);
+  const [update] = await db.batch([
+    db.prepare(`UPDATE matches SET ${sql} WHERE id IN (?, ?) AND status = 'pending'
+      AND (SELECT COUNT(*) FROM matches WHERE id IN (?, ?) AND status = 'pending') = ? AND ${unchanged}`)
+      .bind(...binds, a.matchId, b.matchId, a.matchId, b.matchId, ids.length, ...unchangedBinds),
+    // 감사 기록 — 두 경기를 바꾸면 바뀐 줄이 2개라 auditIfChanged(정확히 1줄)를 쓰지 않는다
+    db.prepare('INSERT INTO audit (id, tournament_id, at, actor, action, target, detail) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0')
+      .bind(crypto.randomUUID(), results[0].tournament_id, now, actor, 'match.swap', a.matchId, JSON.stringify({ slot: a.slot, with: b.matchId, withSlot: b.slot })),
+  ]);
+  if (update.meta.changes !== ids.length) throw new HttpError('conflict', '그 사이 경기가 시작했거나 선수가 바뀌었습니다. 화면을 새로 고친 뒤 다시 하십시오.');
+  return { courtIds: results.map((r) => r.court_id) };
 }
 
 /** 시작 전 경기 지우기(C-61). 없으면 null, 시작했으면 409. */

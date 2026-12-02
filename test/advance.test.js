@@ -135,3 +135,58 @@ describe('리뷰 반영 — 명단 읽기', () => {
     expect(errors.map((e) => e.line)).toEqual([2, 3]);
   });
 });
+
+describe('C-144 경기 목록에 다음 경기 연결이 실린다(대진표 보기)', () => {
+  it('준결승은 결승(청·홍)과 3·4위전(패자)을 가리키고, 연결이 없는 경기는 null', async () => {
+    const { tournament, semis, final, third } = await drawn();
+    const { body } = await api('GET', `/api/admin/tournaments/${tournament.id}/matches`);
+    const byId = new Map(body.matches.map((m) => [m.id, m]));
+
+    expect(byId.get(semis[0].id)).toMatchObject({ next: { id: final.id, slot: 'chung' }, loserNext: { id: third.id, slot: 'chung' } });
+    expect(byId.get(final.id)).toMatchObject({ next: null, loserNext: null });
+  });
+});
+
+describe('C-145 선수 자리 바꾸기', () => {
+  const swap = (a, b) => api('POST', '/api/admin/matches/swap', { a, b });
+
+  it('두 경기의 칸을 한 번에 맞바꾸고, 같은 경기의 청·홍도 바꾼다', async () => {
+    const { semis } = await drawn();
+    const [s1, s2] = semis;
+
+    expect((await swap({ matchId: s1.id, slot: 'chung' }, { matchId: s2.id, slot: 'hong' })).status).toBe(200);
+    expect(await row(s1.id)).toMatchObject({ chung_name: s2.hong_name, chung_team: s2.hong_team, hong_name: s1.hong_name });
+    expect(await row(s2.id)).toMatchObject({ hong_name: s1.chung_name, hong_team: s1.chung_team, chung_name: s2.chung_name });
+
+    expect((await swap({ matchId: s2.id, slot: 'chung' }, { matchId: s2.id, slot: 'hong' })).status).toBe(200);
+    expect(await row(s2.id)).toMatchObject({ chung_name: s1.chung_name, hong_name: s2.chung_name });
+  });
+
+  it('다음 경기 연결로 채워질 칸·시작한 경기·같은 칸·다른 대회·잘못된 칸은 거절하고 아무것도 바꾸지 않는다', async () => {
+    const { semis, final } = await drawn();
+    const other = await drawn();
+    const [s1, s2] = semis;
+
+    const fed = await swap({ matchId: s1.id, slot: 'chung' }, { matchId: final.id, slot: 'chung' });
+    expect(fed.status).toBe(400);
+    expect(fed.body.error.message).toContain('앞 경기');
+    expect((await swap({ matchId: s1.id, slot: 'chung' }, { matchId: s1.id, slot: 'chung' })).status).toBe(400);
+    expect((await swap({ matchId: s1.id, slot: 'chung' }, { matchId: other.semis[0].id, slot: 'chung' })).status).toBe(400);
+    expect((await swap({ matchId: s1.id, slot: 'blue' }, { matchId: s2.id, slot: 'hong' })).status).toBe(400);
+    expect((await swap({ matchId: 'none', slot: 'chung' }, { matchId: s2.id, slot: 'hong' })).status).toBe(404);
+    await env.DB.prepare("UPDATE matches SET status = 'live' WHERE id = ?").bind(s2.id).run();
+    expect((await swap({ matchId: s1.id, slot: 'chung' }, { matchId: s2.id, slot: 'hong' })).status).toBe(409);
+
+    expect(await row(s1.id)).toMatchObject({ chung_name: s1.chung_name });
+    expect(await row(s2.id)).toMatchObject({ hong_name: s2.hong_name });
+  });
+  it('감사 기록에 상대 경기와 두 칸을 남긴다(선수 이름은 남기지 않는다)', async () => {
+    const { semis } = await drawn();
+    const [s1, s2] = semis;
+    await swap({ matchId: s1.id, slot: 'chung' }, { matchId: s2.id, slot: 'hong' });
+
+    const audit = await env.DB.prepare("SELECT target, detail FROM audit WHERE action = 'match.swap' AND target = ?").bind(s1.id).first();
+    expect(JSON.parse(audit.detail)).toEqual({ slot: 'chung', with: s2.id, withSlot: 'hong' });
+    expect(audit.detail).not.toContain('합성');
+  });
+});

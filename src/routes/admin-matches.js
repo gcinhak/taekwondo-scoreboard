@@ -49,6 +49,15 @@ async function addMatch({ request, env, actor, now, id }) {
   return json({ match }, 201);
 }
 
+/** 선수 자리 바꾸기(F-09, C-145) — 대진표 보기의 '선수 자리 바꾸기'. */
+async function swapSlots({ request, env, actor, now }) {
+  const { a, b } = await readJson(request, FORM_BODY_BYTES);
+  const result = await matches.swapSlots(env.DB, { a, b, actor, now });
+  if (!result) return fail('not_found');
+  await requeueCourts(env, result.courtIds);
+  return json({ ok: true });
+}
+
 async function updateMatch({ request, env, actor, now, id }) {
   const input = await readJson(request, FORM_BODY_BYTES);
   const result = await matches.updateMatch(env.DB, { matchId: id, input, actor, now });
@@ -78,6 +87,7 @@ export const MATCH_ROUTES = Object.freeze([
   ['POST', /^\/api\/admin\/tournaments\/([^/]+)\/matches$/, addMatch],
   ['POST', /^\/api\/admin\/tournaments\/([^/]+)\/matches\/import$/, importMatches],
   ['POST', /^\/api\/admin\/tournaments\/([^/]+)\/matches\/draw$/, insertDraw],
+  ['POST', /^\/api\/admin\/matches\/swap$/, swapSlots],
   ['PUT', /^\/api\/admin\/matches\/([^/]+)$/, updateMatch],
   ['DELETE', /^\/api\/admin\/matches\/([^/]+)$/, deleteMatch],
   ['POST', /^\/api\/admin\/courts\/([^/]+)\/order$/, reorderCourt],

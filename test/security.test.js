@@ -50,6 +50,7 @@ const adminRoutes = (f) => [
   ['POST', `/api/admin/tournaments/${f.tournament.id}/matches`, { courtId: f.c1.id }],
   ['POST', `/api/admin/tournaments/${f.tournament.id}/matches/import`, { rows: [], dryRun: false }],
   ['POST', `/api/admin/tournaments/${f.tournament.id}/matches/draw`, { matches: [] }],
+  ['POST', '/api/admin/matches/swap', { a: null, b: null }],
   ['PUT', `/api/admin/matches/${f.m1.id}`, { courtId: f.c1.id, chungName: '바뀐 이름' }],
   ['DELETE', `/api/admin/matches/${f.m1.id}`],
   ['POST', `/api/admin/courts/${f.c1.id}/order`, { matchIds: [f.m2.id, f.m1.id] }],

@@ -1,0 +1,66 @@
+// 대진표 보기 배치(public/shared/bracket-view.js) — PRD F-09, C-144. 경기 목록(matchView 모양)을 대진마다 열·세로 위치로. 합성 이름만.
+import { describe, expect, it } from 'vitest';
+import { makeDraw } from '../public/shared/bracket.js';
+import { bracketsOf } from '../public/shared/bracket-view.js';
+
+const COURTS = [{ id: 'c1', name: '1코트', position: 1 }, { id: 'c2', name: '2코트', position: 2 }];
+const people = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ name: `합성 선수${i + 1}`, grade: '9학년', sex: '남자', weight: 40 + i, team: '', ...extra }));
+const steady = () => 0.37;
+
+/** makeDraw 경기 → 관리 API 의 경기 목록 모양(id·number·status·next{id}). */
+function listed(draw) {
+  return draw.matches.map((m, i) => ({
+    id: m.key, number: String(101 + i), courtId: m.courtId, division: m.division, status: 'pending', result: null,
+    chungName: m.chungName, chungTeam: m.chungTeam, hongName: m.hongName, hongTeam: m.hongTeam,
+    next: m.next ? { id: m.next.key, slot: m.next.slot } : null, loserNext: m.loserNext ? { id: m.loserNext.key, slot: m.loserNext.slot } : null,
+  }));
+}
+const nodeOf = (b, round) => b.nodes.filter((n) => n.round === round);
+
+describe('C-144 대진표 배치', () => {
+  it('연결로 이어진 경기가 한 대진 — 이름은 회전을 뺀 부문, 연결 없는 경기는 빠진다', () => {
+    const draw = makeDraw([...people(8), ...people(4, { sex: '여자' })], { classes: 1, courts: COURTS, rand: steady });
+    const loose = { id: 'x', number: '999', courtId: 'c1', division: '합성 번외', status: 'pending', next: null, loserNext: null };
+
+    const brackets = bracketsOf([...listed(draw), loose]);
+
+    expect(brackets.map((b) => [b.title, b.nodes.length])).toEqual([['9학년 남자', 8], ['9학년 여자', 4]]);
+    expect(brackets[0]).toMatchObject({ courtId: draw.matches.find((m) => m.division.startsWith('9학년 남자')).courtId, done: 0, total: 8 });
+  });
+
+  it('8명 — 8강·준결승·결승이 0·1·2열, 경기는 들어오는 두 경기의 가운데, 3·4위전은 결승 열의 아래', () => {
+    const [b] = bracketsOf(listed(makeDraw(people(8), { classes: 1, courts: COURTS, rand: steady })));
+
+    expect(b.columns).toEqual(['8강', '준결승', '결승']);
+    expect(nodeOf(b, '8강').map((n) => [n.col, n.y])).toEqual([[0, 1], [0, 3], [0, 5], [0, 7]]);
+    expect(nodeOf(b, '준결승').map((n) => [n.col, n.y])).toEqual([[1, 2], [1, 6]]);
+    expect(nodeOf(b, '결승').map((n) => [n.col, n.y])).toEqual([[2, 4]]);
+    const [third] = nodeOf(b, '3·4위전');
+    expect(third.col).toBe(2);
+    expect(third.y).toBeGreaterThan(b.height - 2);
+    expect(b.edges).toHaveLength(6);   // 승자 연결만(패자 → 3·4위전은 칸 글로)
+  });
+
+  it('부전승 칸(들어오는 경기 없음)은 한 칸 높이 — 5명이면 8강 한 경기, 준결승 둘은 같은 열', () => {
+    const [b] = bracketsOf(listed(makeDraw(people(5), { classes: 1, courts: COURTS, rand: steady })));
+
+    expect(nodeOf(b, '8강')).toHaveLength(1);
+    expect(new Set(nodeOf(b, '준결승').map((n) => n.col))).toEqual(new Set([1]));
+    expect(nodeOf(b, '결승')[0].col).toBe(2);
+  });
+
+  it('칸마다 기다리는 경기 — 결승 청은 첫 준결승 승자, 3·4위전 홍은 둘째 준결승 패자', () => {
+    const [b] = bracketsOf(listed(makeDraw(people(4), { classes: 1, courts: COURTS, rand: steady })));
+    const [s1, s2] = nodeOf(b, '준결승').map((n) => n.match);
+
+    expect(nodeOf(b, '결승')[0].waits).toEqual({ chung: { number: s1.number, who: '승자' }, hong: { number: s2.number, who: '승자' } });
+    expect(nodeOf(b, '3·4위전')[0].waits.hong).toEqual({ number: s2.number, who: '패자' });
+  });
+
+  it('끝난 경기 수를 센다', () => {
+    const list = listed(makeDraw(people(4), { classes: 1, courts: COURTS, rand: steady }));
+    const done = list.map((m, i) => (i === 0 ? { ...m, status: 'done', result: { resultType: 'RSC', winner: 'chung' } } : m));
+
+    expect(bracketsOf(done)[0]).toMatchObject({ done: 1, total: 4 });
+  });
+});

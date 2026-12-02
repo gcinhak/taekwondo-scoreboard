@@ -1,0 +1,85 @@
+// 대진표 보기 배치(PRD F-09, C-144 — 2026-12-02 사용자 요청). 순수 모듈 — 관리 화면 경기 탭의 대진표가 쓴다.
+// 넣은 경기 목록(다음 경기 연결 next·loserNext 가 있는 경기)을 연결로 묶어 대진마다 나누고, 결승에서 거꾸로 따라가며 열(회전)과
+// 세로 위치(칸 단위)를 정한다. 칸은 들어오는 경기가 있으면 그 경기의 높이, 없으면(1회전·부전승으로 미리 채운 칸) 1칸. 경기는 들어오는
+// 두 칸의 가운데. 3·4위전은 결승 열 아래. 승자 연결만 선(edges)으로 그리고, 패자 연결은 칸 글('105 패자')로 보인다.
+
+const ROUND = /\s(결승|준결승|\d+강|3·4위전)$/;
+const SLOTS = Object.freeze(['chung', 'hong']);
+const THIRD_GAP = 3;   // 결승 대진 아래 3·4위전까지 칸 수
+
+const roundOf = (division) => ROUND.exec(division ?? '')?.[1] ?? '';
+const titleOf = (division) => (division ?? '').replace(ROUND, '');
+
+/** 연결로 이어진 경기 묶음들(목록 차례). */
+function components(linked) {
+  const parent = new Map(linked.map((m) => [m.id, m.id]));
+  const find = (id) => (parent.get(id) === id ? id : find(parent.get(id)));
+  const join = (a, b) => { if (parent.has(a) && parent.has(b)) parent.set(find(a), find(b)); };
+  for (const m of linked) { if (m.next) join(m.id, m.next.id); if (m.loserNext) join(m.id, m.loserNext.id); }
+  const groups = new Map();
+  for (const m of linked) groups.set(find(m.id), [...(groups.get(find(m.id)) ?? []), m]);
+  return [...groups.values()];
+}
+
+/** 한 대진의 배치. */
+function layout(members) {
+  const feeder = new Map();       // `${id}:${slot}` → 승자가 오는 경기
+  const loserFeeder = new Map();  // `${id}:${slot}` → 패자가 오는 경기
+  for (const m of members) {
+    if (m.next) feeder.set(`${m.next.id}:${m.next.slot}`, m);
+    if (m.loserNext) loserFeeder.set(`${m.loserNext.id}:${m.loserNext.slot}`, m);
+  }
+  const thirdIds = new Set(members.filter((m) => m.loserNext).map((m) => m.loserNext.id));
+  const root = members.find((m) => !m.next && !thirdIds.has(m.id));
+  if (!root) return null;
+  const sizes = new Map();
+  const size = (m) => {
+    if (!sizes.has(m.id)) sizes.set(m.id, SLOTS.reduce((n, s) => n + (feeder.has(`${m.id}:${s}`) ? size(feeder.get(`${m.id}:${s}`)) : 1), 0));
+    return sizes.get(m.id);
+  };
+  const placed = [];
+  const place = (m, top, dist) => {
+    let at = top;
+    const centers = SLOTS.map((s) => {
+      const f = feeder.get(`${m.id}:${s}`);
+      if (!f) { at += 1; return at - 0.5; }
+      const center = place(f, at, dist + 1);
+      at += size(f);
+      return center;
+    });
+    const y = (centers[0] + centers[1]) / 2;
+    placed.push({ match: m, dist, y });
+    return y;
+  };
+  place(root, 0, 0);
+  const depth = Math.max(...placed.map((p) => p.dist)) + 1;
+  const height = size(root);
+  const waitsOf = (m) => Object.fromEntries(SLOTS.flatMap((s) => {
+    const w = feeder.get(`${m.id}:${s}`);
+    const l = loserFeeder.get(`${m.id}:${s}`);
+    if (w) return [[s, { number: w.number, who: '승자' }]];
+    return l ? [[s, { number: l.number, who: '패자' }]] : [];
+  }));
+  const node = (m, col, y, kind) => ({ id: m.id, match: m, round: roundOf(m.division), col, y, kind, waits: waitsOf(m) });
+  const main = placed.map((p) => node(p.match, depth - 1 - p.dist, p.y, 'main'));
+  const thirds = members.filter((m) => thirdIds.has(m.id) && !placed.some((p) => p.match.id === m.id))
+    .map((m, i) => node(m, depth - 1, height + THIRD_GAP / 2 + i * THIRD_GAP, 'third'));
+  const nodes = [...main, ...thirds].sort((a, b) => a.col - b.col || a.y - b.y);
+  const columns = Array.from({ length: depth }, (_, c) => main.find((n) => n.col === c)?.round ?? '');
+  const edges = main.filter((n) => n.match.next).map((n) => ({ from: n.id, to: n.match.next.id, slot: n.match.next.slot }));
+  return { title: titleOf(root.division), root, nodes, columns, edges, height: height + (thirds.length ? THIRD_GAP * thirds.length : 0) };
+}
+
+/**
+ * 경기 목록 → 대진들. 연결이 없는 경기는 빠진다(목록 보기에서만 본다).
+ * @param {{id:string, number:string, courtId:string|null, division:string, status:string, next:{id:string, slot:string}|null, loserNext:object|null}[]} matches
+ * @returns {{ id:string, title:string, courtId:string|null, nodes:object[], columns:string[], edges:object[], height:number, done:number, total:number }[]}
+ */
+export function bracketsOf(matches) {
+  const targets = new Set(matches.flatMap((m) => [m.next?.id, m.loserNext?.id]).filter(Boolean));
+  const linked = matches.filter((m) => m.next || m.loserNext || targets.has(m.id));
+  return components(linked).map(layout).filter(Boolean).map((b) => ({
+    id: b.root.id, title: b.title, courtId: b.root.courtId ?? null, nodes: b.nodes, columns: b.columns, edges: b.edges, height: b.height,
+    done: b.nodes.filter((n) => n.match.status === 'done').length, total: b.nodes.length,
+  }));
+}
