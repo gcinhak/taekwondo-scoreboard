@@ -98,8 +98,8 @@ async function adminSetup(browser) {
 
   const csvPath = fileURLToPath(new URL('2026-1-TEST-matches.csv', OUT));
   writeFileSync(csvPath, `﻿${CSV_ROWS.map((r) => r.join(',')).join('\r\n')}\r\n`);
-  await admin.getByText('CSV 로 한꺼번에 넣기').click();
-  await admin.getByLabel('CSV 파일 고르기').setInputFiles(csvPath);
+  await admin.getByText('엑셀·CSV 로 한꺼번에 넣기').click();
+  await admin.getByLabel('경기 목록 파일 고르기').setInputFiles(csvPath);
   await admin.getByRole('button', { name: /경기 넣기$/ }).waitFor();
   await shot(admin, 'a08-csv-preview', { fullPage: true });
   await admin.getByRole('button', { name: /경기 넣기$/ }).click();
