@@ -367,6 +367,26 @@ describe('보존·한 경기 한 코트·기록 (C-46, C-118, F-70)', () => {
     expect((await env.DB.prepare('SELECT status FROM matches WHERE id = ?').bind(court.m1).first()).status).toBe('live');
   });
 
+  it('C-138 대진 경기를 확정하면 승자가 다음 경기 칸에 들어가 대기 목록에 보이고, 되돌리면 칸이 비워진다', async () => {
+    const { court, op } = await readyCourt();
+    const m3 = `${court.c}-m3`;
+    await env.DB.batch([
+      env.DB.prepare(`INSERT INTO matches (id, tournament_id, court_id, number, position, division, hong_name, hong_team, preset_id)
+        VALUES (?, ?, ?, '103', 3, '합성 부문 결승', '합성선수 홍3', '가상고', ?)`).bind(m3, court.t, court.c, `${court.t}-p`),
+      env.DB.prepare("UPDATE matches SET next_match_id = ?, next_slot = 'chung' WHERE id = ?").bind(m3, court.m1),
+    ]);
+    const slot = () => env.DB.prepare('SELECT chung_name, chung_team FROM matches WHERE id = ?').bind(m3).first();
+
+    await cmd(op, { type: 'confirm-match', resultType: 'RSC', winner: 'hong' });
+    expect(await slot()).toEqual({ chung_name: '합성선수 홍1', chung_team: '가상고' });
+    op.send({ type: 'resync' });
+    const queue = (await op.take((m) => m.type === 'welcome')).view.queue;
+    expect(queue.find((q) => q.id === m3).chung).toEqual({ name: '합성선수 홍1', team: '가상고' });
+
+    await cmd(op, { type: 'undo' });
+    expect(await slot()).toEqual({ chung_name: '', chung_team: '' });
+  });
+
   it('진행 중인 경기가 있으면 다른 경기를 불러올 수 없고, 손대지 않은 경기는 바꿀 수 있다', async () => {
     const { court, op } = await readyCourt();
 

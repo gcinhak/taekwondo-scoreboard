@@ -33,7 +33,7 @@ async function saveResult({ request, env, actor, now, id }) {
   const input = await readJson(request, FORM_BODY_BYTES);
   const saved = await results.saveResult(env.DB, { matchId: id, input, actor, now });
   if (!saved) return fail('not_found');
-  if (saved.match.manual) await requeueCourts(env, [saved.courtId]); // 시작 전 경기가 끝났으니 대기 목록에서 빠진다
+  await requeueCourts(env, saved.courtIds); // 시작 전 경기가 끝났거나(대기 목록에서 빠짐) 다음 경기 칸이 바뀌었다(F-09)
   return json({ match: saved.match });
 }
 

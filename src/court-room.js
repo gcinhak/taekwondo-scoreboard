@@ -13,7 +13,9 @@ import { WT_2026_06, validatePreset } from '../public/shared/preset.js';
 import { parseClientMessage, viewFor } from '../public/shared/protocol.js';
 import { tallyRound } from '../public/shared/tally.js';
 import { isRunning } from '../public/shared/timer.js';
+import { advanceAfter } from './lib/advance.js';
 import { boardList, boardsKey, flipBoard } from './lib/boards.js';
+import { requeueCourts } from './lib/court-calls.js';
 import { findDevice, hashToken } from './lib/devices.js';
 import { HttpError, fail } from './lib/http.js';
 import { addExtraMatch, operatorEditMatch } from './lib/matches.js';
@@ -503,7 +505,7 @@ export class CourtRoom extends DurableObject {
     if (resultSynced || !match) return;
     try {
       if (match.phase === 'final') await this.persistResult(match, now);
-      else await this.revertResult(match);
+      else await this.revertResult(match, now);
       this.room = { ...this.room, resultSynced: true };
       await this.save();
     } catch (err) {
@@ -608,15 +610,26 @@ export class CourtRoom extends DurableObject {
       db.prepare('DELETE FROM match_events WHERE match_id = ?').bind(match.id),
       ...match.events.map((e, i) => db.prepare('INSERT INTO match_events (match_id, seq, event) VALUES (?, ?, ?)').bind(match.id, i + 1, JSON.stringify(e))),
     ]);
-    await this.refreshQueue();
+    await this.advance(match, now);
   }
 
-  /** 경기 확정을 되돌리면(F-58) 기록도 되돌린다. */
-  async revertResult(match) {
+  /** 경기 확정을 되돌리면(F-58) 기록도 되돌리고, 다음 경기 칸도 비운다(F-09). */
+  async revertResult(match, now) {
     await this.env.DB.batch([
       this.env.DB.prepare(`UPDATE matches SET status = 'live', result = NULL, ended_at = NULL WHERE id = ?`).bind(match.id),
       this.env.DB.prepare('DELETE FROM match_events WHERE match_id = ?').bind(match.id),
     ]);
+    await this.advance(match, now);
+  }
+
+  /**
+   * 승자 자동 진출(F-09, C-138) — D1 에 쓴 결과대로 다음 경기 칸을 채우거나 비우고 대기 목록을 다시 읽는다. 다른 코트의 경기가 바뀌었으면
+   * 그 코트에도 알린다(자기 코트는 빼고 — 자기에게 요청하면 serial 줄에서 기다리다 멈춘다). 멱등 — 실패하면 syncResult 가 다시 한다.
+   */
+  async advance(match, now) {
+    const courtIds = await advanceAfter(this.env.DB, { tournamentId: this.room.tournamentId, matchId: match.id, now });
+    await this.refreshQueue();
+    await requeueCourts(this.env, courtIds.filter((id) => id !== this.room.courtId));
   }
 }
 

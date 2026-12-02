@@ -1,7 +1,7 @@
 // 경기 목록(PRD F-03, F-04, C-60, C-61). 칸 검사는 public/shared/match-list.js 한 곳 — 화면 미리보기와 같은 규칙이다.
 // 시작 전(pending) 경기만 고치고 옮기고 지운다. 상태 조건을 UPDATE·DELETE 문 안에 넣어, 그 사이 코트가 불러온 경기는 건드리지 않는다.
 // 다른 대회의 코트·프리셋은 쓸 수 없다(C-121) — 코트·프리셋은 그 대회 것 가운데에서만 찾는다.
-import { checkMatchRows, checkTexts, nextNumber } from '../../public/shared/match-list.js';
+import { MAX_ROWS, checkMatchRows, checkTexts, nextNumber } from '../../public/shared/match-list.js';
 import { auditIfChanged, auditStatement } from './audit.js';
 import { batchUnique } from './db.js';
 import { HttpError } from './http.js';
@@ -9,6 +9,9 @@ import { HttpError } from './http.js';
 const NOT_PENDING = '시작했거나 끝난 경기는 바꿀 수 없습니다.';
 const DUPLICATE_NUMBER = '이미 있는 경기 번호입니다.';
 const MAX_ORDER_IDS = 1_000;
+const DRAW_KEY_MAX = 40;
+const SLOT_NAMES = new Set(['chung', 'hong']);
+const BAD_DRAW = '대진의 경기 연결이 올바르지 않습니다. 대진을 다시 짜 주십시오.';
 
 /** 끝난 경기의 지금 결과(유형·승자·메모·라운드) — 관리 화면이 고치기 칸을 채운다(F-07). 이력(edits)은 내보내기에만. */
 function resultSummary(text) {
@@ -100,6 +103,63 @@ export async function importMatches(db, { tournamentId, rows, dryRun, actor, now
     auditStatement(db, { tournamentId, actor, action: 'match.import', detail: { count: placed.length }, now }),
   ]);
   return { matches, errors, inserted: placed.length, courtIds: placed.map((m) => m.courtId) };
+}
+
+/**
+ * 대진 모양 검사(F-09) — key 는 겹치지 않고, 다음 경기 연결(next·loserNext)은 같은 묶음 안의 뒤쪽 경기의 빈 칸 하나씩만 가리킨다
+ * (앞으로만 가므로 진출 계산이 끝난다 — src/lib/advance.js). 선수 칸은 다듬은 값으로 본다.
+ */
+function checkDrawShape(list, fields) {
+  const index = new Map(list.map((m, i) => [m.key, i]));
+  if (index.size !== list.length || ![...index.keys()].every((k) => typeof k === 'string' && k.length > 0 && k.length <= DRAW_KEY_MAX)) {
+    throw new HttpError('invalid', BAD_DRAW);
+  }
+  const taken = new Set();
+  list.forEach((m, i) => {
+    for (const link of [m.next, m.loserNext]) {
+      if (link === undefined || link === null) continue;
+      const at = index.get(link?.key);
+      const spot = `${link?.key}:${link?.slot}`;
+      const ok = typeof link === 'object' && at > i && SLOT_NAMES.has(link.slot) && !taken.has(spot) && fields[at][`${link.slot}Name`] === '';
+      if (!ok) throw new HttpError('invalid', BAD_DRAW);
+      taken.add(spot);
+    }
+  });
+}
+
+const drawInsert = (db, tournamentId, m) => db.prepare(
+  `INSERT INTO matches (id, tournament_id, court_id, number, position, division, chung_name, chung_team, hong_name, hong_team, preset_id,
+     next_match_id, next_slot, loser_next_id, loser_next_slot)
+   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+).bind(m.id, tournamentId, m.courtId, m.number, m.position, m.division, m.chungName, m.chungTeam, m.hongName, m.hongTeam, m.presetId,
+  m.next?.id ?? null, m.next?.slot ?? null, m.loserNext?.id ?? null, m.loserNext?.slot ?? null);
+
+/**
+ * 명단으로 짠 대진 넣기(F-09, C-138) — 경기와 다음 경기 연결을 한 batch 로. 번호는 코트마다 비어 있는 것부터(101, 102 …), 코트 끝에 붙인다.
+ * list 는 public/shared/bracket.js 의 makeDraw 경기(key·courtId·division·선수 칸·presetId?·next?·loserNext?). 대회가 없으면 null.
+ */
+export async function insertDraw(db, { tournamentId, list, actor, now }) {
+  if (!Array.isArray(list) || list.length === 0 || list.length > MAX_ROWS || !list.every((m) => m && typeof m === 'object')) {
+    throw new HttpError('invalid', BAD_DRAW);
+  }
+  const ctx = await contextOf(db, tournamentId);
+  if (!ctx) return null;
+  const fields = list.map((m) => resolveFields(ctx, { ...m, number: '' }));
+  checkDrawShape(list, fields);
+  const used = new Set(ctx.usedNumbers);
+  const ids = new Map(list.map((m) => [m.key, crypto.randomUUID()]));
+  const linkOf = (link) => (link ? { id: ids.get(link.key), slot: link.slot } : null);
+  const numbered = fields.map(({ courtPosition, ...f }, i) => {
+    const number = nextNumber(courtPosition, used);
+    used.add(number);
+    return { ...f, number, id: ids.get(list[i].key), next: linkOf(list[i].next), loserNext: linkOf(list[i].loserNext) };
+  });
+  const placed = withPositions(numbered, await lastPositions(db, tournamentId));
+  await runUnique(db, [
+    ...[...placed].reverse().map((m) => drawInsert(db, tournamentId, m)),   // 연결 받는 경기가 먼저 있어야 한다(외래 키)
+    auditStatement(db, { tournamentId, actor, action: 'match.draw', detail: { count: placed.length }, now }),
+  ]);
+  return { inserted: placed.length, courtIds: placed.map((m) => m.courtId) };
 }
 
 /** 칸 검사 + 그 대회의 코트·프리셋 찾기. 프리셋이 비면 keepPresetId(수정 — 지금 프리셋), 그것도 없으면 기본 프리셋. */

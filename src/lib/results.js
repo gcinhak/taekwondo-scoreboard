@@ -5,6 +5,7 @@ import { EVENT_HEADER, RESULT_HEADER, eventRows, resultRow } from '../../public/
 import { NO_WINNER_TYPES, WIN_TYPES } from '../../public/shared/match.js';
 import { mergeMetrics, report } from '../../public/shared/metrics.js';
 import { COLORS } from '../../public/shared/tally.js';
+import { changeStatements, planForResult } from './advance.js';
 import { auditIfChanged } from './audit.js';
 import { HttpError } from './http.js';
 
@@ -66,6 +67,7 @@ function parseResult(text) {
 
 /**
  * 끝난 경기는 결과를 고치고, 시작 전 경기는 결과만 넣어 끝낸다(수기 입력). 진행 중이면 409, 없으면 null.
+ * 대진 경기면 승자를 다음 경기 칸에 함께 넣는다(F-09). courtIds 는 대기 목록을 다시 읽을 코트들.
  * 고치는 동안 다른 변경이 끼어들지 않게 '읽은 그대로일 때만' 쓴다.
  */
 export async function saveResult(db, { matchId, input, actor, now }) {
@@ -75,19 +77,24 @@ export async function saveResult(db, { matchId, input, actor, now }) {
   if (row.status === 'live') throw new HttpError('conflict', '진행 중인 경기는 코트에서 확정해야 합니다.');
   const manual = row.status === 'pending';
   const prev = parseResult(row.result);
+  const { auto: _auto, ...kept } = prev ?? {};   // 자동 부전승(F-09)을 사람이 고치면 더는 자동이 아니다
   const next = manual
     ? { ...value, at: now, manual: { by: actor, reason } }
-    : { ...prev, ...value, edits: [...(prev?.edits ?? []), { at: now, by: actor, reason, before: outcomeOf(prev) }] };
+    : { ...kept, ...value, edits: [...(prev?.edits ?? []), { at: now, by: actor, reason, before: outcomeOf(prev) }] };
+  const text = JSON.stringify(next);
+  // 승자 자동 진출(F-09) — 시작한 다음 경기의 칸을 바꿔야 하면 여기서 409(아무것도 쓰지 않는다)
+  const advance = await planForResult(db, { tournamentId: row.tournament_id, matchId: row.id, status: 'done', result: next, now });
   const update = manual
     ? db.prepare("UPDATE matches SET status = 'done', manual = 1, result = ?, ended_at = ? WHERE id = ? AND status = 'pending'")
-      .bind(JSON.stringify(next), now, row.id)
-    : db.prepare("UPDATE matches SET result = ? WHERE id = ? AND status = 'done' AND result IS ?").bind(JSON.stringify(next), row.id, row.result);
+      .bind(text, now, row.id)
+    : db.prepare("UPDATE matches SET result = ? WHERE id = ? AND status = 'done' AND result IS ?").bind(text, row.id, row.result);
   const action = manual ? 'result.manual' : 'result.edit';
   const [result] = await db.batch([
     update, auditIfChanged(db, { tournamentId: row.tournament_id, actor, action, target: row.id, detail: { resultType: value.resultType }, now }),
+    ...changeStatements(db, advance, { id: row.id, result: text }),
   ]);
   if (result.meta.changes !== 1) throw new HttpError('conflict');
-  return { match: { id: row.id, status: 'done', manual, result: next }, courtId: row.court_id };
+  return { match: { id: row.id, status: 'done', manual, result: next }, courtIds: [row.court_id, ...advance.map((c) => c.courtId)] };
 }
 
 const ORDER = 'ORDER BY c.position IS NULL, c.position, m.position';

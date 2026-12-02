@@ -14,6 +14,7 @@ const STATUS = Object.freeze({ pending: '대기', live: '진행', done: '끝' })
 const RESULT_NAME = Object.freeze({
   PTF: '최종점수승', RSC: '주심직권승', WDR: '기권승', DSQ: '실격승', DQB: '비스포츠맨쉽 실격승',
   DDQ: '양 선수 실격', DWR: '양 선수 기권', DDB: '양 선수 비스포츠맨쉽 실격', NONE: '승자 없음',
+  BYE: '부전승',   // 승자 자동 진출(F-09)이 상대가 오지 않는 경기를 끝낸 것
 });
 const ROUND_REASON = Object.freeze({
   points: '점수', gap: '점수차', penalty: '감점 한도', 'tiebreak-turn': '동점(회전 기술 점수)', 'tiebreak-technique': '동점(기술 가치)',

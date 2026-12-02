@@ -32,6 +32,15 @@ async function importMatches({ request, env, actor, now, id }) {
   return json(shown);
 }
 
+/** 명단으로 짠 대진 넣기(F-09) — 화면이 makeDraw 로 만든 경기들을 그대로 보낸다. 서버가 칸·연결을 다시 검사한다. */
+async function insertDraw({ request, env, actor, now, id }) {
+  const { matches: list } = await readJson(request, MAX_IMPORT_BYTES);
+  const result = await matches.insertDraw(env.DB, { tournamentId: id, list, actor, now });
+  if (!result) return fail('not_found');
+  await requeueCourts(env, result.courtIds);
+  return json({ inserted: result.inserted });
+}
+
 async function addMatch({ request, env, actor, now, id }) {
   const input = await readJson(request, FORM_BODY_BYTES);
   const match = await matches.addMatch(env.DB, { tournamentId: id, input, actor, now });
@@ -68,6 +77,7 @@ export const MATCH_ROUTES = Object.freeze([
   ['GET', /^\/api\/admin\/tournaments\/([^/]+)\/matches$/, listMatches],
   ['POST', /^\/api\/admin\/tournaments\/([^/]+)\/matches$/, addMatch],
   ['POST', /^\/api\/admin\/tournaments\/([^/]+)\/matches\/import$/, importMatches],
+  ['POST', /^\/api\/admin\/tournaments\/([^/]+)\/matches\/draw$/, insertDraw],
   ['PUT', /^\/api\/admin\/matches\/([^/]+)$/, updateMatch],
   ['DELETE', /^\/api\/admin\/matches\/([^/]+)$/, deleteMatch],
   ['POST', /^\/api\/admin\/courts\/([^/]+)\/order$/, reorderCourt],
