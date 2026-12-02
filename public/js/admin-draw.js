@@ -3,9 +3,10 @@
 // 체급의 코트 바꾸기를 한 뒤 [넣기](다음 경기 연결과 함께 — 승자 자동 진출) 또는 경기 목록 양식(CSV·엑셀)으로 내려받는다.
 // 내려받은 파일을 '한꺼번에 넣기'로 올리면 연결이 없어 자동 진출이 되지 않는다 — 화면과 파일(부문 끝 '청 = 101 승자')에 알린다.
 // 개인전·단체전(명단의 '팀' 칸, 2~5명)을 각각 켜고 끄고, 3·4위전을 넣을지 고르며, 단체전 경기 규칙을 고른다(C-141, C-142).
+// 개인전 대진 방식은 체급별 토너먼트 또는 몸무게 순 4명 조 토너먼트(C-143).
 // 3·4위전·단체전 규칙을 바꿀 때는 다시 섞지 않는다(손으로 바꾼 자리를 지킨다). 개인전·단체전·체급 수를 바꾸면 새로 짠다.
 import {
-  ROSTER_COLUMNS, arrange, drawRows, feedsOf, makeDraw, moveClass, numberDraw, parseRoster, setTeamPreset, swapSeats,
+  FORMATS, ROSTER_COLUMNS, arrange, drawRows, feedsOf, makeDraw, moveClass, numberDraw, parseRoster, setTeamPreset, swapSeats,
 } from '/shared/bracket.js';
 import { toCsv } from '/shared/csv.js';
 import { TEXT_MAX } from '/shared/match-list.js';
@@ -83,13 +84,13 @@ function classCard(ctx, state, i, numbers, feeds, handlers) {
   ]);
 }
 
-function summary(ctx, draw) {
+function summary(ctx, draw, format) {
   const counts = ctx.detail.courts.map((c) => `${c.name} ${draw.matches.filter((m) => m.courtId === c.id).length}경기`).join(' · ');
   const of = (kind) => draw.classes.filter((k) => k.kind === kind);
   const players = of('individual').reduce((n, k) => n + k.players.length, 0);
   const teams = of('team').reduce((n, k) => n + k.players.length, 0);
   const parts = [
-    ...(of('individual').length ? [`개인전 ${players}명 · 체급 ${of('individual').length}개`] : []),
+    ...(of('individual').length ? [`개인전 ${players}명 · ${format === FORMATS.group4 ? '조' : '체급'} ${of('individual').length}개`] : []),
     ...(of('team').length ? [`단체전 ${teams}팀 · 부문 ${of('team').length}개`] : []),
   ];
   return el('p', { className: 'draw-summary', text: `${parts.join(' · ') || '경기 없음'} · 모두 ${draw.matches.length}경기 — ${counts}` });
@@ -107,7 +108,10 @@ const checkbox = (label, checked, onChange, disabled = false) => {
 function options(ctx, state, handlers) {
   const count = el('input', { attrs: { type: 'number', min: '1', max: String(CLASSES_MAX), value: String(state.classes), 'aria-label': '부문마다 체급 수', 'data-opt': 'classes' } });
   count.addEventListener('change', () => handlers.reclass(Number(count.value)));
-  count.disabled = !state.individual;
+  count.disabled = !state.individual || state.format === FORMATS.group4;   // 4명 조는 체급 수를 쓰지 않는다
+  const format = select([[FORMATS.weight, '체급별 토너먼트'], [FORMATS.group4, '4명 조 토너먼트']], state.format, { 'aria-label': '대진 방식', 'data-opt': 'format' });
+  format.addEventListener('change', () => handlers.events({ format: format.value }));
+  format.disabled = !state.individual;
   const rule = select(ctx.detail.presets.map((p) => [p.id, p.name]), state.teamPresetId, { 'aria-label': '단체전 규칙', 'data-opt': 'rule' });
   rule.addEventListener('change', () => handlers.teamPreset(rule.value));
   rule.disabled = !state.team;
@@ -118,6 +122,7 @@ function options(ctx, state, handlers) {
       checkbox('3·4위전 넣기', state.thirdPlace, handlers.thirdPlace),
     ]),
     el('div', { className: 'row' }, [
+      el('label', { className: 'inline', text: '대진 방식' }, [format]),
       el('label', { className: 'inline', text: '부문마다 체급 수' }, [count]),
       el('label', { className: 'inline', text: '단체전 규칙' }, [rule]),
       button('다시 섞기', handlers.shuffle),
@@ -138,10 +143,10 @@ function preview(ctx, state, handlers) {
   return el('div', { className: 'draw-preview' }, [
     el('p', { className: 'hint', text: `고른 명단: ${state.fileName}` }),
     options(ctx, state, handlers),
-    summary(ctx, state.draw),
+    summary(ctx, state.draw, state.format),
     ...(state.draw.warnings.length ? [el('ul', { className: 'warnings' }, state.draw.warnings.map((w) => el('li', { text: w })))] : []),
     ...(tooLong ? [el('p', { className: 'error', attrs: { role: 'alert' }, text: `부문 이름(학년·성별·체급·회전)이 ${TEXT_MAX}자를 넘는 경기가 있어 넣을 수 없습니다 — 명단의 학년 칸을 짧게 고쳐 다시 고르십시오.` })] : []),
-    el('p', { className: 'hint', text: '선수(팀) 이름을 차례로 두 번 누르면 두 자리를 맞바꿉니다(같은 체급 안, 부전승 자리와도). 코트를 바꾸면 그 체급의 경기가 모두 옮겨 갑니다. 3·4위전을 빼면 준결승 패자는 공동 3위입니다(3·4위전을 넣고 빼도 코트 배정은 그대로).' }),
+    el('p', { className: 'hint', text: '4명 조 토너먼트는 부문마다 몸무게 순으로 4명씩 한 조(남으면 3명 조)이고 조마다 1~4위가 나옵니다. 선수(팀) 이름을 차례로 두 번 누르면 두 자리를 맞바꿉니다(같은 체급 안, 부전승 자리와도). 코트를 바꾸면 그 체급의 경기가 모두 옮겨 갑니다. 3·4위전을 빼면 준결승 패자는 공동 3위입니다(3·4위전을 넣고 빼도 코트 배정은 그대로).' }),
     ...state.draw.classes.map((_, i) => classCard(ctx, state, i, numbers, feeds, handlers)),
     el('p', { className: 'hint', text: NO_AUTO }),
     el('div', { className: 'row' }, [
@@ -163,7 +168,7 @@ export function drawPanel(ctx, existing) {
   let state = null;
   const defaultRule = ctx.detail.presets.find((p) => p.isDefault)?.id ?? ctx.detail.presets[0]?.id ?? null;
   const drawOf = (s) => makeDraw(s.players, {
-    classes: s.classes, courts, thirdPlace: s.thirdPlace, events: { individual: s.individual, team: s.team }, teamPresetId: s.teamPresetId,
+    classes: s.classes, format: s.format, courts, thirdPlace: s.thirdPlace, events: { individual: s.individual, team: s.team }, teamPresetId: s.teamPresetId,
   });
   const redraw = (changes) => { const next = { ...state, ...changes, picked: null }; show({ ...next, draw: drawOf(next) }); };
   const show = (next, focus = null) => {
@@ -212,7 +217,7 @@ export function drawPanel(ctx, existing) {
       if (players.length < 2) { replace(out, el('p', { className: 'error', attrs: { role: 'alert' }, text: '명단에 선수가 2명 이상 있어야 합니다.' })); return; }
       const hasTeams = players.some((p) => p.squad);
       state = {
-        fileName: chosen.name, players, hasTeams, classes: CLASSES_DEFAULT, individual: true, team: hasTeams, thirdPlace: true, teamPresetId: defaultRule,
+        fileName: chosen.name, players, hasTeams, classes: CLASSES_DEFAULT, format: FORMATS.weight, individual: true, team: hasTeams, thirdPlace: true, teamPresetId: defaultRule,
       };
       redraw({});
     } catch (err) {

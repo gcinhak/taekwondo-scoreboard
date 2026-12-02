@@ -256,3 +256,24 @@ test('C-141 C-142 F-09 단체전 대진과 3·4위전 빼기 — 명단의 팀 �
   expect(matches.every((m) => m.presetId === rule.preset.id)).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test('C-143 F-09 4명 조 토너먼트 — 대진 방식을 바꾸면 몸무게 순 4명씩 조가 되고 조마다 1~4위 경기가 짜인다', async ({ browser }) => {
+  const errors = [];
+  const { tournament } = await createTournament([]);
+  const admin = await openAdmin(browser, errors);
+  await admin.goto(`/admin#/t/${tournament.id}/matches`);
+  await admin.getByText('명단으로 대진 짜기').click();
+  const roster = [['이름', '학년', '성별', '몸무게', '소속'], ...Array.from({ length: 16 }, (_, i) => [`합성 조${i + 1}`, '9', '남', String(40 + i), `${(i % 3) + 1}반`])];
+
+  await admin.getByLabel('선수 명단 파일 고르기').setInputFiles({ name: '명단.csv', mimeType: 'text/csv', buffer: Buffer.from(roster.map((r) => r.join(',')).join('\n')) });
+  await admin.getByLabel('대진 방식').focus();   // 사람은 눌러서 고른다(초점이 간다) — selectOption 은 초점을 주지 않는다
+  await admin.getByLabel('대진 방식').selectOption({ label: '4명 조 토너먼트' });
+
+  await expect(admin.getByLabel('대진 방식')).toBeFocused();
+  await expect(admin.getByLabel('부문마다 체급 수')).toBeDisabled();
+  await expect(admin.locator('.draw-summary')).toHaveText('개인전 16명 · 조 4개 · 모두 16경기 — 1코트 16경기');
+  await expect(admin.locator('section.draw-class h4 > span:first-child')).toHaveText(['9학년 남자 1조', '9학년 남자 2조', '9학년 남자 3조', '9학년 남자 4조']);
+  await admin.getByRole('button', { name: '16경기 넣기' }).click();
+  await expect(admin.locator('section.court-matches table.list tbody tr')).toHaveCount(16);
+  expect(errors).toEqual([]);
+});

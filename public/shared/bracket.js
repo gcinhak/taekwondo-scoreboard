@@ -2,7 +2,7 @@
 // 부문 = 학년 × 성별, 체급 = 부문마다 몸무게 순 인원 균등 N개(2명이 안 되면 줄인다), 체급마다 토너먼트(부전승은 2회전에 미리, 같은 소속은
 // 1회전에서 되도록 피함, 두 준결승이 모두 경기면 3·4위전), 코트는 체급 단위로 경기 수가 고르게. 경기는 key 와 다음 경기 연결(next·loserNext)을 갖는다.
 // 체급은 1회전 자리(slots)를 들고, 경기 목록은 늘 자리에서 다시 만든다(arrange) — 미리보기의 자리 바꾸기·코트 바꾸기(C-140)도 같은 길.
-// 3·4위전은 대진 전체에서 넣거나 뺀다(thirdPlace, C-141). 단체전(C-142)은 팀(roster.js teamsOf)이 선수 자리에 서는 체급 없는 부문 토너먼트다.
+// 3·4위전은 대진 전체에서 넣거나 뺀다(thirdPlace, C-141). 개인전은 체급별 토너먼트 대신 몸무게 순 4명 조 토너먼트로도 짠다(format, C-143). 단체전(C-142)은 팀(roster.js teamsOf)이 선수 자리에 서는 체급 없는 부문 토너먼트다.
 
 import { MATCH_COLUMNS, TEXT_MAX as DIVISION_MAX, nextNumber } from './match-list.js';
 import { MIXED_SEX, teamsOf } from './roster.js';
@@ -47,6 +47,27 @@ function classesOf({ division, members }, wanted) {
   return groups.map((players, i) => {
     if (count === 1) return { division, label: division, players };
     return { division, label: `${division} ${i < count - 1 ? `-${uppers[i]}kg` : `+${uppers[i - 1]}kg`}`, players };
+  });
+}
+
+const GROUP_SIZE = 4;
+export const FORMATS = Object.freeze({ weight: 'weight', group4: 'group4' });
+
+/** 4명 조의 크기들 — 4명씩, 남으면 3명 조로 채운다(2명·5명은 2명·3+2명). 큰 조가 가벼운 쪽. */
+function groupSizes(n) {
+  if (n === 2) return [2];
+  if (n === 5) return [3, 2];
+  const threes = (GROUP_SIZE - (n % GROUP_SIZE)) % GROUP_SIZE;
+  return [...Array((n - threes * 3) / GROUP_SIZE).fill(GROUP_SIZE), ...Array(threes).fill(3)];
+}
+
+/** 4명 조 토너먼트(C-143) — 부문을 몸무게 순으로 4명씩 나눈 조. 이름은 '9학년 남자 1조'(가벼운 쪽부터). */
+function groupsOf({ division, members }) {
+  let at = 0;
+  return groupSizes(members.length).map((size, i) => {
+    const players = members.slice(at, at + size);
+    at += size;
+    return { division, label: `${division} ${i + 1}조`, players };
   });
 }
 
@@ -150,12 +171,13 @@ export function arrange(draw, courts) {
 const seated = (klass, rand) => ({ ...klass, slots: seat(klass.players, 2 ** Math.ceil(Math.log2(klass.players.length)), rand) });
 
 /** 개인전 체급들 — 몸무게가 있는 선수만(단체전만 나가는 선수는 몸무게가 없다). */
-function individualClasses(players, wanted, rand, warnings) {
+function individualClasses(players, wanted, format, rand, warnings) {
   const weighed = players.filter((p) => p.weight !== null && p.weight !== undefined);
   if (weighed.length < players.length) warnings.push(`몸무게가 없는 ${players.length - weighed.length}명은 개인전에서 뺐습니다.`);
   return divisionsOf(weighed).flatMap((group) => {
     if (group.members.length < 2) { warnings.push(`${group.division}: 선수가 1명뿐이라 경기가 없습니다.`); return []; }
-    return classesOf(group, wanted).map((k) => seated({ ...k, kind: 'individual' }, rand));
+    const split = format === FORMATS.group4 ? groupsOf(group) : classesOf(group, wanted);
+    return split.map((k) => seated({ ...k, kind: 'individual' }, rand));
   });
 }
 
@@ -170,15 +192,16 @@ function teamClasses(players, presetId, rand, warnings) {
 
 /**
  * 명단 → 체급·대진·코트. rand 는 [다시 섞기]마다 새로(시험은 고정 씨앗). events 로 개인전·단체전을 켜고 끄고, thirdPlace 로 3·4위전.
+ * format 은 개인전 대진 방식 — 'weight'(체급별 토너먼트, classes 개 체급) 또는 'group4'(4명 조 토너먼트, C-143).
  * @param {{name:string, grade:string, sex:string, weight:number|null, team:string, squad?:string}[]} players
  * @param {{ classes?: number, courts: {id:string, name:string}[], rand?: () => number, thirdPlace?: boolean,
- *   events?: { individual?: boolean, team?: boolean }, teamPresetId?: string|null }} options
+ *   events?: { individual?: boolean, team?: boolean }, teamPresetId?: string|null, format?: 'weight'|'group4' }} options
  */
-export function makeDraw(players, { classes = 4, courts, rand = Math.random, thirdPlace = true, events = {}, teamPresetId = null }) {
+export function makeDraw(players, { classes = 4, courts, rand = Math.random, thirdPlace = true, events = {}, teamPresetId = null, format = FORMATS.weight }) {
   const { individual = true, team = false } = events;
   const warnings = [];
   const all = [
-    ...(individual ? individualClasses(players, Math.max(1, Math.floor(classes)), rand, warnings) : []),
+    ...(individual ? individualClasses(players, Math.max(1, Math.floor(classes)), format, rand, warnings) : []),
     ...(team ? teamClasses(players, teamPresetId, rand, warnings) : []),
   ];
   return arrange({ classes: assignCourts(all, courts, thirdPlace), warnings, thirdPlace }, courts);

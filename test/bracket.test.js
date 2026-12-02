@@ -277,3 +277,39 @@ describe('C-142 단체전 — 명단의 팀 칸', () => {
     expect(matches.every((m) => m.presetId === 'p-team')).toBe(true);
   });
 });
+
+describe('C-143 4명 조 토너먼트', () => {
+  const sizes = (draw) => draw.classes.map((k) => k.players.length);
+
+  it('부문마다 몸무게 순으로 4명씩 — 남으면 3명 조, 2명·5명 부문은 2명·3+2명', () => {
+    const expected = { 2: [2], 3: [3], 4: [4], 5: [3, 2], 6: [3, 3], 7: [4, 3], 8: [4, 4], 9: [3, 3, 3], 10: [4, 3, 3], 13: [4, 3, 3, 3], 16: [4, 4, 4, 4], 18: [4, 4, 4, 3, 3] };
+    for (const [n, want] of Object.entries(expected)) {
+      expect(sizes(makeDraw(people(Number(n)), { courts: COURTS, rand: seeded(1), format: 'group4' }))).toEqual(want);
+    }
+  });
+
+  it('16명이면 4개 조, 조마다 준결승 둘·3·4위전·결승 — 16경기. 조는 가벼운 쪽부터 1조이고 몸무게가 이어진다', () => {
+    const draw = makeDraw(people(16), { courts: COURTS, rand: seeded(2), format: 'group4' });
+
+    expect(draw.classes.map((k) => k.label)).toEqual(['9학년 남자 1조', '9학년 남자 2조', '9학년 남자 3조', '9학년 남자 4조']);
+    expect(draw.classes.map((k) => k.players.map((p) => p.weight).sort((a, b) => a - b))).toEqual([[40, 41, 42, 43], [44, 45, 46, 47], [48, 49, 50, 51], [52, 53, 54, 55]]);
+    expect(draw.matches).toHaveLength(16);
+    for (let i = 0; i < 4; i += 1) {
+      expect(draw.matches.filter((m) => m.klass === i).map((m) => m.round).sort()).toEqual(['3·4위전', '결승', '준결승', '준결승']);
+    }
+    expect(draw.matches.filter((m) => m.round === '결승').map((m) => m.division)).toContain('9학년 남자 1조 결승');
+  });
+
+  it('3·4위전을 빼면 조마다 3경기, 3명 조는 부전승 하나로 2경기', () => {
+    expect(makeDraw(people(16), { courts: COURTS, rand: seeded(2), format: 'group4', thirdPlace: false }).matches).toHaveLength(12);
+    const draw = makeDraw(people(7), { courts: COURTS, rand: seeded(3), format: 'group4' });
+    expect(draw.matches.filter((m) => m.klass === 1)).toHaveLength(2);
+  });
+
+  it('조 방식은 개인전에만 — 단체전은 그대로 부문 토너먼트, 체급 수는 쓰지 않는다', () => {
+    const players = [...people(8), ...['A', 'B', 'C', 'D', 'E', 'F'].flatMap((t) => [`${t}1`, `${t}2`].map((n) => ({ name: `합성 ${n}`, grade: '9학년', sex: '남자', weight: null, team: '', squad: `${t}팀` })))];
+    const draw = makeDraw(players, { classes: 1, courts: COURTS, rand: seeded(4), format: 'group4', events: { individual: true, team: true } });
+
+    expect(draw.classes.map((k) => k.label)).toEqual(['9학년 남자 1조', '9학년 남자 2조', '9학년 남자 단체전']);
+  });
+});
