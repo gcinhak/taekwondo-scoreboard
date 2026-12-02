@@ -1,0 +1,80 @@
+// 대진 넣기와 승자 자동 진출(PRD F-09, C-138·C-139) — 관리 API 로 대진을 넣고, 관리자 결과 입력·고치기로 진출을 본다. 합성 이름만.
+// (2026-12-02 작성 — 아직 구현 전이라 describe.skip. 구현하면 skip 을 떼고 RED→GREEN: 이전 0003·POST matches/draw·src/lib/advance.js 를 만들면 통과해야 한다. docs/HANDOFF.md 2절)
+import { env } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import { makeDraw } from '../public/shared/bracket.js';
+import { api, createTournament } from './admin-helpers.js';
+
+const four = ['갑', '을', '병', '정'].map((n, i) => ({ name: `합성 ${n}`, grade: '9학년', sex: '남자', weight: 50 + i, team: `${i + 1}반` }));
+const steady = () => 0.42;   // 고정 난수 — 대진이 늘 같다
+
+async function drawn() {
+  const { tournament, courts } = await createTournament();
+  const draw = makeDraw(four, { classes: 1, courts: courts.map((c) => ({ id: c.id, name: c.name })), rand: steady });
+  const res = await api('POST', `/api/admin/tournaments/${tournament.id}/matches/draw`, { matches: draw.matches });
+  expect(res.status).toBe(200);
+  const { results } = await env.DB.prepare('SELECT * FROM matches WHERE tournament_id = ? ORDER BY position').bind(tournament.id).all();
+  const semis = results.filter((r) => r.division.endsWith('준결승'));
+  const final = results.find((r) => r.division.endsWith(' 결승'));
+  const third = results.find((r) => r.division.endsWith('3·4위전'));
+  return { tournament, results, semis, final, third };
+}
+const row = (id) => env.DB.prepare('SELECT * FROM matches WHERE id = ?').bind(id).first();
+const result = (id, body) => api('PUT', `/api/admin/matches/${id}/result`, { reason: '합성 사유', rounds: [], ...body });
+
+describe.skip('C-138 대진 넣기 — 다음 경기 연결이 함께 저장된다', () => {
+  it('준결승 둘·3·4위전·결승, 준결승은 결승(청·홍)과 3·4위전(패자)으로 이어진다', async () => {
+    const { results, semis, final, third } = await drawn();
+    expect(results).toHaveLength(4);
+    expect(semis.map((s) => [s.next_match_id, s.next_slot, s.loser_next_id, s.loser_next_slot]))
+      .toEqual([[final.id, 'chung', third.id, 'chung'], [final.id, 'hong', third.id, 'hong']]);
+    expect([final.chung_name, final.hong_name, third.chung_name]).toEqual(['', '', '']);
+  });
+
+  it('연결이 묶음 밖·뒤쪽을 가리키거나 한 칸에 둘이 들어오면 거절한다', async () => {
+    const { tournament, courts } = await createTournament();
+    const base = { courtId: courts[0].id, division: '합성 부문', chungName: '합성 갑', chungTeam: '', hongName: '합성 을', hongTeam: '' };
+    const send = (matches) => api('POST', `/api/admin/tournaments/${tournament.id}/matches/draw`, { matches });
+    expect((await send([{ ...base, key: 'a', next: { key: 'zz', slot: 'chung' } }])).status).toBe(400);
+    expect((await send([{ ...base, key: 'b' }, { ...base, key: 'a', next: { key: 'b', slot: 'chung' } }])).status).toBe(400);
+    const empty = { ...base, key: 'f', chungName: '', hongName: '' };
+    expect((await send([{ ...base, key: 'a', next: { key: 'f', slot: 'chung' } }, { ...base, key: 'b', next: { key: 'f', slot: 'chung' } }, empty])).status).toBe(400);
+  });
+});
+
+describe.skip('C-138 C-139 승자 자동 진출', () => {
+  it('준결승을 넣으면 승자는 결승, 패자는 3·4위전 칸에 들어가고, 고쳐서 승자가 바뀌면 칸도 바뀐다', async () => {
+    const { semis, final, third } = await drawn();
+    const [s1] = semis;
+    expect((await result(s1.id, { resultType: 'RSC', winner: 'hong' })).status).toBe(200);
+    expect(await row(final.id)).toMatchObject({ chung_name: s1.hong_name, chung_team: s1.hong_team });
+    expect((await row(third.id)).chung_name).toBe(s1.chung_name);
+
+    expect((await result(s1.id, { resultType: 'RSC', winner: 'chung' })).status).toBe(200);
+    expect((await row(final.id)).chung_name).toBe(s1.chung_name);
+    expect((await row(third.id)).chung_name).toBe(s1.hong_name);
+  });
+
+  it('다음 경기가 이미 시작했으면 승자를 바꾸는 고치기를 거절한다(승자가 같은 고치기는 된다)', async () => {
+    const { semis, final } = await drawn();
+    const [s1] = semis;
+    await result(s1.id, { resultType: 'RSC', winner: 'hong' });
+    await env.DB.prepare("UPDATE matches SET status = 'live' WHERE id = ?").bind(final.id).run();
+
+    const refused = await result(s1.id, { resultType: 'RSC', winner: 'chung' });
+    expect(refused.status).toBe(409);
+    expect(refused.body.error.message).toContain('다음 경기');
+    expect((await result(s1.id, { resultType: 'RSC', winner: 'hong', note: '합성 메모' })).status).toBe(200);
+  });
+
+  it('승자 없는 결과면 다음 경기는 상대 부전승으로 끝나고 그 승자가 다시 올라간다', async () => {
+    const { semis, final, third } = await drawn();
+    const [s1, s2] = semis;
+    await result(s1.id, { resultType: 'RSC', winner: 'chung' });
+    expect((await result(s2.id, { resultType: 'DDQ', winner: null })).status).toBe(200);
+
+    expect(await row(final.id)).toMatchObject({ status: 'done', chung_name: s1.chung_name });
+    expect(JSON.parse((await row(final.id)).result)).toMatchObject({ resultType: 'BYE', winner: 'chung' });
+    expect(JSON.parse((await row(third.id)).result)).toMatchObject({ resultType: 'BYE', winner: 'chung' });
+  });
+});
