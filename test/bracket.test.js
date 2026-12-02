@@ -318,6 +318,17 @@ describe('C-154 명단의 체급 칸과 규칙의 체급표로 대진 짜기 (20
   const RULES = Object.freeze({ weightClasses: { male: [45, 48, 51], female: [42, 44] } });
   const head = ['이름', '학년', '성별', '체급', '몸무게', '소속'];
 
+  it('C-155 명단 양식의 머리글 그대로(몸무게(선택)·소속(선택)·팀(선택))도 칸을 찾는다', () => {
+    const { players, errors } = parseRoster([
+      ['이름', '학년', '성별', '체급', '몸무게(선택)', '소속(선택)', '학번(선택)', '팀 (선택)'],
+      ['합성 갑', '9', '', '', '52', '1반', '224110011', '1반 팀'],
+      ['합성 을', '9', '남', '-55kg', '', '1반', '', '1반 팀'],   // 팀은 2~5명
+    ]);
+
+    expect(errors).toEqual([]);
+    expect(players[0]).toMatchObject({ sex: '남자', weight: 52, team: '1반', squad: '1반 팀' });
+  });
+
   it('명단 — 체급 칸만 있어도 읽고(-45 → -45kg), 체급도 몸무게도 없으면 그 줄 오류', () => {
     const { players, errors } = parseRoster([
       ['이름', '학년', '성별', '체급'],
@@ -382,7 +393,7 @@ describe('C-155 명단 엑셀 양식 — 체급은 고른 규칙의 체급표 �
   it('첫 시트 명단 머리글, 성별은 남·여, 체급은 둘째 시트 목록(남·여 체급을 가벼운 것부터 한 번씩), 목록 시트에 남자·여자 칸 따로', () => {
     const [main, lists] = rosterBook({ name: '합성 중등부', rules: { weightClasses: { male: [45, 48], female: [44, 46] } } });
 
-    expect(main).toMatchObject({ name: '명단', rows: [['이름', '학년', '성별', '체급', '몸무게', '소속', '학번', '팀']] });
+    expect(main).toMatchObject({ name: '명단', rows: [['이름', '학년', '성별', '체급', '몸무게(선택)', '소속(선택)', '학번(선택)', '팀(선택)']] });   // 비워도 되는 칸은 (선택)(2026-12-02 사용자 요청)
     expect(main.validations).toEqual([
       { sqref: 'C2:C1001', source: '"남,여"', error: '남 또는 여를 고르십시오(비우면 학번 끝자리로 정합니다).' },
       { sqref: 'D2:D1001', source: "'목록'!$A$2:$A$7", error: "규칙 '합성 중등부'의 체급표에 있는 체급만 고를 수 있습니다." },

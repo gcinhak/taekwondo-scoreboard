@@ -19,13 +19,17 @@ const SEX = Object.freeze({ 남: '남자', 남자: '남자', m: '남자', male: 
 export const MIXED_SEX = '혼성';
 export const MIXED_GRADE = '여러 학년';
 export const ROSTER_COLUMNS = Object.freeze(['이름', '학년', '성별', '체급', '몸무게', '소속', '학번', '팀']);
+const OPTIONAL = '(선택)';
+/** 명단 양식의 머리글 — 비워도 되는 칸에 '(선택)'(2026-12-02 사용자 요청). 읽을 때는 '(선택)'을 떼고 칸을 찾는다. */
+export const ROSTER_TEMPLATE_COLUMNS = Object.freeze(ROSTER_COLUMNS.map((c) => (['몸무게', '소속', '학번', '팀'].includes(c) ? `${c}${OPTIONAL}` : c)));
+const headerName = (text) => text.replace(/\s*\(선택\)$/, '');
 
 const cell = (row, i) => (i >= 0 && typeof row[i] === 'string' ? row[i].trim() : '');
 
 /** 머리글 줄과 칸 자리 — 이름·학년·성별과 체급 또는 몸무게 칸이 있는 첫 줄. */
 function findHeader(rows) {
   for (let r = 0; r < rows.length; r += 1) {
-    const cells = rows[r].map((c) => (typeof c === 'string' ? c.trim() : ''));
+    const cells = rows[r].map((c) => (typeof c === 'string' ? headerName(c.trim()) : ''));
     const at = Object.fromEntries(Object.entries(COLUMN_NAMES).map(([key, names]) => [key, cells.findIndex((c) => names.includes(c))]));
     if (REQUIRED.every((key) => at[key] >= 0) && (at.weightClass >= 0 || at.weight >= 0)) return { row: r, at };
   }
@@ -109,7 +113,7 @@ export function teamsOf(players) {
 }
 
 const ROSTER_ROWS_MAX = 1_000;
-const ROSTER_WIDTHS = Object.freeze([14, 8, 8, 10, 10, 14, 12, 14]);
+const ROSTER_WIDTHS = Object.freeze([14, 8, 8, 10, 14, 14, 14, 14]);
 const classValue = (label) => [label.startsWith('+') ? 1 : 0, Number.parseFloat(label.slice(1))];
 
 /**
@@ -143,7 +147,7 @@ export function rosterBook({ name, rules }) {
   const last = ROSTER_ROWS_MAX + 1;
   return [
     {
-      name: '명단', rows: [[...ROSTER_COLUMNS]], widths: [...ROSTER_WIDTHS],
+      name: '명단', rows: [[...ROSTER_TEMPLATE_COLUMNS]], widths: [...ROSTER_WIDTHS],
       validations: [
         { sqref: `C2:C${last}`, source: '"남,여"', error: '남 또는 여를 고르십시오(비우면 학번 끝자리로 정합니다).' },
         ...(all.length ? [{ sqref: `D2:D${last}`, source: `'목록'!$A$2:$A$${all.length + 1}`, error: `규칙 '${name}'의 체급표에 있는 체급만 고를 수 있습니다.` }] : []),

@@ -249,7 +249,7 @@ export function drawPanel(ctx, existing, done) {
   const individualRule = select(ctx.detail.presets.filter(inUse).map((p) => [p.id, p.name]), defaultRule ?? '', { 'aria-label': '개인전 규칙', 'data-opt': 'individual-rule' });
   individualRule.addEventListener('change', () => { if (state) redraw({ presetId: individualRule.value }); });
   return el('div', { className: 'draw' }, [
-    el('p', { className: 'hint', text: `[명단 양식 받기]로 엑셀 양식을 받아 채운 뒤 고르십시오(CSV 도 됩니다). 양식의 체급 칸은 고른 개인전 규칙의 체급표에서 고르는 목록이고, 몸무게는 적지 않아도 됩니다. 칸: ${ROSTER_COLUMNS.join(', ')} — 이름·학년·성별과 체급(또는 몸무게)이 필요하고, 소속·학번·팀은 없어도 됩니다. 성별 칸이 비면 학번 끝자리(1 남·2 여)로 정합니다. 단체전(단체 겨루기 — 태그 방식으로 교대)은 '팀' 칸에 같은 팀 이름을 적은 선수끼리 한 팀(2~5명)이고, 팀이 있는 선수는 체급을 비워도 됩니다(개인전에서 빠짐).` }),
+    el('p', { className: 'hint', text: `[명단 양식 받기]로 엑셀 양식을 받아 채운 뒤 고르십시오(CSV 도 됩니다). 양식의 체급 칸은 고른 개인전 규칙의 체급표에서 고르는 목록이고, 몸무게는 적지 않아도 됩니다. 칸: ${ROSTER_COLUMNS.join(', ')} — 이름·학년·성별과 체급(또는 몸무게)이 필요하고, 몸무게·소속·학번·팀은 비워도 됩니다(양식 머리글에 '(선택)'). 성별 칸이 비면 학번 끝자리(1 남·2 여)로 정합니다. 단체전(단체 겨루기 — 태그 방식으로 교대)은 '팀' 칸에 같은 팀 이름을 적은 선수끼리 한 팀(2~5명)이고, 팀이 있는 선수는 체급을 비워도 됩니다(개인전에서 빠짐).` }),
     el('div', { className: 'row' }, [
       el('label', { className: 'inline', text: '개인전 규칙' }, [individualRule]),
       el('span', { className: 'hint', text: '바꾸면 대진을 새로 짭니다(바꾼 자리도 처음으로).' }),

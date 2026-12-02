@@ -240,7 +240,7 @@ test('C-138 C-140 C-155 F-09 명단으로 대진 짜기 — 규칙 체급표의 
   const [template] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: '명단 양식 받기' }).click()]);
   expect(template.suggestedFilename()).toBe('선수명단-양식.xlsx');
   const book = readFileSync(await template.path());
-  expect(await readXlsx(new Uint8Array(book))).toEqual([['이름', '학년', '성별', '체급', '몸무게', '소속', '학번', '팀']]);
+  expect(await readXlsx(new Uint8Array(book))).toEqual([['이름', '학년', '성별', '체급', '몸무게(선택)', '소속(선택)', '학번(선택)', '팀(선택)']]);
   expect(book.toString('utf8')).toContain('sqref="D2:D1001"');
   expect(book.toString('utf8')).toContain('+78kg');   // WT 주니어 남자 마지막
 
