@@ -1,6 +1,6 @@
 // 화면 표시 규칙(public/shared/display.js)과 빠른 '−' 대상(match.js latestScore) — 계획 Task 17·18.
 import { describe, expect, it } from 'vitest';
-import { clockAt } from '../public/shared/display.js';
+import { clockAt, undecidedNotice } from '../public/shared/display.js';
 import { latestScore } from '../public/shared/match.js';
 
 describe('시계 그리기 (화면은 받은 값에서 흐른 시간만 뺀다 — D11)', () => {
@@ -33,5 +33,19 @@ describe('C-111 빠른 − 의 대상 (그 색·그 기술의 가장 최근 득�
   it('취소된 득점이나 다른 라운드는 대상이 아니다 — 없으면 − 를 누를 수 없다', () => {
     expect(latestScore(events, 1, 'hong', 'head', false)).toBeNull();
     expect(latestScore(events, 2, 'chung', 'body', false)).toBeNull();
+  });
+});
+
+describe('C-167 선수가 정해지지 않은 경기 (F-50)', () => {
+  const match = (chung, hong) => ({ number: 7, chung: { name: chung }, hong: { name: hong } });
+
+  it('이름이 빈 쪽을 알린다 — 앞 경기 결과를 기다리는 대진 칸일 수 있다', () => {
+    expect(undecidedNotice(match('', '합성 홍'))).toBe('제7경기는 청 선수가 아직 정해지지 않았습니다 — 앞 경기 결과를 기다리는 자리일 수 있습니다.');
+    expect(undecidedNotice(match('', '  '))).toBe('제7경기는 청·홍 선수가 아직 정해지지 않았습니다 — 앞 경기 결과를 기다리는 자리일 수 있습니다.');
+  });
+
+  it('둘 다 정해졌거나 경기가 없으면 빈 글', () => {
+    expect(undecidedNotice(match('합성 청', '합성 홍'))).toBe('');
+    expect(undecidedNotice(null)).toBe('');
   });
 });

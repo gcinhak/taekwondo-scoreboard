@@ -202,6 +202,7 @@ async function runCourt(browser, court) {
 
   // 라운드 끝 — 정지, 보정으로 1초, 시작 → 제시 승자 확정
   await op.locator('body').press('Space');
+  await op.locator('.clock-panel .phase').getByText(/정지/).waitFor({ timeout: 10_000 });   // 정지 응답까지(시작·정지 한 키 — C-160)
   await op.getByRole('button', { name: '시간 수정' }).click();
   await shot(op, 'o04-adjust');
   await op.getByRole('dialog').getByRole('textbox').fill('0:01');

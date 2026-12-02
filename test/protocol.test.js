@@ -20,6 +20,11 @@ describe('기기 → 서버 메시지 검사 (계획 Task 9, N-40)', () => {
     expect(parse({ type: 'claim', seat: 3 }, 'judge').ok).toBe(true);
   });
 
+  it('C-164 부심은 [이 기기에서 나가기]를 알린다(자리를 바로 비우게) — 다른 역할은 보낼 수 없다', () => {
+    expect(parse({ type: 'leave' }, 'judge')).toEqual({ ok: true, msg: { type: 'leave' } });
+    expect(parse({ type: 'leave' }, 'operator')).toEqual({ ok: false, code: 'forbidden' });
+  });
+
   it('C-92 역할에 없는 메시지는 거부한다 — 부심은 명령을, 운영자·전광판은 누름을 보낼 수 없다', () => {
     expect(parse({ type: 'cmd', id: 'c1', command: { type: 'start' } }, 'judge')).toEqual({ ok: false, code: 'forbidden' });
     expect(parse({ type: 'press', id: 'p1', color: 'chung', button: 'body', clientAt: 1 }, 'operator')).toEqual({ ok: false, code: 'forbidden' });
@@ -155,5 +160,19 @@ describe('역할별 보기 (D8, F-43, C-125)', () => {
     expect(viewFor('judge', null, { meta: null, bracket, bracketShow: true })).not.toHaveProperty('bracket');
     expect(viewFor('operator', null, { meta: null, bracket, bracketShow: true })).toMatchObject({ bracketShow: true, hasBracket: true });
     expect(viewFor('operator', null, { meta: null, bracket })).not.toHaveProperty('bracket');
+  });
+});
+
+describe('C-161 고를 수 있는 자리 수 (F-14)', () => {
+  const court = { name: '1코트', tournament: '합성 대회' };
+
+  it('경기를 불러오기 전에도 부심 보기에 자리 수(judges)가 있다 — 다음 경기 규칙의 부심 수', () => {
+    const v = viewFor('judge', null, { meta: null, court, next: null, seats: {}, seat: null, seatLimit: 3 });
+
+    expect(v).toMatchObject({ phase: 'idle', seat: null, judges: 3 });
+  });
+
+  it('기록원 보기에는 seatLimit 이 있다(경기 전에도)', () => {
+    expect(viewFor('operator', null, { meta: null, court, seats: {}, queue: [], seatLimit: 4 })).toMatchObject({ phase: 'idle', seatLimit: 4 });
   });
 });

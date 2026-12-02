@@ -15,7 +15,13 @@ const IPV6_PREFIX_GROUPS = 4;         // /64
 
 const toHex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
 const digest = async (text) => toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
-const LOCKED = () => fail('locked', 'PIN을 여러 번 틀려 잠시 잠겼습니다. 잠시 뒤 다시 시도하세요.');
+const MS_PER_SECOND = 1_000;
+/** 잠김 — 남은 시간을 글과 Retry-After 로 알린다(몇 초 뒤 다시 시도할지 — 2026-12-02 부심 걸어 보기). */
+function LOCKED(lockedUntil, now) {
+  const seconds = Math.max(1, Math.ceil((lockedUntil - now) / MS_PER_SECOND));
+  return fail('locked', `PIN을 여러 번 틀려 잠겼습니다 — ${seconds}초 뒤 다시 시도하세요.`, { 'Retry-After': String(seconds) });
+}
+const lockedUntil = (rows, now) => Math.max(0, ...rows.filter((row) => attemptPolicy.isLocked(row, now)).map((row) => row.locked_until));
 
 export function clientBucket(ip) {
   if (typeof ip !== 'string' || ip === '') return 'unknown';
@@ -57,7 +63,8 @@ export async function verifyJoin(env, { courtId, role, pin, ip }, now) {
   const ipKey = await digest(`${court.id}:${role}:${ip}`);
   const courtKey = await digest(`${court.id}:${role}:*`);
   const [ipRow, courtRow] = await Promise.all([readAttempt(env.DB, ipKey), readAttempt(env.DB, courtKey)]);
-  if (attemptPolicy.isLocked(ipRow, now) || attemptPolicy.isLocked(courtRow, now)) return LOCKED();
+  const until = lockedUntil([ipRow, courtRow], now);
+  if (until > now) return LOCKED(until, now);
   const hash = role === 'operator' ? court.operator_pin_hash : court.judge_pin_hash;
   if (!(await verifyPin(pin, hash, env.PIN_SECRET, court.id, role))) {
     await env.DB.batch([

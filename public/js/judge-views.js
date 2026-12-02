@@ -1,12 +1,14 @@
 // 부심 화면 조각 — 참여(F-10)·자리 고르기(F-14)·대기와 시험 입력(F-48, F-16)·설정(F-45, F-46)·상태 줄(F-43).
 // 점수·다른 부심의 입력은 서버가 보내지 않으므로 여기서도 그리지 않는다(D8).
-import { BUTTONS, SLOTS } from '/shared/judge-input.js';
+import { BUTTONS, SLOTS, unusedSeatNotice } from '/shared/judge-input.js';
 import { button, el } from './dom.js';
 
 const MAX_SEATS = 4;
+// 시계 상태(F-43) — 라운드는 가면 '진행', 멈추면 '정지'(기록원·전광판과 같은 말). 휴식은 시계가 가도 '휴식'
 const PHASE = Object.freeze({
-  idle: '대기', ready: '시작 전', round: '라운드', 'round-end': '라운드 끝', rest: '휴식', 'match-end': '경기 끝', final: '경기 확정',
+  idle: '대기', ready: '시작 전', round: '정지', 'round-end': '라운드 끝', rest: '휴식', 'match-end': '경기 끝', final: '경기 확정',
 });
+const clockState = (view) => (view.running && view.phase === 'round' ? '진행' : PHASE[view.phase] ?? '');
 const LABEL = Object.freeze({ head: '머리', body: '몸통', punch: '주먹', turn: '회전', chung: '청', hong: '홍' });
 const CONN = Object.freeze({ open: '연결 정상', connecting: '연결 중', down: '연결 끊김', final: '연결 끊김' });
 
@@ -20,15 +22,20 @@ const SYMBOL_KEY = Object.freeze({
 });
 const keyLabel = (code) => SYMBOL_KEY[code] ?? code.replace(/^Key/, '').replace(/^Digit/, '').replace(/^Numpad/, '숫자판 ');
 
+const seatBadge = (view) => {
+  if (!view?.seat) return '자리 없음';
+  return unusedSeatNotice(view) ? `부심 ${view.seat} — 쓰지 않음` : `부심 ${view.seat}`;
+};
+
 /** 위쪽 상태 줄(F-43) — 경기 번호·이름·라운드·시계 상태·자리·연결, 끝에 설정(버튼 칸을 가리지 않게 여기 둔다). */
 export function statusBar(view, status, onSettings) {
   const m = view?.match;
   const parts = m
-    ? [`제${m.number}경기`, names(m), view.round ? `${view.round}라운드` : '', view.running ? '진행' : PHASE[view.phase] ?? '']
+    ? [`제${m.number}경기`, names(m), view.round ? `${view.round}라운드` : '', clockState(view)]
     : [view?.court?.name ?? '', '경기 대기'];
   return el('header', { className: 'status-bar' }, [
     el('span', { className: 'status-text', text: parts.filter(Boolean).join(' · ') }),
-    el('span', { className: 'seat-badge', text: view?.seat ? `부심 ${view.seat}` : '자리 없음' }),
+    el('span', { className: 'seat-badge', text: seatBadge(view) }),
     el('span', { className: `conn ${status}`, text: CONN[status] ?? '' }),
     button('설정', onSettings, { className: 'settings-btn' }),
   ]);
@@ -58,8 +65,11 @@ export function joinView({ court, notice, onSubmit, label = '부심 PIN (숫자 
   ]);
 }
 
-/** 자리 고르기(F-14) — 연결 중인 자리는 고를 수 없고, 끊긴 자리는 10초가 지나야 넘겨받는다(서버가 판단). */
-export function seatView({ seats, judges, error, onClaim }) {
+/**
+ * 자리 고르기(F-14) — 연결 중인 자리는 고를 수 없고, 끊긴 자리는 10초가 지나야 넘겨받는다(서버가 판단).
+ * 자리는 부심 수만큼만(C-161). notice 는 자리 화면의 안내 — 부심 수 밖이 된 자리·잃은 자리·남는 기기(judge-input seatNotice).
+ */
+export function seatView({ seats, judges, error, notice = '', onClaim }) {
   const count = Math.min(judges ?? MAX_SEATS, MAX_SEATS);
   const choices = Array.from({ length: count }, (_, i) => {
     const n = i + 1;
@@ -69,6 +79,7 @@ export function seatView({ seats, judges, error, onClaim }) {
   });
   return el('main', { className: 'narrow seats' }, [
     el('h1', { text: '자리를 고르세요' }),
+    ...(notice ? [el('p', { className: 'notice', text: notice })] : []),   // 화면 읽기 프로그램에는 judge.js 가 바뀔 때만 알린다(늘 있는 알림 영역)
     el('div', { className: 'seat-grid' }, choices),
     ...(error ? [el('p', { className: 'error', text: error, attrs: { role: 'alert' } })] : []),
   ]);
@@ -100,11 +111,12 @@ export function settingsView({ flipped, keys, capturing, onFlip, onCapture, onRe
     button('바꾸기', () => onCapture(slot), { ariaLabel: `${slotLabel(slot)} 키 바꾸기` }),
   ]));
   return el('div', { className: 'settings', attrs: { role: 'dialog', 'aria-label': '부심 화면 설정' } }, [
-    el('h2', { text: '설정' }),
+    // [닫기]는 머리에 붙여 둔다 — 가로로 든 휴대폰(높이 390px)에서도 스크롤 없이 닫는다(C-163)
+    el('div', { className: 'settings-head' }, [el('h2', { text: '설정' }), button('닫기', onClose, { className: 'primary' })]),
     button(flipped ? '좌우: 홍 | 청 (바꾸기)' : '좌우: 청 | 홍 (바꾸기)', onFlip),
     el('h3', { text: '키보드 배치' }),
     ...rows,
-    el('div', { className: 'row' }, [button('기본 배치로', onReset), button('닫기', onClose, { className: 'primary' })]),
+    el('div', { className: 'row' }, [button('기본 배치로', onReset)]),
     el('hr'),
     button('이 기기에서 나가기', onLeave, { className: 'danger' }),
   ]);

@@ -58,6 +58,7 @@ test('E C-123 C-95 C-68 C-77 C-110 C-69 C-129 C-104 경기 하나를 처음부�
   await expect(hong.locator('.score')).toHaveText('1');
   const events = op.getByRole('region', { name: '경기 기록' });
   await expect(events).toContainText('오입력');
+  await expect(reasons.getByRole('radio', { name: '주심 정정' })).toBeChecked();   // 한 번 쓰면 기본값으로 돌아간다(C-166)
 
   // C-77 — 감점 취소(사유와 함께) → 홍 감점 0·청 2, Ctrl+Z 로 되돌리면 다시 감점 1(C-110)
   await events.getByRole('listitem').filter({ hasText: '감점' }).first().getByRole('button', { name: /번 취소$/ }).click();

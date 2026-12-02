@@ -117,4 +117,15 @@ describe('C-81 이벤트 CSV', () => {
     expect(col(rows[0], '내용')).toContain('시작');
     expect(col(rows[4], '내용')).toContain('소극');
   });
+
+  it('계시 조작도 우리말 이름으로 나온다 — 코드(kyeshi-start 등)가 그대로 보이지 않는다(2026-12-02 기록원 걸어 보기)', () => {
+    const kyeshi = eventRows('103', [
+      ev(1, { kind: 'clock', action: 'kyeshi-start', remainingMs: 60_000 }),
+      ev(2, { kind: 'clock', action: 'kyeshi-stop', remainingMs: 41_000 }),
+      ev(3, { kind: 'clock', action: 'kyeshi-add', remainingMs: 101_000 }),
+      ev(4, { kind: 'clock', action: 'kyeshi-end', remainingMs: null }),
+    ]);
+
+    expect(kyeshi.map((r) => col(r, '내용'))).toEqual(['계시 시작 1:00.0', '계시 정지 0:41.0', '계시 연장 1:41.0', '계시 끝']);
+  });
 });

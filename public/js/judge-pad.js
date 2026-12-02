@@ -1,9 +1,10 @@
 // 부심 채점 패드(PRD F-40~F-47). 여덟 버튼 — 색마다 머리·몸통·주먹과 회전.
 // - 손이 닿는 순간(pointerdown) 처리하고 click 은 듣지 않는다 — 누름 한 번이 입력 한 번(F-44, C-120). 손가락마다 따로 들어간다.
 // - 누르면 즉시 번쩍이고(진동 지원 기기는 진동), 서버 확인(ack)이 오면 '전송됨', 1초 안에 없으면 '전송 실패'(F-42, C-124).
-// - 받지 않는 시간·끊긴 동안에는 꺼진 모습이고 누른 것은 버린다(F-41, F-47, D10). 다시 붙으면 확인 못 받은 입력 가운데
+// - 받지 않는 시간·끊긴 동안에는 꺼진 모습이고 누른 것은 버린다(F-41, F-47, D10). 꺼진 동안 누르면 까닭을 알리고, 기록원 직접 입력
+//   중이면 패드 위에 크게 보인다(C-162). 다시 붙으면 확인 못 받은 입력 가운데
 //   누른 지 1초가 안 된 것만 같은 번호로 다시 보낸다(서버도 1초 넘은 것은 버린다 — J-13).
-import { BUTTONS, COLORS, buttonForKey, inputOpen } from '/shared/judge-input.js';
+import { BUTTONS, COLORS, SOLO_NOTICE, buttonForKey, inputOpen, padClosedReason } from '/shared/judge-input.js';
 import { clientNow } from './conn.js';
 import { el, replace } from './dom.js';
 
@@ -18,6 +19,7 @@ const REJECTED = Object.freeze({
   late: '늦게 도착해 반영되지 않았습니다.',
   closed: '입력 시간이 아니어서 반영되지 않았습니다.',
   no_seat: '자리가 없습니다. 자리를 다시 고르세요.',
+  invalid_seat: '이 경기에 쓰지 않는 자리입니다 — 자리를 다시 고르세요.',
   rate_limited: '너무 빨리 눌렀습니다.',
 });
 
@@ -38,6 +40,8 @@ export function createPad({ send, keys, flipped, capturing }) {
   const note = el('p', { className: 'pad-note', attrs: { role: 'status' } });
   const failure = el('div', { className: 'pad-failure', attrs: { role: 'alert' } });
   failure.hidden = true;
+  const banner = el('div', { className: 'pad-banner', attrs: { role: 'status' } });   // 기록원 직접 입력 중(C-162)
+  banner.hidden = true;
   const root = el('div', { className: 'pad' });
 
   const isOpen = () => online && view !== null && meta !== null && inputOpen(view.input, meta, clientNow());
@@ -63,7 +67,11 @@ export function createPad({ send, keys, flipped, capturing }) {
 
   function press(color, button) {
     const node = buttons.get(`${color}:${button}`);
-    if (!isOpen()) { flash(node, 'refused'); return; }      // 받지 않는 시간 — 보내지 않는다(D10)
+    if (!isOpen()) {                                         // 받지 않는 시간 — 보내지 않고 까닭을 알린다(D10, C-162)
+      flash(node, 'refused');
+      if (online) showNote(padClosedReason(view), 'bad');     // 끊긴 동안은 화면 전체의 끊김 경고가 까닭이다
+      return;
+    }
     const msg = { type: 'press', id: newPressId(), color, button, clientAt: Date.now() };
     flash(node, 'hit');
     navigator.vibrate?.(VIBRATE_MS);
@@ -101,13 +109,15 @@ export function createPad({ send, keys, flipped, capturing }) {
   function render() {
     const order = flipped() ? [...COLORS].reverse() : COLORS;     // 좌우를 바꿔도 색과 글자가 함께 옮겨 간다(C-126)
     buttons.clear();
-    replace(root, el('div', { className: 'sides' }, order.map((color, i) => side(color, i === 0 ? 'left' : 'right'))), note, failure);
+    replace(root, el('div', { className: 'sides' }, order.map((color, i) => side(color, i === 0 ? 'left' : 'right'))), note, failure, banner);
     refresh();
   }
 
   /** 받는 시간인지 다시 보고 모습을 바꾼다. 유예가 끝나는 때에 맞춰 한 번 더 본다. */
   function refresh() {
     root.classList.toggle('closed', !isOpen());
+    const solo = view?.solo === true;
+    if (banner.hidden === solo) { banner.textContent = solo ? SOLO_NOTICE : ''; banner.hidden = !solo; }
     clearTimeout(closeTimer);
     const until = view?.input?.until;
     if (isOpen() && until !== null && until !== undefined) {

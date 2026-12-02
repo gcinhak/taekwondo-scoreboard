@@ -70,8 +70,10 @@ async function joinWithPin(page, path, pin) {
   await page.getByRole('button', { name: '참여' }).click();
 }
 
-export async function openOperator(browser, court, errors, label = '운영자') {
+/** 기록원 — PIN 으로 참여. prepare(page)는 페이지를 열기 전에 부른다(WebSocket 가로채기 등). */
+export async function openOperator(browser, court, errors, label = '운영자', { prepare } = {}) {
   const page = await openPage(browser, 'operator', label, errors);
+  await prepare?.(page);
   await joinWithPin(page, `/op/${court.code}`, court.operatorPin);
   await expect(page.getByRole('region', { name: '시계' })).toBeVisible();
   return page;

@@ -21,7 +21,7 @@ import { findDevice, hashToken } from './lib/devices.js';
 import { HttpError, fail } from './lib/http.js';
 import { addExtraMatch, operatorEditMatch } from './lib/matches.js';
 import { verifyJoin } from './routes/join.js';
-import { claimSeat, connectedJudges, freeSeat, markConnected, markDisconnected, seatOf } from './lib/seats.js';
+import { claimSeat, connectedJudges, freeSeat, markConnected, markDisconnected, releaseDevice, seatLimit, seatOf } from './lib/seats.js';
 
 const ROOM_KEY = 'room';
 const RECENT_IDS = 500;           // 중복 확인에 남기는 최근 명령·누름 id 수(S-03)
@@ -103,7 +103,8 @@ export class CourtRoom extends DurableObject {
 
   /** 처음 붙을 때 코트·대회 id 를 기억하고, 대기 목록·코트 이름을 읽는다(전광판·부심이 운영자보다 먼저 붙어도 보이게). */
   async bindCourt(request) {
-    if (this.room.courtId && this.room.court) return;
+    const presetsKnown = (this.room.presets ?? []).every((p) => Number.isInteger(p.judges));   // 부심 수(C-161)가 없는 옛 저장 상태면 다시 읽는다
+    if (this.room.courtId && this.room.court && presetsKnown) return;
     if (!this.room.courtId) {
       this.room = { ...this.room, courtId: request.headers.get('x-court-id'), tournamentId: request.headers.get('x-tournament-id') };
     }
@@ -185,7 +186,8 @@ export class CourtRoom extends DurableObject {
     const limited = RATE_LIMITED_TYPES.has(parsed.msg.type) ? takeToken(att.bucket, now) : { ok: true, bucket: att.bucket };
     const seen = { ...att, lastSeen: now, bucket: limited.bucket };
     ws.serializeAttachment(seen);
-    if (!limited.ok) return send(ws, { type: 'error', code: 'rate_limited' });
+    // 번호를 싣는다 — 기록원 화면은 그 명령의 기다림만 풀고(C-160), 부심 패드는 그 누름의 실패로 알린다
+    if (!limited.ok) return send(ws, { type: 'error', code: 'rate_limited', ...(parsed.msg.id ? { id: parsed.msg.id } : {}) });
     await this.revive(seen.device, now);
     return this[HANDLERS[parsed.msg.type]](ws, seen, parsed.msg, now, arrivedAt);
   }
@@ -324,8 +326,9 @@ export class CourtRoom extends DurableObject {
 
   async onClaim(ws, att, msg, now) {
     await this.sweep(now);
+    if (msg.seat > this.seatLimit()) return send(ws, { type: 'error', code: 'seat_unused' });   // 부심 수 밖의 자리(C-161)
     const r = claimSeat(this.room.seats, msg.seat, att.device, now);
-    if (!r.ok) return send(ws, { type: 'error', code: r.reason });
+    if (!r.ok) return send(ws, { type: 'error', code: r.reason, ...(r.waitMs === undefined ? {} : { waitMs: r.waitMs }) });
     this.room = { ...this.room, seats: r.seats };
     send(ws, { type: 'seat', seat: msg.seat });
     await this.publish([], now);
@@ -340,7 +343,15 @@ export class CourtRoom extends DurableObject {
     const command = { type: 'press', id: msg.id, seat, color: msg.color, button: msg.button, pressedAt: at, receivedAt: now };
     this.toOperators({ type: 'pressed', seat, color: msg.color, button: msg.button, at: now }); // 자리 표시등(F-60, C-114)
     const r = await this.applyCommand(command, now, key);
-    send(ws, ackOf(msg.id, r, arrivedAt)); // 전송 확인(F-42)
+    send(ws, ackOf(msg.id, r, arrivedAt, this.room.seq)); // 전송 확인(F-42)
+  }
+
+  /** 부심이 [이 기기에서 나가기]로 나간다(C-164) — 그 기기는 토큰을 지워 돌아오지 않으므로 자리를 10초 지키지 않고 바로 비운다. */
+  async onLeave(ws, att, msg, now) {
+    const seated = seatOf(this.room.seats, att.device) !== null;
+    if (seated) this.room = { ...this.room, seats: releaseDevice(this.room.seats, att.device) };
+    send(ws, { type: 'left' });
+    if (seated) await this.publish([], now);
   }
 
   /** 시험 입력(F-16) — 경기 상태를 거치지 않고 운영자 콘솔에만 보인다(C-117). */
@@ -367,7 +378,7 @@ export class CourtRoom extends DurableObject {
       console.error('court_command_error', err instanceof Error ? err.name : 'unknown');
       r = SERVER_ERROR; // id 를 기억하지 않았으므로 다시 보내면 다시 처리된다
     }
-    send(ws, ackOf(msg.id, r, arrivedAt));
+    send(ws, ackOf(msg.id, r, arrivedAt, this.room.seq));
   }
 
   runCommand(command, now, key) {
@@ -523,9 +534,16 @@ export class CourtRoom extends DurableObject {
     }
   }
 
+  /** 부심이 고를 수 있는 자리 수(F-14, C-161) — 불러온 경기의 부심 수, 없으면 다음 경기 규칙의 부심 수. */
+  seatLimit() {
+    const { match, queue, presets } = this.room;
+    return seatLimit({ match, next: queue[0] ?? null, presets: presets ?? [] });
+  }
+
   viewOf(att, now, cache = new Map()) {
     const { match, meta, seats, queue, court } = this.room;
     if (!cache.has('view')) cache.set('view', match ? view(match, now) : null);
+    if (!cache.has('seatLimit')) cache.set('seatLimit', this.seatLimit());
     const seatsShown = Object.fromEntries(Object.entries(seats).map(([seat, s]) => [seat, { connected: s.connected, since: s.since }]));
     if (att.role === 'operator' && !cache.has('boards')) cache.set('boards', this.boards(now));
     if (att.role === 'operator' && !cache.has('diag')) cache.set('diag', this.diag());
@@ -534,6 +552,7 @@ export class CourtRoom extends DurableObject {
       seat: att.device ? seatOf(seats, att.device) : null, input: inputWindow(match, now), seats: seatsShown, queue,
       boards: cache.get('boards'), flipped: this.room.boards[att.boardId]?.flipped === true, presets: this.room.presets ?? [], diag: cache.get('diag'),
       oneDevice: this.room.oneDevice === true, bracket: this.room.bracket ?? null, bracketShow: this.room.bracketShow !== false,
+      seatLimit: cache.get('seatLimit'),
     });
   }
 
@@ -574,8 +593,9 @@ export class CourtRoom extends DurableObject {
       ).bind(this.room.tournamentId, this.room.courtId, QUEUE_LIMIT),
       this.env.DB.prepare('SELECT c.name, t.name AS tournament FROM courts c JOIN tournaments t ON t.id = c.tournament_id WHERE c.id = ?')
         .bind(this.room.courtId),
-      // 운영자가 경기 정보를 고칠 때 고를 프리셋(F-50) — 이름과 [사용](C-151). 끈 규칙은 화면이 고르지 못하게 하되, 고치는 경기의 지금 규칙이면 보인다
-      this.env.DB.prepare('SELECT id, name, in_use, is_default FROM presets WHERE tournament_id = ? ORDER BY is_default DESC, builtin IS NULL, name')
+      // 운영자가 경기 정보를 고칠 때 고를 프리셋(F-50) — 이름과 [사용](C-151). 끈 규칙은 화면이 고르지 못하게 하되, 고치는 경기의 지금 규칙이면 보인다.
+      // 부심 수는 경기 전 부심이 고를 수 있는 자리 수(C-161)에 쓴다
+      this.env.DB.prepare('SELECT id, name, in_use, is_default, rules FROM presets WHERE tournament_id = ? ORDER BY is_default DESC, builtin IS NULL, name')
         .bind(this.room.tournamentId),
     ]);
     const info = court.results[0];
@@ -584,7 +604,7 @@ export class CourtRoom extends DurableObject {
     const bracket = await bracketAround(this.env.DB, { tournamentId: this.room.tournamentId, candidates: [queue[0]?.id, this.room.match?.id] });
     this.room = {
       ...this.room, queue, court: info ? { name: info.name, tournament: info.tournament } : null,
-      presets: presets.results.map((p) => ({ id: p.id, name: p.name, inUse: p.in_use !== 0 || p.is_default === 1 })), bracket,
+      presets: presets.results.map((p) => ({ id: p.id, name: p.name, inUse: p.in_use !== 0 || p.is_default === 1, judges: presetOf(p.rules).judges })), bracket,
     };
   }
 
@@ -650,13 +670,14 @@ export class CourtRoom extends DurableObject {
 
 const HANDLERS = Object.freeze({
   hello: 'onHelloAgain', beat: 'onBeat', pong: 'onPong', resync: 'onResync',
-  claim: 'onClaim', press: 'onPress', 'test-press': 'onTestPress', cmd: 'onCmd', board: 'onBoard',
+  claim: 'onClaim', leave: 'onLeave', press: 'onPress', 'test-press': 'onTestPress', cmd: 'onCmd', board: 'onBoard',
 });
 
 /** 처리 결과의 ack — 서버가 받아(줄 서기 전) 판정·방송까지 걸린 시간(took, ms — N-22)을 싣는다. workerd 의 시각은 I/O 사이에만
- * 흐르므로 CPU 시간은 빠지고 저장·대기 시간만 잡힌다 — 부하 시험은 참고 값으로만 쓴다. */
-function ackOf(id, r, arrivedAt) {
-  return { type: 'ack', id, ok: !r.error, ...(r.error ? { error: r.error } : {}), took: Date.now() - arrivedAt };
+ * 흐르므로 CPU 시간은 빠지고 저장·대기 시간만 잡힌다 — 부하 시험은 참고 값으로만 쓴다.
+ * seq 는 이 처리를 반영한 상태의 순번 — 방송(patch)은 ack 보다 먼저 가므로, 화면은 받은 상태가 이 순번에 닿았는지로 판단한다(C-160). */
+function ackOf(id, r, arrivedAt, seq) {
+  return { type: 'ack', id, ok: !r.error, ...(r.error ? { error: r.error } : {}), took: Date.now() - arrivedAt, seq };
 }
 
 function metaOf(row) {

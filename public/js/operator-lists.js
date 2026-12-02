@@ -29,7 +29,7 @@ function lastJudgedScore(events) {
  * @param {{ view: object, events: object[], lights: object, tests: object, now: number, onFree: (seat:number) => void }} p
  */
 export function seatsPanel({ view, events, lights, tests, now, onFree }) {
-  const judges = view.settings?.judges ?? 4;
+  const judges = view.seatLimit ?? view.settings?.judges ?? 4;   // 경기 전에는 다음 경기 규칙의 부심 수(C-161)
   const last = lastJudgedScore(events);
   const rows = Array.from({ length: judges }, (_, i) => {
     const n = i + 1;
@@ -46,7 +46,20 @@ export function seatsPanel({ view, events, lights, tests, now, onFree }) {
       button('비우기', () => onFree(n), { ariaLabel: `부심 ${n} 자리 비우기`, disabled: !seat || view.running }),
     ]);
   });
-  return el('section', { className: 'panel seats-panel', attrs: { 'aria-label': '부심 자리' } }, [el('h2', { text: '부심 자리' }), el('ul', {}, rows)]);
+  const unused = Object.keys(view.seats ?? {}).map(Number).filter((n) => n > judges).sort((a, b) => a - b).map((n) => unusedSeatRow(view, n, judges, onFree));
+  return el('section', { className: 'panel seats-panel', attrs: { 'aria-label': '부심 자리' } }, [el('h2', { text: '부심 자리' }), el('ul', {}, [...rows, ...unused])]);
+}
+
+/** 부심 수 밖의 자리에 앉은 기기(C-161) — 그 기기는 까닭을 보고 자리를 다시 고른다. 부심 수를 다시 늘리면 그 자리로 돌아온다. */
+function unusedSeatRow(view, n, judges, onFree) {
+  const seat = view.seats[n];
+  return el('li', { className: 'seat-row unused' }, [
+    el('strong', { text: `부심 ${n}` }),
+    el('span', { className: `conn ${seat.connected ? 'open' : 'down'}`, text: seat.connected ? '연결' : '끊김' }),
+    el('span', { className: 'light', text: '쓰지 않는 자리' }),
+    button('비우기', () => onFree(n), { ariaLabel: `부심 ${n} 자리 비우기`, disabled: view.running }),
+    el('span', { className: 'missing', text: `부심 수(${judges}명) 밖 — 그 기기에는 자리를 다시 고르라고 알렸습니다.` }),
+  ]);
 }
 
 /**

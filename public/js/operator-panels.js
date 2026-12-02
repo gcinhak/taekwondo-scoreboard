@@ -1,5 +1,6 @@
 // 운영자 콘솔의 조작 패널 — 시계(F-52), 청·홍 점수와 감점·정정(F-53, F-54 ②, F-59), 단계별 확정(F-56, F-57, F-58).
 // 점수는 서버가 계산해 보낸 값을 그대로 그린다(D11). 명령은 '결과를 지정해서' 보낸다(start·stop 따로 — F-62).
+import { nextClockCommand, sendingText } from '/shared/clock-toggle.js';
 import { resultName, roundReasonLabel } from '/shared/export.js';
 import { latestScore } from '/shared/match.js';
 import { button, el } from './dom.js';
@@ -27,8 +28,11 @@ const phaseLabel = (view) => {
   return view.phase === 'round' ? '정지' : PHASE[view.phase] ?? '';
 };
 
-/** 시계(F-52) — data-clock 요소는 operator.js 가 0.1초마다 다시 그린다. */
-export function clockPanel({ view, act, openAdjust }) {
+/**
+ * 시계(F-52) — data-clock 요소는 operator.js 가 0.1초마다 다시 그린다. 큰 단추와 Space 는 같은 onToggleClock 이고,
+ * 다음 명령은 응답을 기다리는 시계 명령(clockPending)이 있으면 그 반대다(C-160). 응답이 올 때까지 단계 자리에 '보내는 중'.
+ */
+export function clockPanel({ view, act, openAdjust, clockPending = null, onToggleClock }) {
   const k = view.kyeshiMs;
   const kyeshi = k === null || k === undefined
     ? [button('계시 시작', () => act({ type: 'kyeshi', action: 'start' }), { disabled: !SCORING.has(view.phase) })]
@@ -37,14 +41,16 @@ export function clockPanel({ view, act, openAdjust }) {
       button('1분 연장', () => act({ type: 'kyeshi', action: 'add', ms: KYESHI_ADD_MS })),
       button('계시 끝', () => act({ type: 'kyeshi', action: 'end' })),
     ];
-  return el('section', { className: `panel clock-panel phase-${view.phase} ${view.running ? 'running' : 'stopped'}`, attrs: { 'aria-label': '시계' } }, [
-    el('p', { className: 'phase', text: `${view.round ? `${view.round}라운드 · ` : ''}${phaseLabel(view)}` }),
+  const sending = sendingText(clockPending);
+  const toggle = nextClockCommand(view.running, clockPending) === 'stop'
+    ? keyButton('정지', 'Space', onToggleClock, { className: 'big stop' })
+    : keyButton('시작', 'Space', onToggleClock, { className: 'big start', disabled: !STARTABLE.has(view.phase) });
+  return el('section', { className: `panel clock-panel phase-${view.phase} ${view.running ? 'running' : 'stopped'}${sending ? ' sending' : ''}`, attrs: { 'aria-label': '시계' } }, [
+    el('p', { className: 'phase', text: `${view.round ? `${view.round}라운드 · ` : ''}${sending || phaseLabel(view)}` }),
     el('p', { className: 'clock num', attrs: { 'data-clock': 'round' } }),
     ...(view.phase === 'rest' ? [el('p', { className: 'rest num', attrs: { 'data-clock': 'rest' } })] : []),
     ...(k !== null && k !== undefined ? [el('p', { className: 'kyeshi num', attrs: { 'data-clock': 'kyeshi' } })] : []),
-    view.running
-      ? keyButton('정지', 'Space', () => act({ type: 'stop' }), { className: 'big stop' })
-      : keyButton('시작', 'Space', () => act({ type: 'start' }), { className: 'big start', disabled: !STARTABLE.has(view.phase) }),
+    toggle,
     el('div', { className: 'row clock-tools' }, [   // 한 줄: 시간 조작 | 계시 — 단추가 늘면(휴식·계시 중) 접힌다
       button('시간 수정', openAdjust, { disabled: view.running || !SCORING.has(view.phase) }),
       ...(view.phase === 'rest' ? [button('휴식 건너뛰기', () => act({ type: 'skip-rest' }))] : []),

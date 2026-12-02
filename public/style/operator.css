@@ -87,6 +87,7 @@ html, body.page-operator { height: 100%; }
 .clock-panel.phase-rest .phase { background: var(--info-bg); color: var(--info-ink); }
 .clock-panel.phase-round-end .phase, .clock-panel.phase-match-end .phase { background: var(--warn-bg); color: var(--warn-ink); }
 .clock-panel.phase-final .phase { background: var(--ink); color: #fff; }
+.clock-panel.sending .phase { background: var(--warn-bg); color: var(--warn-ink); }   /* 보낸 시계 명령대로 상태가 오기 전(C-160) */
 .clock-panel .clock { margin: 0.3rem 0 0.2rem; font-size: 5.25rem; font-weight: 800; line-height: 1; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; color: var(--ink); }
 .clock-panel.running .clock { color: var(--ok); }
 .clock-panel .clock.last-seconds { color: var(--bad); }
@@ -177,6 +178,7 @@ button.big.stop:hover:not(:disabled) { background: #961f18; border-color: #961f1
 .seat-row .light.on { justify-self: start; padding: 0.05rem 0.5rem; border-radius: 6px; background: var(--warn-bg); color: var(--warn-ink); }
 .seat-row .missing { grid-column: 1 / -1; color: var(--warn-ink); font-size: 0.82rem; }
 .seat-row .missing:empty { display: none; }
+.seat-row.unused .light, .seat-row.unused .missing { color: var(--muted); font-weight: 600; }   /* 부심 수 밖의 자리(C-161) */
 .seat-row button, .board-row button, .event .actions button { min-height: 1.9rem; padding: 0.1rem 0.6rem; font-size: 0.85rem; }
 
 /* 다음 경기(F-50) — 맨 위가 다음 경기 */

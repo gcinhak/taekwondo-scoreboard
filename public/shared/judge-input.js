@@ -49,3 +49,59 @@ export function inputOpen(input, meta, now) {
   if (input.until === null) return true;
   return meta.at + (now - meta.receivedAt) <= input.until;
 }
+
+/**
+ * 자리가 부심 수 밖인가(F-14, C-161) — 기록원이 부심 수를 줄였거나 부심 수가 적은 경기를 불러왔다. 서버는 자리를 지켜 두므로
+ * (부심 수가 다시 늘면 돌아간다) 화면이 까닭을 알리고 자리 화면을 보인다. 밖이 아니면 빈 글.
+ * @param {{seat?:number|null, judges?:number}|null} view 부심 보기
+ */
+export function unusedSeatNotice(view) {
+  const { seat, judges } = view ?? {};
+  if (!Number.isInteger(seat) || !Number.isInteger(judges) || seat <= judges) return '';
+  return `부심 수가 ${judges}명이라 부심 ${seat} 자리는 쓰지 않습니다. 부심 1~${judges} 가운데 비어 있는 자리를 고르세요.`;
+}
+
+const CLOSED_BY_PHASE = Object.freeze({
+  ready: '라운드 시작 전입니다 — 시계가 가면 받습니다.',
+  round: '시계가 멈춰 있습니다 — 시계가 가면 받습니다.',
+  'round-end': '라운드가 끝났습니다 — 다음 라운드에 받습니다.',
+  rest: '휴식 중입니다 — 다음 라운드에 받습니다.',
+  'match-end': '경기가 끝났습니다.',
+});
+export const SOLO_NOTICE = '기록원이 직접 입력하는 중입니다 — 부심 입력은 받지 않습니다.';
+
+/**
+ * 패드가 꺼진 까닭(F-41, C-162) — 꺼진 동안 누르면 알리고, 기록원 직접 입력 중이면 패드 위에 크게 보인다.
+ * @param {{solo?:boolean, phase?:string}|null} view 부심 보기
+ */
+export function padClosedReason(view) {
+  if (view?.solo) return SOLO_NOTICE;
+  return CLOSED_BY_PHASE[view?.phase] ?? '지금은 입력을 받지 않습니다.';
+}
+
+const MAX_SEATS = 4;
+const MS_PER_SECOND = 1_000;
+const seatsFull = (view) => {
+  const count = Math.min(view?.judges ?? MAX_SEATS, MAX_SEATS);
+  return Array.from({ length: count }, (_, i) => view?.seats?.[i + 1]).every((s) => s?.connected === true);
+};
+
+/**
+ * 자리 화면의 안내(F-14, C-161·C-164·C-165) — 부심 수 밖이 된 자리, 잃은 자리(끊긴 사이 넘겨받김·기록원이 비움), 남는 기기.
+ * @param {{seat?:number|null, judges?:number, seats?:object}|null} view 부심 보기
+ * @param {number|null} lostSeat 이 기기가 앉아 있던 자리(지금은 없음) — 모르면 null
+ */
+export function seatNotice(view, lostSeat) {
+  const unused = unusedSeatNotice(view);
+  if (unused) return unused;
+  const lost = Number.isInteger(lostSeat) && view?.seat === null
+    ? `부심 ${lostSeat} 자리를 잃었습니다 — 연결이 끊긴 사이 다른 기기가 넘겨받았거나 기록원이 비웠습니다.` : '';
+  if (seatsFull(view)) return [lost, '모든 자리가 차 있습니다 — 이 기기는 쓰지 않아도 됩니다. 자리가 비면 고를 수 있습니다.'].filter(Boolean).join(' ');
+  return lost ? `${lost} 비어 있는 자리를 고르세요.` : '';
+}
+
+/** 끊긴 기기를 위해 지키는 자리를 골랐다(C-164) — 남은 초를 알리고 그때 다시 고른다. 남은 시간을 모르면 10초 뒤 다시 고르라고. */
+export function reservedNotice(waitMs) {
+  if (!Number.isFinite(waitMs)) return '끊긴 기기를 위해 잠시 지키는 자리입니다. 10초 뒤 다시 고르세요.';
+  return `끊긴 기기를 위해 잠시 지키는 자리입니다 — ${Math.max(1, Math.ceil(waitMs / MS_PER_SECOND))}초 뒤 다시 고릅니다.`;
+}

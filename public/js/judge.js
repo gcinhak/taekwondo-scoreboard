@@ -1,6 +1,6 @@
 // 부심 화면(PRD F-10, F-13~F-16, F-40~F-48). 흐름: 코트 확인 → PIN → 자리 → 대기(시험 입력) ↔ 채점.
 // 한 번 들어온 기기는 토큰으로 PIN 없이 같은 자리에 돌아온다(F-13). 재발급·대회 종료면 토큰을 지우고 PIN 을 다시 받는다.
-import { DEFAULT_KEYS, normalizeKeys, remapKey } from '/shared/judge-input.js';
+import { DEFAULT_KEYS, normalizeKeys, remapKey, reservedNotice, seatNotice, unusedSeatNotice } from '/shared/judge-input.js';
 import { CLOSE, connect } from './conn.js';
 import { $, announce, el, replace } from './dom.js';
 import { createPad } from './judge-pad.js';
@@ -13,17 +13,25 @@ const app = $('app');
 const SCORING_PHASES = new Set(['ready', 'round', 'round-end', 'rest', 'match-end']);
 const SEAT_ERRORS = Object.freeze({
   seat_taken: '다른 기기가 쓰고 있는 자리입니다.',
-  seat_reserved: '끊긴 기기를 위해 잠시 지키는 자리입니다. 10초 뒤 다시 고르세요.',
+  seat_unused: '이 경기에 쓰지 않는 자리입니다 — 보이는 자리 가운데 고르세요.',
+  rate_limited: '너무 빨리 눌렀습니다 — 잠시 뒤 다시 고르세요.',   // 번호 없는 빈도 제한은 자리 고르기의 것(누름·시험 입력은 번호가 있다)
 });
 const DOWN_VIBRATION = [120, 60, 120];
+const RETRY_MARGIN_MS = 300;    // 지키는 자리 — 넘겨받을 수 있게 된 뒤 조금 더 기다려 다시 고른다(C-164)
+const LEAVE_WAIT_MS = 2_000;    // 나가기 — 서버가 자리를 비웠다는 답(left)을 이만큼 기다린다. 없으면 그냥 나간다(자리는 10초 뒤 넘겨받는다)
+const SEAT_SETTING = `judge-seat-${courtCode}`;   // 이 기기가 앉아 있던 자리 — 잃으면 까닭을 알린다(C-165)
 
 const state = {
   token: loadToken('judge', courtCode), view: null, meta: null, status: 'connecting',
-  seatError: '', testResult: '', settingsOpen: false, capturing: null,
+  seatError: '', testResult: '', settingsOpen: false, capturing: null, lastSeat: loadSetting(SEAT_SETTING, null),
   flipped: loadSetting('judge-flipped', false) === true, keys: normalizeKeys(loadSetting('judge-keys', null)),
 };
 let conn = null;
 let testCounter = 0;
+let claiming = null;       // 마지막으로 고른 자리 — 지키는 자리면 그때 다시 고른다(C-164)
+let seatRetry = null;      // 그 타이머
+let leaving = null;        // 나가는 중 — 서버의 답(left)이 오면 부른다. 그동안 받은 보기는 그리지도 기억하지도 않는다
+let announcedNotice = '';  // 화면 읽기 프로그램에 마지막으로 알린 자리 화면 안내
 const tests = new Map();   // 시험 입력 id → 보낸 때(performance.now)
 
 const pad = createPad({
@@ -34,14 +42,16 @@ const pad = createPad({
 function screenOf() {
   const v = state.view;
   if (!v) return 'loading';
-  if (v.seat === null) return 'seat';
+  if (v.seat === null || unusedSeatNotice(v)) return 'seat';   // 부심 수 밖이 된 자리(C-161) — 까닭을 보이고 다시 고르게
   return v.match && SCORING_PHASES.has(v.phase) ? 'pad' : 'wait';
 }
 
 function bodyOf(screen) {
   if (screen === 'pad') return pad.root;
   if (screen === 'seat') {
-    return seatView({ seats: state.view.seats, judges: state.view.judges, error: state.seatError, onClaim: (seat) => conn?.send({ type: 'claim', seat }) });
+    const notice = seatNotice(state.view, state.lastSeat);
+    if (notice !== announcedNotice) { announcedNotice = notice; if (notice) announce(notice); }   // 다시 그릴 때마다 새 노드라 늘 있는 알림 영역으로
+    return seatView({ seats: state.view.seats, judges: state.view.judges, error: state.seatError, notice, onClaim: claim });
   }
   if (screen === 'wait') return waitView({ view: state.view, testResult: state.testResult, onTest: sendTest });
   return el('p', { className: 'loading', text: '연결하고 있습니다.' });
@@ -74,11 +84,34 @@ function settings() {
 
 function openSettings() { state.settingsOpen = true; render(); }
 
+function rememberSeat(seat) {
+  state.lastSeat = seat;
+  saveSetting(SEAT_SETTING, seat);
+}
+
+function claim(seat) {
+  clearTimeout(seatRetry);
+  if (leaving) return;   // 나가는 중에 다시 앉으면 토큰 없는 기기가 자리를 잡는다(C-164 리뷰)
+  claiming = seat;
+  conn?.send({ type: 'claim', seat });
+}
+
+/** 끊긴 기기를 위해 지키는 자리(C-164) — 남은 초를 알리고, 그때 같은 자리를 다시 고른다. */
+function onReserved(seat, waitMs) {
+  state.seatError = reservedNotice(waitMs);
+  clearTimeout(seatRetry);
+  if (Number.isFinite(waitMs)) seatRetry = setTimeout(() => claim(seat), waitMs + RETRY_MARGIN_MS);
+  render();
+}
+
+/** 이 기기에서 나가기 — 서버에 알려 자리를 바로 비우고(C-164 — 다시 들어와 곧장 고른다) PIN 화면으로. */
 function leave() {
   if (!window.confirm('이 기기에서 나가면 PIN 을 다시 넣어야 합니다. 나갈까요?')) return;
   forgetToken('judge', courtCode);
-  conn?.close();
-  location.reload();
+  rememberSeat(null);
+  leaving = () => { conn?.close(); location.reload(); };
+  if (!conn?.send({ type: 'leave' })) return leaving();
+  return setTimeout(leaving, LEAVE_WAIT_MS);
 }
 
 // 키 다시 지정(F-46) — 고른 버튼에 다음에 누른 키를 준다. Esc 는 취소.
@@ -102,8 +135,10 @@ function sendTest(btn) {
 }
 
 function onView(view, meta) {
+  if (leaving) return;   // 나가는 중 — 자리를 다시 기억하거나 자리 화면을 띄우지 않는다(C-164 리뷰)
   state.view = view;
   state.meta = meta;
+  if (Number.isInteger(view.seat) && view.seat !== state.lastSeat) rememberSeat(view.seat);
   pad.update(view, meta);
   if (meta.full) pad.resend();     // 다시 붙었다 — 확인 못 받은 입력을 같은 번호로(1초 안의 것만)
   render();
@@ -119,7 +154,10 @@ function onMessage(msg) {
   }
   if (msg.type === 'ack') return pad.onAck(msg);
   if (msg.type === 'notify' && msg.reason !== 'replaced') return pad.onNotify(msg);
-  if (msg.type === 'seat') { state.seatError = ''; return undefined; }
+  if (msg.type === 'left') return leaving?.();
+  if (msg.type === 'seat') { state.seatError = ''; clearTimeout(seatRetry); return undefined; }
+  if (msg.type === 'error' && msg.id) return pad.onAck({ id: msg.id, ok: false, error: { code: msg.code } });   // 그 누름이 빈도 제한에 걸렸다
+  if (msg.type === 'error' && msg.code === 'seat_reserved') return onReserved(claiming, msg.waitMs);
   if (msg.type === 'error' && SEAT_ERRORS[msg.code]) { state.seatError = SEAT_ERRORS[msg.code]; render(); }
   return undefined;
 }
@@ -141,6 +179,7 @@ function closed(code) {
     return;
   }
   forgetToken('judge', courtCode);
+  rememberSeat(null);   // 이 기기의 자리는 없어졌다 — 새 PIN 으로 들어와서 '잃었습니다'를 보이지 않게
   state.token = null;
   state.view = null;
   showJoin('PIN 이 다시 발급됐거나 대회가 끝났습니다. 새 PIN 으로 다시 참여하세요.');

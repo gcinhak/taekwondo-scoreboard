@@ -137,6 +137,18 @@ describe('참여 API (F-10, F-11, F-15)', () => {
     expect((await post('/api/join', { code: court.code, role: 'operator', pin: OP_PIN })).status).toBe(200);
   });
 
+  it('잠기면 남은 시간을 알린다 — 몇 초 뒤 다시 시도할지(글과 Retry-After) (2026-12-02 부심 걸어 보기)', async () => {
+    const court = await setupCourt();
+    for (let i = 0; i < 5; i += 1) await post('/api/join', { code: court.code, role: 'judge', pin: '000000' });
+
+    const locked = await post('/api/join', { code: court.code, role: 'judge', pin: JUDGE_PIN });
+    const seconds = Number(locked.headers.get('retry-after'));
+
+    expect(seconds).toBeGreaterThan(0);
+    expect(seconds).toBeLessThanOrEqual(60);
+    expect((await locked.json()).error.message).toBe(`PIN을 여러 번 틀려 잠겼습니다 — ${seconds}초 뒤 다시 시도하세요.`);
+  });
+
   it('없는 코트 코드와 형식이 틀린 요청은 거부한다', async () => {
     expect((await post('/api/join', { code: 'NOPE99', role: 'judge', pin: JUDGE_PIN })).status).toBe(404);
     expect((await post('/api/join', { code: 'COURT1', role: 'admin', pin: JUDGE_PIN })).status).toBe(400);
@@ -541,7 +553,7 @@ describe('C-76 운영자의 경기 정보 수정·번외 경기 (F-50 — 자기
     expect(await rowOf(court.m2)).toMatchObject({ chung_name: '합성선수 청가', hong_team: '가상고', status: 'pending' });
     const patch = lastPatch(op, (v) => v.queue?.some((q) => q.chung.name === '합성선수 청가'));
     expect(patch.view.queue[0]).toMatchObject({ id: court.m2, hong: { name: '합성선수 홍가', team: '가상고' }, presetId: `${court.t}-p` });
-    expect(patch.view.presets).toEqual([{ id: `${court.t}-p`, name: 'WT 2026-06', inUse: true }]);   // 고를 프리셋(이름과 [사용] — C-151)
+    expect(patch.view.presets).toEqual([{ id: `${court.t}-p`, name: 'WT 2026-06', inUse: true, judges: 3 }]);   // 고를 프리셋(이름과 [사용] — C-151, 부심 수 — C-161)
   });
 
   it('불러왔지만 시작하지 않은 경기는 고칠 수 있고, 프리셋을 바꾸면 새 규칙으로 다시 준비된다', async () => {
@@ -802,10 +814,96 @@ describe('M3 리뷰 회귀 시험', () => {
 
     for (let i = 0; i < 40; i += 1) j1.send({ type: 'test-press', id: `burst${i}`, button: 'body' });
 
-    expect(await j1.take((m) => m.type === 'error')).toMatchObject({ code: 'rate_limited' });
+    // 그 메시지의 번호를 싣는다 — 기록원 화면은 그 명령의 기다림만 푼다(C-160 리뷰 MEDIUM)
+    expect(await j1.take((m) => m.type === 'error')).toMatchObject({ code: 'rate_limited', id: expect.stringMatching(/^burst/) });
   });
 
   it('Worker 는 WebSocket 이 아닌 연결 요청을 D1 조회 전에 거부한다', async () => {
     expect((await SELF.fetch(`${BASE}/ws/court/COURT1`)).status).toBe(400);
+  });
+});
+
+describe('C-161 부심 수 밖의 자리 (F-14, F-60)', () => {
+  it('경기를 불러오기 전에는 다음 경기 규칙의 부심 수만큼 고르고, 부심 수 밖의 자리는 서버도 거절한다', async () => {
+    const court = await setupCourt();
+    const j = await device(court, 'judge');
+
+    expect(j.welcome.view).toMatchObject({ phase: 'idle', judges: 3 });   // 다음 경기 규칙(WT 2026-06)의 부심 수
+    expect(await seat(j, 4)).toMatchObject({ type: 'error', code: 'seat_unused' });
+    expect(await seat(j, 3)).toMatchObject({ type: 'seat', seat: 3 });
+  });
+
+  it('부심 수를 줄여 밖이 된 자리는 지켜 두고(누름은 거절), 기록원에게는 seatLimit 과 그 자리가 보이며, 다시 늘리면 그대로 쓴다', async () => {
+    const { court, op } = await readyCourt();
+    expect((await cmd(op, { type: 'settings', judges: 4 })).ok).toBe(true);
+    const j4 = await device(court, 'judge');
+    expect(await seat(j4, 4)).toMatchObject({ type: 'seat', seat: 4 });
+
+    expect((await cmd(op, { type: 'settings', judges: 3 })).ok).toBe(true);
+
+    expect((await j4.take((m) => m.type === 'patch' && m.view.judges === 3)).view.seat).toBe(4);
+    const opView = op.all.filter((m) => m.type === 'patch' && m.view.seatLimit === 3).at(-1).view;   // 방송은 ack 보다 먼저 온다
+    expect(opView.seats['4']).toMatchObject({ connected: true });
+    expect(await press(j4, 'chung', 'body')).toMatchObject({ ok: false, error: { code: 'invalid_seat' } });
+    const other = await device(court, 'judge');
+    expect(await seat(other, 4)).toMatchObject({ type: 'error', code: 'seat_unused' });
+
+    expect((await cmd(op, { type: 'settings', judges: 4 })).ok).toBe(true);
+    expect((await j4.take((m) => m.type === 'patch' && m.view.judges === 4)).view.seat).toBe(4);
+  });
+});
+
+describe('C-160 기록원 시작·정지 응답 (F-52)', () => {
+  it('명령의 ack 에는 그 명령을 반영한 순번(seq)이 실리고, 그 순번의 방송(patch)이 ack 보다 먼저 온다', async () => {
+    const { op } = await readyCourt();
+
+    const ack = await cmd(op, { type: 'start' });
+
+    const before = op.all.slice(0, op.all.indexOf(ack)).filter((m) => m.type === 'patch').at(-1);
+    expect(ack.seq).toBe(before.seq);
+    expect(before.view.running).toBe(true);
+  });
+});
+
+describe('C-161 배포 전에 저장된 코트 상태 (리뷰 MEDIUM)', () => {
+  it('규칙 목록에 부심 수가 없는 옛 상태여도, 기록원보다 먼저 붙은 부심이 다음 경기 규칙의 부심 수를 받는다', async () => {
+    const court = await setupCourt();
+    await env.DB.prepare('UPDATE presets SET rules = ? WHERE id = ?').bind(JSON.stringify({ ...WT_2026_06, judges: 4, quorum: 3 }), `${court.t}-p`).run();
+    expect((await device(court, 'judge')).welcome.view.judges).toBe(4);
+    await runInDurableObject(env.COURT.get(env.COURT.idFromName(court.c)), async (room, state) => {
+      room.room = { ...room.room, presets: room.room.presets.map(({ judges, ...old }) => old) };   // 이 변경 전의 저장 형식
+      await state.storage.put('room', room.room);
+    });
+
+    const late = await device(court, 'judge');
+
+    expect(late.welcome.view.judges).toBe(4);
+    expect(await seat(late, 4)).toMatchObject({ type: 'seat', seat: 4 });
+  });
+});
+
+describe('C-164 스스로 나간 부심의 자리 (F-13, F-14)', () => {
+  it('[이 기기에서 나가기]를 알리면 자리를 바로 비워, 다른 기기가 기다리지 않고 그 자리를 고른다', async () => {
+    const { court, op, j1 } = await readyCourt();
+
+    j1.send({ type: 'leave' });
+
+    expect(await j1.take((m) => m.type === 'left')).toEqual({ type: 'left' });
+    await op.take((m) => m.type === 'patch' && m.view.seats?.['1'] === undefined);
+    const again = await device(court, 'judge');
+    expect(await seat(again, 1)).toEqual({ type: 'seat', seat: 1 });
+  });
+
+  it('끊긴 기기를 위해 지키는 자리를 고르면 남은 시간(waitMs)을 함께 알린다', async () => {
+    const { court, op, j1 } = await readyCourt();
+    j1.close();
+    await op.take((m) => m.type === 'patch' && m.view.seats?.['1']?.connected === false);
+
+    const other = await device(court, 'judge');
+    const refused = await seat(other, 1);
+
+    expect(refused).toMatchObject({ type: 'error', code: 'seat_reserved' });
+    expect(refused.waitMs).toBeGreaterThan(0);
+    expect(refused.waitMs).toBeLessThanOrEqual(10_000);
   });
 });

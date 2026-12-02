@@ -30,6 +30,31 @@ function relay() {
   return { state, prepare };
 }
 
+/**
+ * 기록원 창의 WebSocket 을 가운데서 이어 준다(C-160). lagMs 만큼 서버에서 오는 것을 늦추고(차례는 지킨다), withhold 를 켜면
+ * 상태 방송(patch)과 확인(ack)만 버린다(핑은 오가므로 연결은 살아 있다). 창이 보낸 명령의 종류를 sent 에 모은다.
+ */
+function operatorRelay() {
+  const state = { lagMs: 0, withhold: false, sent: [] };
+  const prepare = (page) => page.routeWebSocket(/\/ws\/court\//, (ws) => {
+    const server = ws.connectToServer();
+    let lastAt = 0;
+    ws.onMessage((m) => {
+      const data = JSON.parse(m);
+      if (data.type === 'cmd') state.sent.push(data.command.type);
+      server.send(m);
+    });
+    server.onMessage((m) => {
+      const type = JSON.parse(m).type;
+      if (state.withhold && (type === 'patch' || type === 'ack')) return;
+      const at = Math.max(Date.now() + state.lagMs, lastAt);
+      lastAt = at;
+      setTimeout(() => ws.send(m), at - Date.now());
+    });
+  });
+  return { state, prepare };
+}
+
 test('E C-124 C-126 C-119 부심 — 전송 확인·전송 실패, 좌우 바꾸기, 같은 기기의 두 창', async ({ browser }) => {
   const errors = [];
   const { court, matches } = await createTournament([PAIR]);
@@ -301,5 +326,193 @@ test('E C-146 F-09 전광판 대진표 — 경기 사이에 안내 화면과 10�
   await expect(toggle).toHaveAttribute('aria-pressed', 'false');
   await board.waitForTimeout(11_000);
   await expect(screen).toHaveCount(0);   // 끄면 안내 화면만
+  expect(errors).toEqual([]);
+});
+
+test('E C-160 F-52 기록원 시작·정지 — 상태가 늦게 와도 두 번째 키는 정지를 보내고, 응답 전에는 보내는 중, 응답이 없으면 알린다', async ({ browser }) => {
+  const errors = [];
+  const { court, matches } = await createTournament([PAIR]);
+  const link = operatorRelay();
+  const op = await openOperator(browser, court, errors, '운영자', { prepare: link.prepare });
+  await openJudge(browser, court, 1, errors);
+  await openJudge(browser, court, 2, errors);
+  await op.getByRole('button', { name: `제${matches[0].number}경기 불러오기` }).click();
+  await expect(op.locator('.top-bar .match')).toContainText(`제${matches[0].number}경기`);
+  const clock = op.getByRole('region', { name: '시계' });
+  const phase = clock.locator('.phase');
+
+  // 학교 와이파이가 느릴 때 — 서버에서 오는 것이 1.5초 늦다. 시작을 누르고 상태가 오기 전에 다시 누르면 정지가 나간다
+  link.state.sent = [];
+  link.state.lagMs = 1_500;
+  await op.locator('body').press('Space');
+  await expect(phase).toContainText('시작을 보내는 중…');
+  await expect(clock.getByRole('button', { name: /^정지/ })).toBeVisible();   // 누른 즉시 다음 키는 정지
+  await op.locator('body').press('Space');
+  await expect(phase).toContainText('정지를 보내는 중…');
+  await expect.poll(() => link.state.sent).toEqual(['start', 'stop']);
+  await expect(phase).toHaveText('1라운드 · 정지', { timeout: 8_000 });
+  await expect(clock.getByRole('button', { name: /^시작/ })).toBeVisible();
+  link.state.lagMs = 0;
+
+  // 응답도 상태도 오지 않으면 5초 뒤 알리고 '보내는 중'을 거둔다(다음 키는 받은 상태를 따른다)
+  link.state.withhold = true;
+  await op.locator('body').press('Space');
+  await expect(phase).toContainText('시작을 보내는 중…');
+  await expect(op.locator('.toast')).toContainText('응답이 없습니다', { timeout: 8_000 });
+  await expect(phase).not.toContainText('보내는 중');
+  link.state.withhold = false;
+  expect(errors).toEqual([]);
+});
+
+test('E C-161 F-14 부심 수 밖의 자리 — 경기 전에는 다음 경기 규칙의 부심 수만큼, 부심 수를 줄이면 까닭과 함께 자리 화면, 다시 늘리면 돌아간다', async ({ browser }) => {
+  const errors = [];
+  const { court, matches } = await createTournament([PAIR]);
+  const judge = await openPage(browser, 'judge', '부심', errors);
+  await judge.goto(`/c/${court.code}`);
+  await judge.locator('#pin').fill(court.judgePin);
+  await judge.getByRole('button', { name: '참여' }).click();
+  const seatChoices = judge.getByRole('button', { name: /^부심 \d — / });
+  await expect(seatChoices).toHaveCount(3);   // 경기 전 — 다음 경기 규칙(WT 2026-06)의 부심 수
+
+  const op = await openOperator(browser, court, errors);
+  await op.getByRole('button', { name: `제${matches[0].number}경기 불러오기` }).click();
+  await expect(op.locator('.top-bar .match')).toContainText(`제${matches[0].number}경기`);
+  const setJudges = async (judges, quorum) => {
+    await op.getByRole('button', { name: '부심 설정' }).click();
+    const dialog = op.getByRole('dialog', { name: '부심 설정' });
+    await dialog.getByLabel(/^부심 수/).selectOption(String(judges));
+    await dialog.getByLabel(/득점 인정 인원/).selectOption(String(quorum));
+    await dialog.getByRole('button', { name: '확인' }).click();
+  };
+  await setJudges(4, 3);
+  await expect(seatChoices).toHaveCount(4);
+  await judge.getByRole('button', { name: /^부심 4 — / }).click();
+  await expect(judge.locator('.seat-badge')).toHaveText('부심 4');
+  await expect(judge.getByRole('button', { name: '청 머리' })).toBeVisible();
+
+  // 부심 수를 3명으로 줄이면 부심 4 기기는 까닭을 보고 자리 화면이 되고, 기록원 화면에는 '쓰지 않는 자리'
+  await setJudges(3, 2);
+  await expect(judge.locator('.seats .notice')).toContainText('부심 수가 3명이라 부심 4 자리는 쓰지 않습니다.');
+  await expect(seatChoices).toHaveCount(3);
+  await expect(judge.getByRole('button', { name: '청 머리' })).toHaveCount(0);
+  const seatsPanel = op.getByRole('region', { name: '부심 자리' });
+  await expect(seatsPanel).toContainText('쓰지 않는 자리');
+
+  // 다시 4명으로 늘리면 그 자리로 돌아간다
+  await setJudges(4, 3);
+  await expect(judge.locator('.seat-badge')).toHaveText('부심 4');
+  await expect(judge.getByRole('button', { name: '청 머리' })).toBeVisible();
+  await expect(seatsPanel).not.toContainText('쓰지 않는 자리');
+  expect(errors).toEqual([]);
+});
+
+test('E C-162 C-163 F-41 F-43 부심 패드가 꺼진 까닭 — 꺼진 동안 누르면 까닭, 기록원 직접 입력 중이면 패드 위에 크게, 상태 줄은 정지. 설정 [닫기]는 가로 화면에서도 보인다', async ({ browser }) => {
+  const errors = [];
+  const { court, matches } = await createTournament([PAIR]);
+  const op = await openOperator(browser, court, errors, '기록원');
+  await op.getByRole('button', { name: `제${matches[0].number}경기 불러오기` }).click();
+  const judge = await openJudge(browser, court, 1, errors);
+  const chungHead = judge.getByRole('button', { name: '청 머리' });
+  await chungHead.click();
+  await expect(judge.locator('.pad-note')).toHaveText('라운드 시작 전입니다 — 시계가 가면 받습니다.');
+
+  const solo = op.locator('.top-bar').getByRole('button', { name: '기록원 직접 입력' });
+  await solo.click();
+  await op.getByRole('dialog').getByRole('button', { name: '예' }).click();
+  const banner = judge.locator('.pad-banner');
+  await expect(banner).toHaveText('기록원이 직접 입력하는 중입니다 — 부심 입력은 받지 않습니다.');
+  await op.keyboard.press('Space');
+  await expect(op.locator('.clock-panel .phase')).toContainText('진행');
+  await op.keyboard.press('Space');
+  await expect(judge.locator('.status-text')).toContainText('1라운드 · 정지');   // 기록원·전광판처럼 '정지'(F-43)
+  await solo.click();
+  await op.getByRole('dialog').getByRole('button', { name: '예' }).click();
+  await expect(banner).toBeHidden();
+
+  // 설정 창 — 가로 화면(높이 390px)에서도 [닫기]가 스크롤 없이 보이고, 끝까지 내려도 남는다
+  await judge.getByRole('button', { name: '설정' }).click();
+  const settings = judge.getByRole('dialog', { name: '부심 화면 설정' });
+  const close = settings.getByRole('button', { name: '닫기' });
+  await expect(close).toBeInViewport();
+  await settings.evaluate((node) => { node.scrollTop = node.scrollHeight; });
+  await expect(close).toBeInViewport();
+  await close.click();
+  await expect(settings).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('E C-164 C-165 F-13 F-14 부심 자리 — 나가면 바로 비워져 다시 들어와 그 자리를 고르고, 기록원이 비우면(확인 뒤) 까닭을, 자리가 다 차면 남는 기기라고 알린다', async ({ browser }) => {
+  const errors = [];
+  const { court, matches } = await createTournament([PAIR]);
+  const op = await openOperator(browser, court, errors, '기록원');
+  await op.getByRole('button', { name: `제${matches[0].number}경기 불러오기` }).click();
+  const j1 = await openJudge(browser, court, 1, errors);
+
+  // [이 기기에서 나가기] → PIN 으로 다시 들어와 부심 1 을 바로 고른다(10초 기다리지 않는다)
+  j1.once('dialog', (d) => d.accept());
+  await j1.getByRole('button', { name: '설정' }).click();
+  await j1.getByRole('button', { name: '이 기기에서 나가기' }).click();
+  await j1.locator('#pin').fill(court.judgePin);
+  await j1.getByRole('button', { name: '참여' }).click();
+  await j1.getByRole('button', { name: /^부심 1 — 비어 있음/ }).click();
+  await expect(j1.locator('.seat-badge')).toHaveText('부심 1');
+  await openJudge(browser, court, 2, errors);
+  await openJudge(browser, court, 3, errors);
+
+  // 기록원의 [비우기]는 확인을 받는다 — 아니요면 그대로, 예면 부심 화면이 까닭을 보인다
+  const free = op.getByRole('button', { name: '부심 1 자리 비우기' });
+  const asked = op.waitForEvent('dialog');
+  const clicked = free.click();   // 확인 창이 닫힐 때까지 끝나지 않는다
+  const question = await asked;
+  expect(question.message()).toContain('부심 1 자리를 비울까요?');
+  await question.dismiss();
+  await clicked;
+  await expect(j1.locator('.seat-badge')).toHaveText('부심 1');
+  op.once('dialog', (d) => d.accept());
+  await free.click();
+  const notice = j1.locator('.seats .notice');
+  await expect(notice).toHaveText('부심 1 자리를 잃었습니다 — 연결이 끊긴 사이 다른 기기가 넘겨받았거나 기록원이 비웠습니다. 비어 있는 자리를 고르세요.');
+
+  // 다른 기기가 부심 1 에 앉으면 자리가 다 찬다 — 남는 기기라고 알린다
+  await openJudge(browser, court, 1, errors);
+  await expect(notice).toContainText('모든 자리가 차 있습니다 — 이 기기는 쓰지 않아도 됩니다.');
+  expect(errors).toEqual([]);
+});
+
+test('E C-164 F-14 끊긴 기기를 위해 지키는 자리 — 남은 초를 알리고 그때 스스로 다시 고른다', async ({ browser }) => {
+  const errors = [];
+  const { court, matches } = await createTournament([PAIR]);
+  const op = await openOperator(browser, court, errors, '기록원');
+  await op.getByRole('button', { name: `제${matches[0].number}경기 불러오기` }).click();
+  const gone = await openJudge(browser, court, 1, errors);
+  await gone.context().close();   // 기기가 꺼졌다 — 자리는 10초 동안 원래 기기를 위해 지킨다
+
+  const next = await openPage(browser, 'judge', '새 부심', errors);
+  await next.goto(`/c/${court.code}`);
+  await next.locator('#pin').fill(court.judgePin);
+  await next.getByRole('button', { name: '참여' }).click();
+  await next.getByRole('button', { name: /^부심 1 — 끊김/ }).click();
+  await expect(next.locator('.seats .error')).toHaveText(/^끊긴 기기를 위해 잠시 지키는 자리입니다 — \d+초 뒤 다시 고릅니다\.$/);
+  await expect(next.locator('.seat-badge')).toHaveText('부심 1', { timeout: 15_000 });
+  expect(errors).toEqual([]);
+});
+
+test('E C-167 F-50 선수가 정해지지 않은 경기 — 불러오기 전에 묻고, 불러온 동안 경고 띠', async ({ browser }) => {
+  const errors = [];
+  const { court, matches } = await createTournament([{ chungName: '', hongName: '합성 홍' }]);
+  const op = await openOperator(browser, court, errors, '기록원');
+  const load = op.getByRole('button', { name: `제${matches[0].number}경기 불러오기` });
+  const asked = op.waitForEvent('dialog');
+  const clicked = load.click();   // 확인 창이 닫힐 때까지 끝나지 않는다
+  const question = await asked;
+  expect(question.message()).toContain(`제${matches[0].number}경기는 청 선수가 아직 정해지지 않았습니다`);
+  await question.dismiss();
+  await clicked;
+  await expect(op.locator('.top-bar .match')).not.toContainText(`제${matches[0].number}경기`);
+
+  op.once('dialog', (d) => d.accept());
+  await load.click();
+  await expect(op.locator('.top-bar .match')).toContainText(`제${matches[0].number}경기`);
+  await expect(op.locator('.alert-band').filter({ hasText: '청 선수가 아직 정해지지 않았습니다' })).toBeVisible();   // 다른 경고(부심·전광판)와 함께
   expect(errors).toEqual([]);
 });

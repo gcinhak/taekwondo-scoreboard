@@ -30,6 +30,8 @@ const KIND = Object.freeze({
 });
 const CLOCK_ACTION = Object.freeze({
   start: '시작', stop: '정지', expire: '시간 종료', 'early-stop': '조기 종료', adjust: '시간 수정', 'skip-rest': '휴식 건너뛰기',
+  // 계시(T-06) — 재개도 kyeshi-start, 연장 뒤 시간은 늘어난 남은 시간(연장 폭은 명령마다 — 기록원 화면은 1분)
+  'kyeshi-start': '계시 시작', 'kyeshi-stop': '계시 정지', 'kyeshi-add': '계시 연장', 'kyeshi-end': '계시 끝',
 });
 const TECH_CODE = Object.freeze({ punch: 'P', body: 'BK', head: 'HK' });
 const TURN_CODE = Object.freeze({ body: 'TBK', head: 'THK' });

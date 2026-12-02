@@ -45,6 +45,7 @@ const MESSAGES = Object.freeze({
   press: { roles: ['judge'], fields: { id: req(V.id), color: req(V.color), button: req(V.button), clientAt: req(V.time) } },
   'test-press': { roles: ['judge'], fields: { id: req(V.id), button: req(V.button) } },
   claim: { roles: ['judge'], fields: { seat: req(V.seat) } },
+  leave: { roles: ['judge'], fields: {} },                  // [이 기기에서 나가기] — 자리를 지키지 않고 바로 비운다(C-164)
   cmd: { roles: ['operator'], fields: { id: req(V.id), command: req(V.object) } },
   board: { roles: ['board'], fields: { id: req(V.id), sound: req(V.bool) } },   // 전광판 기기 id·소리 켜짐(F-25, F-66)
 });
@@ -139,14 +140,17 @@ const seatsForJudge = (seats = {}) => Object.fromEntries(Object.entries(seats).m
  * @param {object|null} view match.view() 결과(경기가 없으면 null)
  * 전광판에는 그 전광판의 좌우(flipped), 운영자에게는 전광판 목록(boards — F-66), 프리셋 이름(presets — F-50), 진단 자료(diag — F-64)를 더한다.
  * @param {{meta:object|null, court?:object|null, next?:object|null, seat?:number|null, input?:object, seats?:object, queue?:object[],
- *   flipped?:boolean, boards?:object[], presets?:{id:string,name:string,inUse:boolean}[], diag?:object, bracket?:object|null, bracketShow?:boolean}} ctx
+ *   flipped?:boolean, boards?:object[], presets?:{id:string,name:string,inUse:boolean}[], diag?:object, bracket?:object|null, bracketShow?:boolean,
+ *   seatLimit?:number}} ctx
  * 전광판에는 대진표(bracket — 보이기를 켰고 대진이 있을 때만, C-146), 기록원에게는 대진표 보이기 켜짐(bracketShow)과 대진이 있는지(hasBracket).
+ * seatLimit 은 부심이 고를 수 있는 자리 수(C-161) — 기록원 보기의 seatLimit, 경기 전 부심 보기의 judges.
  */
 export function viewFor(role, view, ctx) {
   const shared = { match: ctx.meta ?? null, court: ctx.court ?? null, next: ctx.next ?? null };
+  const limit = Number.isInteger(ctx.seatLimit) ? { judges: ctx.seatLimit } : {};   // 경기 전 자리 수(C-161) — 경기가 있으면 그 경기의 부심 수
   if (role === 'judge') {
     const mine = { seat: ctx.seat ?? null, seats: seatsForJudge(ctx.seats) };
-    if (!view) return { ...shared, phase: 'idle', ...mine };
+    if (!view) return { ...shared, phase: 'idle', ...mine, ...limit };
     const { phase, round, running, settings } = view;
     return { ...shared, phase, round, running, ...mine, judges: settings.judges, solo: settings.solo, input: ctx.input };
   }
@@ -155,6 +159,7 @@ export function viewFor(role, view, ctx) {
     return {
       ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [], boards: ctx.boards ?? [], presets: ctx.presets ?? [], diag: ctx.diag ?? null,
       oneDevice: ctx.oneDevice === true, bracketShow: ctx.bracketShow !== false, hasBracket: Boolean(ctx.bracket),
+      ...(Number.isInteger(ctx.seatLimit) ? { seatLimit: ctx.seatLimit } : {}),
     };
   }
   const bracket = ctx.bracketShow !== false && ctx.bracket ? { bracket: ctx.bracket } : {};

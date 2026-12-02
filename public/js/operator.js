@@ -2,7 +2,8 @@
 // 서버가 계산한 보기를 그리고 명령만 보낸다(D11). 단축키만으로 한 라운드를 진행할 수 있다(C-110):
 //   Space 시작·정지 · Q 청 감점 · P 홍 감점 · Ctrl/⌘+Z 되돌리기 · Enter 제시된 라운드 승자 확정
 import { boardAlertKeys, boardAlerts, hasNewKey, mergeBoards } from '/shared/board-alerts.js';
-import { clockAt } from '/shared/display.js';
+import { CLOCK_REPLY_MS, expireClock, nextClockCommand, settleClock, settleOnView } from '/shared/clock-toggle.js';
+import { clockAt, undecidedNotice } from '/shared/display.js';
 import { clockLabel } from '/shared/timer.js';
 import { CLOSE, clientNow, connect } from './conn.js';
 import { $, announce, button, el, replace } from './dom.js';
@@ -20,6 +21,7 @@ const TOAST_MS = 4_000;
 const LAST_SECONDS_MS = 10_000;
 const BEEP = Object.freeze({ hz: 880, seconds: 0.25 });
 const REASONS = Object.freeze(['주심 정정', '오입력', '기타']);
+const CORRECTION_TYPES = new Set(['quick', 'cancel', 'accept']);   // 정정 사유를 싣는 명령
 const CONN = Object.freeze({ open: '연결 정상', connecting: '연결 중', down: '연결 끊김', final: '연결 끊김' });
 
 const state = {
@@ -28,6 +30,7 @@ const state = {
   seenBoards: {},   // 이번 세션에 본 전광판(id → 마지막 항목) — 사라지면 끊김으로 알린다(C-130)
   diagOpen: false,  // 진단 패널을 펼쳤는지(다시 그려도 그대로)
   queueOpen: false, // 대기 목록의 '나머지 N경기'를 펼쳤는지(다시 그려도 그대로)
+  clockPending: null, // 응답을 기다리는, 마지막으로 보낸 시계 명령 { type, id } — 다음 시작·정지 키의 기준(C-160)
 };
 const boardsNow = () => mergeBoards(state.view?.boards ?? [], state.seenBoards);
 let conn = null;
@@ -42,11 +45,65 @@ function toast(text, tone = 'bad') {
   toast.timer = setTimeout(() => { state.toast = ''; render(); }, TOAST_MS);
 }
 
-/** 명령 보내기 — 결과를 지정한 명령에 고유 번호를 붙인다(같은 번호는 서버가 한 번만 — S-03, C-53). */
+/** 명령 보내기 — 결과를 지정한 명령에 고유 번호를 붙인다(같은 번호는 서버가 한 번만 — S-03, C-53). 보냈으면 그 번호, 못 보냈으면 null. */
 function act(command) {
   const id = `c${Date.now().toString(36)}${(cmdCounter += 1).toString(36)}`;
-  if (!conn?.send({ type: 'cmd', id, command })) toast('보내지 못했습니다 — 연결을 확인하세요.');
+  const sent = Boolean(conn?.send({ type: 'cmd', id, command }));
+  if (!sent) toast('보내지 못했습니다 — 연결을 확인하세요.');
+  // 정정 사유(F-54)는 보낸 정정에 한 번 쓰면 기본값(주심 정정)으로 — 고른 채 남아 다음 정정·다음 경기에 잘못 붙지 않게(C-166)
+  if (sent && CORRECTION_TYPES.has(command.type)) state.reason = REASONS[0];
   if (document.activeElement instanceof HTMLButtonElement) document.activeElement.blur(); // Space 가 버튼을 다시 누르지 않게
+  return sent ? id : null;
+}
+
+let clockTimer = null;
+function setClockPending(pending) {
+  clearTimeout(clockTimer);
+  state.clockPending = pending;
+}
+
+/**
+ * 시작·정지 한 키(F-52, C-160) — 이 기기가 마지막으로 보낸 시계 명령의 반대를 보낸다(상태가 늦게 와도 정지로 누른 키가 다시 시작이 되지 않게).
+ * 응답(ack)이 올 때까지 기다리는 명령으로 두고, 5초 안에 오지 않으면 풀고 — 받은 상태가 보낸 명령과 다르면 — 알린다.
+ */
+function toggleClock() {
+  const v = state.view;
+  if (!v) return;
+  const type = nextClockCommand(v.running, state.clockPending);
+  const id = act({ type });
+  if (!id) return;
+  setClockPending({ type, id });
+  clockTimer = setTimeout(() => {
+    const notice = expireClock(state.clockPending, state.view?.running === true);
+    setClockPending(null);
+    if (notice) toast(notice); else render();
+  }, CLOCK_REPLY_MS);
+  render();
+}
+
+/** 시계 기다림의 새 값을 적용한다. 바뀌었으면 다시 그리고(알릴 글이 있으면 알림으로) true. */
+function applyClockSettle({ pending, notice }) {
+  if (pending === state.clockPending) return false;
+  if (pending) state.clockPending = pending;   // 응답은 왔고 그 순번의 상태를 기다린다 — 5초 타이머는 그대로 둔다
+  else setClockPending(null);
+  if (notice) toast(notice, 'warn'); else render();
+  return true;
+}
+
+/** 시계 명령의 응답 — 마지막으로 보낸 것이면 기다림을 풀고, 응답 뒤 시계가 보낸 명령과 다르면 알린다(거절 까닭은 onMessage 가 알린다). */
+function onClockAck(msg) {
+  applyClockSettle(settleClock(state.clockPending, msg, state.view?.running === true, state.meta?.seq ?? -Infinity));
+}
+
+// 처리되지 못한 메시지를 서버가 알린다(빈도 제한은 그 메시지의 번호를 싣는다). 'unauthorized' 는 곧 연결이 닫혀 PIN 화면으로 가므로 알리지 않는다.
+const SOCKET_ERRORS = Object.freeze({
+  rate_limited: '너무 빨리 눌렀습니다 — 잠시 뒤 다시 누르세요.',
+  server_error: '일시적인 오류가 발생했습니다 — 다시 누르세요.',
+});
+function onSocketError(msg) {
+  if (msg.id) onClockAck({ id: msg.id, ok: false });   // 번호가 있으면 그 명령은 처리되지 않았다 — 시계 명령이면 다음 키는 받은 상태를 따른다
+  if (msg.code === 'unauthorized') return undefined;
+  return toast(SOCKET_ERRORS[msg.code] ?? '처리하지 못했습니다.');
 }
 
 let audio = null;
@@ -76,6 +133,11 @@ function alerts(view) {
     const boards = boardsNow();
     list.push(...boardAlerts(boards, matchLoaded));
     keys.push(...boardAlertKeys(boards, matchLoaded));
+  }
+  const undecided = view?.phase === 'final' ? '' : undecidedNotice(view?.match);   // C-167
+  if (undecided) {
+    list.push(`${undecided} 시작 전이면 [경기 정보]에서 이름을 넣을 수 있습니다.`);
+    keys.push('undecided');
   }
   const s = view?.settings;
   if (matchLoaded && s && !s.solo) {
@@ -182,7 +244,7 @@ function chipGroup({ label, name, options, value, onChange }) {
   return el('div', { className: 'choice-group', attrs: { role: 'radiogroup', 'aria-label': label } }, [el('span', { className: 'group-label', text: label }), ...chips]);
 }
 
-/** 정정 사유(F-54)와, 휴식 중에만 보이는 감점의 라운드(R-24). 고른 값은 state 에 남아 다음 정정에도 쓰인다. */
+/** 정정 사유(F-54 — 보낸 정정에 한 번 쓰면 기본값으로, act 가 돌린다)와, 휴식 중에만 보이는 감점의 라운드(R-24). */
 function correctionBar(view) {
   const parts = [chipGroup({ label: '정정 사유', name: 'reason', options: REASONS.map((r) => [r, r]), value: state.reason, onChange: (v) => { state.reason = v; } })];
   if (view.phase === 'rest') {
@@ -194,10 +256,16 @@ function correctionBar(view) {
   return el('div', { className: 'correction-bar' }, parts);
 }
 
-/** 경기 불러오기(F-50). 확정한 경기가 있으면 한 번 더 묻는다 — 불러오면 앞 경기 확정을 더는 되돌릴 수 없다(N-52, C-104). */
+/**
+ * 경기 불러오기(F-50). 확정한 경기가 있으면 한 번 더 묻는다 — 불러오면 앞 경기 확정을 더는 되돌릴 수 없다(N-52, C-104).
+ * 선수가 정해지지 않은 경기도 묻는다(C-167 — 앞 경기 결과를 기다리는 대진 칸을 잘못 불러오지 않게). 물을 것은 한 창에 모은다.
+ */
 function loadMatch(view, match) {
-  const ask = `제${match.number}경기를 불러올까요? 제${view.match?.number ?? ''}경기의 확정을 더는 되돌릴 수 없습니다.`;
-  if (view.phase === 'final' && !window.confirm(ask)) return;
+  const asks = [
+    undecidedNotice(match),
+    view.phase === 'final' ? `불러오면 제${view.match?.number ?? ''}경기의 확정을 더는 되돌릴 수 없습니다.` : '',
+  ].filter(Boolean);
+  if (asks.length && !window.confirm(`${asks.join('\n')}\n제${match.number}경기를 불러올까요?`)) return;
   act({ type: 'load', matchId: match.id });
 }
 
@@ -216,7 +284,12 @@ function keepingScroll(draw) {
   }
 }
 
-const seatsSection = (view) => seatsPanel({ view, events: state.events, lights: state.lights, tests: state.tests, now: Date.now(), onFree: (seat) => act({ type: 'free-seat', seat }) });
+/** 자리 비우기(F-60) — 확인을 받는다(C-165). 그 기기는 자리 화면에서 까닭을 본다. */
+function freeSeat(seat) {
+  if (!window.confirm(`부심 ${seat} 자리를 비울까요? 그 기기는 자리 화면으로 돌아가고, 다른 기기가 이 자리를 고를 수 있습니다.`)) return;
+  act({ type: 'free-seat', seat });
+}
+const seatsSection = (view) => seatsPanel({ view, events: state.events, lights: state.lights, tests: state.tests, now: Date.now(), onFree: freeSeat });
 
 function render() {
   const view = state.view;
@@ -228,7 +301,9 @@ function render() {
     header(view), ...alerts(view),
     ...(state.toast ? [el('p', { className: `toast ${state.toastTone}`, text: state.toast, attrs: { role: 'status' } })] : []),
     el('main', { className: `console ${state.status === 'open' ? '' : 'locked'}` }, [
-      el('div', { className: 'col-left' }, [clockPanel({ view, act, openAdjust }), phasePanel({ view, act, openResult }), roundsTable(view)]),
+      el('div', { className: 'col-left' }, [
+        clockPanel({ view, act, openAdjust, clockPending: state.clockPending, onToggleClock: toggleClock }), phasePanel({ view, act, openResult }), roundsTable(view),
+      ]),
       el('div', { className: 'col-mid' }, [
         correctionBar(view),
         el('div', { className: 'scores' }, [scorePanel({ ...common, color: 'chung' }), scorePanel({ ...common, color: 'hong' })]),
@@ -283,18 +358,23 @@ setInterval(() => {
 function onView(view, meta) {
   const msgEvents = meta.msg.events ?? [];
   if (meta.full) state.events = msgEvents;
-  else if (view.id !== state.matchId) state.events = msgEvents;      // 새 경기를 불러왔다
+  else if (view.id !== state.matchId) {                                // 새 경기를 불러왔다 — 앞 경기에서 고른 사유도 기본값으로(C-166)
+    state.events = msgEvents;
+    state.reason = REASONS[0];
+  }
   else if (msgEvents.length) state.events = [...state.events, ...msgEvents];
   state.matchId = view.id ?? null;
   state.seenBoards = { ...state.seenBoards, ...Object.fromEntries((view.boards ?? []).map((b) => [b.id, b])) };
   state.view = view;
   state.meta = meta;
-  render();
+  if (!applyClockSettle(settleOnView(state.clockPending, meta.seq, view.running === true))) render();
 }
 
 function onMessage(msg) {
   const now = Date.now();
+  if (msg.type === 'ack') onClockAck(msg);
   if (msg.type === 'ack' && !msg.ok && !msg.duplicate) return toast(msg.error?.message ?? '처리하지 못했습니다.');
+  if (msg.type === 'error') return onSocketError(msg);
   if (msg.type === 'pressed') { state.lights = { ...state.lights, [msg.seat]: { color: msg.color, button: msg.button, at: now } }; return undefined; }
   if (msg.type === 'test') { state.tests = { ...state.tests, [msg.seat]: { button: msg.button, at: now } }; return undefined; }
   return undefined;
@@ -302,6 +382,7 @@ function onMessage(msg) {
 
 function onStatus(status, detail = {}) {
   state.status = status;
+  if (status !== 'open') setClockPending(null);   // 끊기면 응답은 오지 않는다 — 다시 붙으면 받은 상태를 따른다
   if (status !== 'final') return render();
   if (detail.code === CLOSE.replaced) return replace(app, el('main', { className: 'narrow' }, [el('h1', { text: '다른 창에서 열렸습니다' })]));
   forgetToken('operator', courtCode);
@@ -321,7 +402,7 @@ window.addEventListener('keydown', (e) => {
   const key = (e.ctrlKey || e.metaKey) && e.code === 'KeyZ' ? 'undo' : e.code;
   const canConfirm = v.phase === 'round-end' && v.suggestion?.outcome === 'winner';
   const actions = {
-    Space: () => act({ type: v.running ? 'stop' : 'start' }),
+    Space: toggleClock,
     KeyQ: () => act({ type: 'penalty', color: 'chung' }),
     KeyP: () => act({ type: 'penalty', color: 'hong' }),
     undo: () => act({ type: 'undo' }),

@@ -25,7 +25,7 @@ function openDialog(title, fields, onOk, { okLabel = '확인', cancelLabel = '�
   const error = el('p', { className: 'error', attrs: { role: 'alert' } });
   const ok = el('button', { className: 'primary', text: okLabel, attrs: { type: 'submit' } });
   const form = el('form', { attrs: { method: 'dialog' } }, [el('h2', { text: title }), ...fields, error, el('div', { className: 'row' }, [ok, button(cancelLabel, () => dialog.close())])]);
-  const dialog = el('dialog', { className: 'op-dialog' }, [form]);
+  const dialog = el('dialog', { className: 'op-dialog', attrs: { 'aria-label': title } }, [form]);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
     const problem = onOk();
