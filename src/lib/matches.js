@@ -260,11 +260,16 @@ export async function addExtraMatch(db, { tournamentId, courtId, input, actor, n
 }
 
 const SWAP_FIELDS = Object.freeze(['name', 'team']);
-const isSeat = (v) => Boolean(v) && typeof v === 'object' && typeof v.matchId === 'string' && SLOT_NAMES.has(v.slot);
+const SWAP_STALE = '그 사이 경기가 시작했거나 선수가 바뀌었습니다. 화면을 새로 고친 뒤 다시 하십시오.';
+// 칸의 기대 값(name·team)은 고를 수 있다 — 실어 보내면 글자여야 한다
+const isExpectation = (v) => v === undefined || typeof v === 'string';
+const isSeat = (v) => Boolean(v) && typeof v === 'object' && typeof v.matchId === 'string' && SLOT_NAMES.has(v.slot)
+  && SWAP_FIELDS.every((field) => isExpectation(v[field]));
 
 /**
  * 선수 자리 바꾸기(F-09, C-145) — 시작 전 경기의 두 칸(같은 경기의 청·홍도)의 이름·소속을 한 번에 맞바꾼다. 다음 경기 연결로 채워질 칸은
  * 진출이 덮어쓰므로 거절한다. 두 경기가 모두 시작 전일 때만 쓰는 문 하나로 바꿔, 한쪽만 바뀌는 일이 없다. 없는 경기는 null.
+ * 칸에 name·team(화면에서 본 값)을 실어 보내면 지금 값과 다를 때 409 — 그 사이 다른 화면이 고친 칸을 [되돌리기]가 덮지 않게(C-148).
  */
 export async function swapSlots(db, { a, b, actor, now }) {
   if (!isSeat(a) || !isSeat(b) || (a.matchId === b.matchId && a.slot === b.slot)) throw new HttpError('invalid', '바꿀 두 자리를 확인해 주십시오.');
@@ -274,6 +279,8 @@ export async function swapSlots(db, { a, b, actor, now }) {
   if (ids.some((id) => !rowOf.has(id))) return null;
   if (new Set(results.map((r) => r.tournament_id)).size !== 1) throw new HttpError('invalid', '같은 대회의 경기끼리만 바꿀 수 있습니다.');
   if (results.some((r) => r.status !== 'pending')) throw new HttpError('conflict', NOT_PENDING);
+  const stale = [a, b].some((seat) => SWAP_FIELDS.some((field) => seat[field] !== undefined && (rowOf.get(seat.matchId)[`${seat.slot}_${field}`] ?? '') !== seat[field]));
+  if (stale) throw new HttpError('conflict', SWAP_STALE);
   const fed = await db.prepare(
     `SELECT COUNT(*) AS n FROM matches WHERE (next_match_id = ? AND next_slot = ?) OR (loser_next_id = ? AND loser_next_slot = ?)
        OR (next_match_id = ? AND next_slot = ?) OR (loser_next_id = ? AND loser_next_slot = ?)`,
@@ -295,7 +302,7 @@ export async function swapSlots(db, { a, b, actor, now }) {
     db.prepare('INSERT INTO audit (id, tournament_id, at, actor, action, target, detail) SELECT ?, ?, ?, ?, ?, ?, ? WHERE changes() > 0')
       .bind(crypto.randomUUID(), results[0].tournament_id, now, actor, 'match.swap', a.matchId, JSON.stringify({ slot: a.slot, with: b.matchId, withSlot: b.slot })),
   ]);
-  if (update.meta.changes !== ids.length) throw new HttpError('conflict', '그 사이 경기가 시작했거나 선수가 바뀌었습니다. 화면을 새로 고친 뒤 다시 하십시오.');
+  if (update.meta.changes !== ids.length) throw new HttpError('conflict', SWAP_STALE);
   return { courtIds: results.map((r) => r.court_id) };
 }
 

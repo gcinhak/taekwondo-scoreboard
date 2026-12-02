@@ -2,6 +2,7 @@
 import { api, button, el } from './dom.js';
 
 const NOTICE_MS = 6_000;
+const UNDO_NOTICE_MS = 12_000;   // [되돌리기]가 있는 알림은 더 오래 둔다
 const MUTATING = new Set(['POST', 'PUT', 'DELETE']);
 
 /** 세션이 끝났을 때(401) 알리는 창 이벤트 — admin.js 가 로그인 화면으로 보낸다. */
@@ -52,15 +53,22 @@ export function errorText(err) {
 
 let noticeTimer = null;
 document.getElementById('notice')?.addEventListener('click', (e) => { e.currentTarget.hidden = true; });   // 눌러서 닫는다
-/** 화면 위쪽 알림 줄(#notice). tone: ok|bad — 실패 알림은 다음 알림까지 남긴다(놓치면 안 되는 경고가 있다). */
-export function notify(text, tone = 'ok') {
+/**
+ * 화면 위쪽 알림 줄(#notice). tone: ok|bad — 실패 알림은 다음 알림까지 남긴다(놓치면 안 되는 경고가 있다).
+ * undo 가 있으면 글 뒤에 그 단추를 둔다(예: [되돌리기] — 누르면 알림을 닫고 run).
+ * @param {string} text
+ * @param {'ok'|'bad'} [tone]
+ * @param {{ label: string, run: () => void }} [undo]
+ */
+export function notify(text, tone = 'ok', undo = null) {
   const node = document.getElementById('notice');
   if (!node) return;
-  node.textContent = text;
+  const extra = undo ? [button(undo.label, () => undo.run(), { className: 'notice-action' })] : [];
+  node.replaceChildren(text, ...extra);
   node.className = `notice ${tone}`;
   node.hidden = !text;
   clearTimeout(noticeTimer);
-  if (tone === 'ok') noticeTimer = setTimeout(() => { node.hidden = true; }, NOTICE_MS);
+  if (tone === 'ok') noticeTimer = setTimeout(() => { node.hidden = true; }, undo ? UNDO_NOTICE_MS : NOTICE_MS);
 }
 
 /** 이름표 붙은 입력칸. */

@@ -180,6 +180,22 @@ describe('C-145 선수 자리 바꾸기', () => {
     expect(await row(s1.id)).toMatchObject({ chung_name: s1.chung_name });
     expect(await row(s2.id)).toMatchObject({ hong_name: s2.hong_name });
   });
+  it('C-148 칸에 기대한 이름·소속(화면에서 본 값)을 실어 보내면 지금 값과 다를 때 409 — 그 사이 바뀐 칸을 [되돌리기]로 덮지 않는다', async () => {
+    const { semis } = await drawn();
+    const [s1, s2] = semis;
+    const seen = (r, slot) => ({ matchId: r.id, slot, name: r[`${slot}_name`], team: r[`${slot}_team`] });
+    await env.DB.prepare("UPDATE matches SET chung_name = '합성 끼어듦' WHERE id = ?").bind(s1.id).run();   // 다른 화면에서 고침
+
+    const stale = await swap(seen(s1, 'chung'), seen(s2, 'hong'));
+
+    expect(stale.status).toBe(409);
+    expect(await row(s2.id)).toMatchObject({ hong_name: s2.hong_name });
+    const fresh = await swap({ ...seen(s1, 'chung'), name: '합성 끼어듦' }, seen(s2, 'hong'));
+    expect(fresh.status).toBe(200);
+    expect(await row(s2.id)).toMatchObject({ hong_name: '합성 끼어듦' });
+    expect((await swap({ matchId: s1.id, slot: 'chung', name: 3 }, seen(s2, 'hong'))).status).toBe(400);   // 기대 값은 글자만
+  });
+
   it('감사 기록에 상대 경기와 두 칸을 남긴다(선수 이름은 남기지 않는다)', async () => {
     const { semis } = await drawn();
     const [s1, s2] = semis;

@@ -9,6 +9,7 @@ import { drawPanel } from './admin-draw.js';
 import { groupedCourt } from './admin-groups.js';
 import { importPanel } from './admin-import.js';
 import { resultForm } from './admin-result.js';
+import { listSwapper } from './admin-swap.js';
 import { action, call, field, input, notify, openForm, select, withFullName } from './admin-ui.js';
 
 const enc = encodeURIComponent;
@@ -64,15 +65,19 @@ async function move(ctx, pressed, pendingIds, index, delta, courtId) {
   }
 }
 
-/** 청·홍 칸 — '이름(소속)', 길면 이름만 '..'으로 줄이고 마우스를 올리면 전체(말풍선 — installNameTip). 비었으면 (미정). */
-function playerCell(className, name, team) {
-  const { full, shown } = playerLabel(name, team);
-  return withFullName(el('td', { className, text: shown || '(미정)' }), full, shown);
+/**
+ * 청·홍 칸 — '이름(소속)', 길면 이름만 '..'으로 줄이고 마우스를 올리면 전체(말풍선 — installNameTip). 비었으면 (미정).
+ * 바꿀 수 있는 칸이면 이름 옆에 ⇄(admin-swap.js — 누르면 바꿀 선수 창).
+ */
+function playerCell(m, slot, swapper) {
+  const { full, shown } = playerLabel(m[`${slot}Name`], m[`${slot}Team`]);
+  const name = withFullName(el('span', { className: 'pname', text: shown || '(미정)' }), full, shown);
+  return el('td', { className: `${slot}-cell` }, [name, ...(swapper.has(m, slot) ? [swapper.button(m, slot)] : [])]);
 }
 
 // 규칙 열은 두지 않는다(2026-12-02 사용자 요청 — 경기마다 규칙은 [고치기] 창에서 보고 바꾼다)
 /** 목록 줄. grouped 면 '대진별' 모양 — 순번(코트 진행 순서)·회전 칸, 순서 바꾸기(↑↓)는 없다. */
-function matchRow(ctx, m, pendingIds, grouped = null) {
+function matchRow(ctx, m, { pendingIds, swapper, grouped = null }) {
   const i = pendingIds.indexOf(m.id);
   const pending = m.status === 'pending' && !ctx.closed;
   const tags = [m.manual ? '수기 입력' : '', m.extra ? '번외' : ''].filter(Boolean).join('·');
@@ -86,8 +91,8 @@ function matchRow(ctx, m, pendingIds, grouped = null) {
   ];
   return el('tr', { className: `match ${m.status}` }, [
     ...lead,
-    playerCell('chung-cell', m.chungName, m.chungTeam),
-    playerCell('hong-cell', m.hongName, m.hongTeam),
+    playerCell(m, 'chung', swapper),
+    playerCell(m, 'hong', swapper),
     el('td', {}, [el('span', { className: `pill ${m.status}`, text: matchStatusLabel(m.status) }), ...(tags ? [el('span', { className: 'tag', text: tags })] : [])]),
     el('td', { className: 'actions' }, [
       ...moves,
@@ -103,7 +108,7 @@ function matchRow(ctx, m, pendingIds, grouped = null) {
   ]);
 }
 
-function courtSection(ctx, court, matches, order = 'play') {
+function courtSection(ctx, court, matches, order, swapper) {
   const list = matches.filter((m) => m.courtId === court.id).sort((a, b) => a.position - b.position);
   const pendingIds = list.filter((m) => m.status === 'pending').map((m) => m.id);
   const head = el('tr', {}, ['번호', '부문', '청', '홍', '상태', '관리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
@@ -111,8 +116,8 @@ function courtSection(ctx, court, matches, order = 'play') {
   return el('section', { className: 'court-matches', attrs: { 'aria-label': `${court.name} 경기` } }, [
     el('h3', {}, [el('span', { text: court.name }), el('span', { className: 'count', text: `${list.length}경기 · 끝 ${done}` })]),
     ...(!list.length ? [el('p', { className: 'hint empty', text: '경기가 없습니다.' })]
-      : order === 'group' ? groupedCourt(list, (m, g) => matchRow(ctx, m, pendingIds, g))
-        : [el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, list.map((m) => matchRow(ctx, m, pendingIds)))])]),
+      : order === 'group' ? groupedCourt(list, (m, grouped) => matchRow(ctx, m, { pendingIds, swapper, grouped }))
+        : [el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, list.map((m) => matchRow(ctx, m, { pendingIds, swapper })))])]),
   ]);
 }
 
@@ -149,13 +154,14 @@ export async function matchesTab(ctx) {
   const { matches } = await call('GET', `/api/admin/tournaments/${enc(ctx.id)}/matches`);
   const root = el('div', { className: 'matches-tab' });
   const actions = { edit: (m) => matchForm(ctx, m), result: (m) => resultForm(ctx, m) };
+  const swapper = listSwapper(ctx, matches);
   const show = (view, fromSwitch = false) => {
     saveView(view);
     const body = view === 'bracket'
       ? [bracketBoard(ctx, matches, actions)]
       : [...(ctx.closed ? [] : [importPanel(ctx), drawPanel(ctx, matches)]),
         el('div', { className: 'row order-row' }, [el('span', { className: 'hint', text: '목록 차례' }), orderSwitch(savedOrder(), (o) => { saveOrder(o); show(view); root.querySelector('.order-row [aria-pressed="true"]')?.focus(); })]),
-        ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches, savedOrder()))];
+        ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches, savedOrder(), swapper))];
     root.replaceChildren(
       el('div', { className: 'row between matches-toolbar' }, [button('경기 추가', () => matchForm(ctx), { className: 'primary', disabled: ctx.closed }), viewSwitch(view, (v) => show(v, true))]),
       ...body,

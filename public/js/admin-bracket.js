@@ -2,12 +2,14 @@
 // 왼쪽은 코트별 대진 목록(진행 정도), 오른쪽은 고른 대진 — 회전별 열의 경기 상자와 연결선(bracket-view.js 의 배치).
 // 평소에는 경기 상자가 단추이고 누르면 그 경기의 작업 창(정보 고치기·결과 입력/고치기·청홍 바꾸기). '선수 자리 바꾸기'를 켜면
 // 바꿀 수 있는 칸(시작 전 경기의, 앞 경기에서 오지 않는 칸)만 단추가 되고, 두 칸을 차례로 누르면 서버가 한 번에 맞바꾼다.
+// 바꿀 수 있는 칸에는 이름 옆에 ⇄ 가 있고, 누르면 그 칸이 골라진 채로 바꾸기 모드가 켜진다(C-149 — 바꿀 수 없는 칸은 흑백).
 // 보는 대진·바꾸기 모드는 탭 세션에 기억한다(바꾼 뒤 목록을 다시 읽어도 같은 대진·같은 모드로 돌아온다).
 import { playerLabel } from '/shared/admin-view.js';
 import { resultName } from '/shared/export.js';
 import { bracketsOf } from '/shared/bracket-view.js';
 import { button, el } from './dom.js';
-import { call, errorText, notify, withFullName } from './admin-ui.js';
+import { errorText, notify, withFullName } from './admin-ui.js';
+import { postSwap, seatOf, swapButton, swappedNotice } from './admin-swap.js';
 
 const CARD_W = 232;
 const CARD_H = 84;
@@ -16,6 +18,7 @@ const COL_GAP = 56;
 const HEAD = 34;          // 열 제목 줄
 const ROW_TOP = 26;       // 상자 안 청 줄의 시작(번호 줄 아래)
 const ROW_H = 28;
+const SWAP_SIZE = 22;     // ⇄ 단추(px) — CSS .bout-card .swap-btn 과 같게
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const SIDE_NAME = Object.freeze({ chung: '청', hong: '홍' });
 const STATUS_NAME = Object.freeze({ pending: '시작 전', live: '진행 중', done: '끝' });
@@ -33,7 +36,7 @@ const seatKey = (m, slot) => `${m.id}:${slot}`;
 const swappable = (node, slot) => node.match.status === 'pending' && !node.waits[slot];
 
 /** 칸 한 줄 — 색 띠, 이름·소속(또는 기다리는 경기), 승자 표시. */
-function slotLine(node, slot, { asButton, picked, onPick, busy = false }) {
+function slotLine(node, slot, { asButton, picked, onPick, busy = false, withSwap = false }) {
   const m = node.match;
   const name = m[`${slot}Name`];
   const team = m[`${slot}Team`];
@@ -45,8 +48,8 @@ function slotLine(node, slot, { asButton, picked, onPick, busy = false }) {
     ? [withFullName(el('span', { className: 'who', text: shownName.shown }), shownName.full, shownName.shown)]
     : [el('span', { className: 'who waiting', text: wait ? `${wait.number} ${wait.who} 기다림` : '비어 있음' })];
   const children = [el('span', { className: 'side', text: SIDE_NAME[slot] }), ...label, ...(won === slot ? [el('span', { className: 'mark', text: '✓', attrs: { 'aria-label': '승' } })] : [])];
-  if (!asButton) return el('span', { className: `slot ${slot}${state}${name ? '' : ' vacant'}` }, children);
-  const node2 = button('', () => onPick({ matchId: m.id, slot, number: m.number }), {
+  if (!asButton) return el('span', { className: `slot ${slot}${state}${name ? '' : ' vacant'}${withSwap ? ' has-swap' : ''}` }, children);
+  const node2 = button('', () => onPick(seatOf(m, slot)), {
     className: `slot ${slot}${state}${name ? '' : ' vacant'}`, ariaLabel: `제${m.number}경기 ${SIDE_NAME[slot]} ${name || '빈 칸'}`,
   });
   node2.replaceChildren(...children);
@@ -67,22 +70,29 @@ function cardHead(node) {
   ]);
 }
 
-/** 경기 상자. 평소에는 상자 전체가 단추(작업 창), 바꾸기 모드에서는 칸이 단추. */
+/** ⇄ 의 세로 자리 — 그 칸 줄의 가운데. */
+const swapTop = (slot) => `${ROW_TOP + ROW_H * (slot === 'chung' ? 0 : 1) + (ROW_H - SWAP_SIZE) / 2}px`;
+
+/**
+ * 경기 상자. 평소에는 상자를 덮는 단추(작업 창)와 바꿀 수 있는 칸의 ⇄, 바꾸기 모드에서는 칸이 단추이고 바꿀 수 없는 칸·경기는 흑백.
+ */
 function card(node, view) {
   const m = node.match;
   const box = { left: `${node.col * (CARD_W + COL_GAP)}px`, top: `${HEAD + node.y * UNIT - CARD_H / 2}px` };
   const className = `bout-card ${m.status}${node.kind === 'third' ? ' third' : ''}`;
+  const open = ['chung', 'hong'].filter((s) => view.canSwap && swappable(node, s));
   if (!view.swapping) {
     const who = (s) => `${SIDE_NAME[s]} ${m[`${s}Name`] || (node.waits[s] ? `${node.waits[s].number} ${node.waits[s].who} 기다림` : '빈 칸')}`;
-    const card1 = button('', () => view.open(m), { className, ariaLabel: `제${m.number}경기 ${node.round} — ${STATUS_NAME[m.status] ?? ''}, ${who('chung')}, ${who('hong')}` });
-    card1.replaceChildren(cardHead(node), ...['chung', 'hong'].map((s) => slotLine(node, s, { asButton: false })));
-    card1.dataset.match = m.id;
-    return sized(card1, box);
+    const main = button('', () => view.open(m), { className: 'card-main', ariaLabel: `제${m.number}경기 ${node.round} — ${STATUS_NAME[m.status] ?? ''}, ${who('chung')}, ${who('hong')}` });
+    main.replaceChildren(cardHead(node), ...['chung', 'hong'].map((s) => slotLine(node, s, { asButton: false, withSwap: open.includes(s) })));
+    main.dataset.match = m.id;
+    const swaps = open.map((s) => sized(swapButton(m, s, () => view.startSwap(seatOf(m, s))), { top: swapTop(s) }));
+    return sized(el('div', { className }, [main, ...swaps]), box);
   }
-  const lines = ['chung', 'hong'].map((s) => (swappable(node, s)
+  const lines = ['chung', 'hong'].map((s) => (open.includes(s)
     ? slotLine(node, s, { asButton: true, picked: view.picked === seatKey(m, s), onPick: view.pick, busy: view.busy })
     : el('span', { className: 'locked-line' }, [slotLine(node, s, { asButton: false })])));
-  return sized(el('div', { className: `${className} swapping` }, [cardHead(node), ...lines]), box);
+  return sized(el('div', { className: `${className} swapping${open.length ? '' : ' locked'}` }, [cardHead(node), ...lines]), box);
 }
 
 /** 연결선 — 앞 경기 상자 오른쪽 가운데에서 다음 경기의 그 칸까지 꺾은선. 끝난 경기의 선은 진하게. */
@@ -197,14 +207,14 @@ export function bracketBoard(ctx, matches, actions) {
     state = { ...state, busy: true };
     render(`${b.matchId}:${b.slot}`);
     try {
-      await call('POST', '/api/admin/matches/swap', { a: { matchId: a.matchId, slot: a.slot }, b: { matchId: b.matchId, slot: b.slot } });
+      await postSwap(a, b);
     } catch (err) {
       state = { ...state, busy: false };
       notify(errorText(err), 'bad');
       render(`${b.matchId}:${b.slot}`);
       return;
     }
-    notify(`제${a.number}경기 ${SIDE_NAME[a.slot]} ↔ 제${b.number}경기 ${SIDE_NAME[b.slot]} 자리를 바꿨습니다.`);
+    swappedNotice(ctx, a, b);   // [되돌리기] — 같은 두 칸을 다시 맞바꾼다
     keep(ctx.id, { selected: state.selected, swapping: state.swapping, focus: `${b.matchId}:${b.slot}` });
     try {
       await ctx.reload();
@@ -216,10 +226,18 @@ export function bracketBoard(ctx, matches, actions) {
     get swapping() { return state.swapping; },
     get picked() { return state.picked?.key ?? null; },
     get busy() { return Boolean(state.busy); },
+    canSwap: !ctx.closed,
+    // ⇄ — 그 칸이 골라진 채로 바꾸기 모드(2026-12-02 사용자 결정 — 대진표는 강조)
+    startSwap: (seat) => {
+      const key = `${seat.matchId}:${seat.slot}`;
+      state = { ...state, swapping: true, picked: { ...seat, key } };
+      save();
+      render(key);
+    },
     open: (m) => {
       const node = brackets.flatMap((x) => x.nodes).find((n) => n.id === m.id);
       const canFlip = Boolean(node) && swappable(node, 'chung') && swappable(node, 'hong');
-      matchMenu(ctx, { ...m, canFlip }, actions, () => swap({ matchId: m.id, slot: 'chung', number: m.number }, { matchId: m.id, slot: 'hong', number: m.number }));
+      matchMenu(ctx, { ...m, canFlip }, actions, () => swap(seatOf(m, 'chung'), seatOf(m, 'hong')));
     },
     pick: (seat) => {
       if (state.busy) return;

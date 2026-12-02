@@ -195,7 +195,7 @@ test('C-135 F-03 엑셀(.xlsx) 경기 목록 — 엑셀에서 저장한 파일�
   await expect(admin.locator('.import-preview')).toContainText('오류 없음 — 2경기를 넣을 수 있습니다.');
   await admin.getByRole('button', { name: '2경기 넣기' }).click();
   await expect(admin.getByRole('button', { name: '제601경기 고치기' })).toBeVisible();
-  await expect(admin.locator('td.chung-cell[data-full="합성선수 엑셀청(가상중)"]')).toHaveText('합성선수 엑셀..(가상중)');   // 12자를 넘어 이름만 줄임, 전체는 말풍선
+  await expect(admin.locator('td.chung-cell [data-full="합성선수 엑셀청(가상중)"]')).toHaveText('합성선수 엑셀..(가상중)');   // 12자를 넘어 이름만 줄임, 전체는 말풍선
 
   await pick.setInputFiles({ name: '명단.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]) });
   await expect(admin.locator('details.import [role="alert"]')).toContainText('옛 엑셀 형식(.xls)은 읽지 못합니다');
@@ -352,5 +352,95 @@ test('C-144 C-145 F-09 대진표 보기 — 회전별 열에 승자·기다리�
 
   await admin.reload();
   await expect(admin.getByRole('group', { name: '9학년 남자 대진표' })).toBeVisible();   // 보기는 탭 세션에 기억
+  expect(errors).toEqual([]);
+});
+
+/** 남자 4명·여자 4명 대진(체급 1 — 부문마다 준결승 둘·3·4위전·결승)을 넣고 경기 목록을 돌려준다. */
+async function twoBrackets(court, tournament) {
+  const people = (sex, tag) => ['갑', '을', '병', '정'].map((n, i) => ({ name: `합성 ${tag}${n}`, grade: '9학년', sex, weight: 50 + i, team: `${i + 1}반` }));
+  const draw = makeDraw([...people('남자', '남'), ...people('여자', '여')], { classes: 1, courts: [{ id: court.id, name: court.name, position: 1 }], rand: () => 0.42 });
+  await adminApi('POST', `/api/admin/tournaments/${tournament.id}/matches/draw`, { matches: draw.matches.map((m) => ({ ...m, presetId: null })) });
+  return async () => (await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`)).matches;
+}
+
+test('C-147 C-148 F-09 경기 순서 목록의 ⇄ — 바꿀 수 있는 칸에만 있고, 후보 창에서 고르면 바꾸며 [되돌리기]로 되돌린다', async ({ browser }) => {
+  const errors = [];
+  const { tournament, court } = await createTournament([]);
+  const listed = await twoBrackets(court, tournament);
+  const [s1, s2] = (await listed()).filter((m) => m.division === '9학년 남자 준결승');
+  const admin = await openAdmin(browser, errors);
+  await admin.goto(`/admin#/t/${tournament.id}/matches`);
+
+  const final = admin.locator('section.court-matches tr').filter({ hasText: '9학년 남자 결승' });
+  await expect(final.locator('.swap-btn')).toHaveCount(0);   // 앞 경기의 승자가 들어올 칸에는 없다
+  await expect(admin.locator('section.court-matches .swap-btn')).toHaveCount(8);   // 준결승 4경기 × 2칸
+  await expect(admin.locator('td.chung-cell').first()).not.toContainText('⇄');      // 글자는 CSS 가 그린다
+
+  // 열기 → 같은 대진 묶음이 먼저, 다른 부문은 접혀 있다 → Esc 로 닫으면 ⇄ 로 초점
+  const opener = admin.getByRole('button', { name: `제${s1.number}경기 청 ${s1.chungName} 바꾸기` });
+  await opener.click();
+  const picker = admin.getByRole('dialog', { name: new RegExp(`^제${s1.number}경기 청 ${s1.chungName}`) });
+  await expect(picker.getByLabel('바꿀 선수 이름 찾기')).toBeFocused();
+  await expect(picker.locator('.cand-group').first()).toContainText('같은 대진');
+  await expect(picker.locator('.cand-group.g-bracket button.cand')).toHaveCount(3);   // 같은 경기 홍 + 다른 준결승 둘
+  await expect(picker.locator('details.cand-group.g-other')).not.toHaveAttribute('open', '');
+  await expect(picker.locator('details.cand-group.g-other summary')).toContainText('다른 부문 (4)');
+  await admin.keyboard.press('Escape');
+  await expect(picker).toHaveCount(0);
+  await expect(opener).toBeFocused();
+
+  // 이름 찾기 — 다른 부문도 찾고 묶음을 편다, 화살표로 내려간다
+  await opener.click();
+  await picker.getByLabel('바꿀 선수 이름 찾기').fill('합성 여갑');
+  await expect(picker.locator('details.cand-group.g-other')).toHaveAttribute('open', '');
+  await expect(picker.locator('button.cand:visible')).toHaveCount(1);
+  await picker.getByLabel('바꿀 선수 이름 찾기').fill('');
+  await admin.keyboard.press('ArrowDown');
+  await expect(picker.locator('button.cand').first()).toBeFocused();
+
+  // 같은 대진의 다른 준결승 홍과 바꾼다 → 알림 [되돌리기]
+  await picker.getByRole('button', { name: new RegExp(`^${s2.hongName}.* 제${s2.number}경기 준결승 홍$`) }).click();
+  await expect(picker).toHaveCount(0);
+  await expect(admin.locator('#notice')).toContainText(`제${s1.number}경기 청 ↔ 제${s2.number}경기 홍 자리를 바꿨습니다.`);
+  await expect.poll(async () => (await listed()).find((m) => m.id === s1.id).chungName).toBe(s2.hongName);
+  await expect(admin.getByRole('button', { name: `제${s1.number}경기 청 ${s2.hongName} 바꾸기` })).toBeFocused();   // 다시 읽어도 같은 칸
+  await admin.locator('#notice').getByRole('button', { name: '되돌리기' }).click();
+  await expect(admin.locator('#notice')).toContainText('자리를 되돌렸습니다.');
+  await expect.poll(async () => (await listed()).find((m) => m.id === s1.id).chungName).toBe(s1.chungName);
+  await expect(admin.locator('section.court-matches tr').filter({ hasText: s1.number }).first().locator('td.chung-cell')).toContainText(s1.chungName);
+
+  // 대진별 보기에도 같은 ⇄
+  await admin.getByRole('group', { name: '목록 차례' }).getByRole('button', { name: '대진별' }).click();
+  await expect(admin.locator('details.match-group .swap-btn')).toHaveCount(8);
+  expect(errors).toEqual([]);
+});
+
+test('C-149 F-09 대진표의 ⇄ — 그 칸이 골라진 채로 자리 바꾸기를 켜고, 바꿀 수 없는 경기는 흑백, 바꾼 뒤 [되돌리기]', async ({ browser }) => {
+  const errors = [];
+  const { tournament, court } = await createTournament([]);
+  const listed = await twoBrackets(court, tournament);
+  const [s1, s2] = (await listed()).filter((m) => m.division === '9학년 남자 준결승');
+  const admin = await openAdmin(browser, errors);
+  await admin.goto(`/admin#/t/${tournament.id}/matches`);
+  await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '대진표' }).click();
+  const board = admin.getByRole('group', { name: '9학년 남자 대진표' });
+  await expect(board.locator('.swap-btn')).toHaveCount(4);   // 준결승 두 경기의 칸만
+
+  await board.getByRole('button', { name: `제${s1.number}경기 청 ${s1.chungName} 바꾸기` }).click();
+  await expect(admin.getByRole('button', { name: '자리 바꾸기 끝내기' })).toBeVisible();
+  await expect(admin.locator('.swap-banner')).toContainText(`제${s1.number}경기 청을 골랐습니다.`);
+  const picked = board.getByRole('button', { name: `제${s1.number}경기 청 ${s1.chungName}` });
+  await expect(picked).toHaveAttribute('aria-pressed', 'true');
+  await expect(picked).toBeFocused();
+  const locked = board.locator('.bout-card.locked');
+  await expect(locked).toHaveCount(2);   // 결승·3·4위전
+  expect(await locked.first().evaluate((n) => getComputedStyle(n).filter)).toContain('grayscale');
+
+  await board.getByRole('button', { name: `제${s2.number}경기 홍 ${s2.hongName}` }).click();
+  await expect(admin.locator('#notice')).toContainText('자리를 바꿨습니다');
+  await expect.poll(async () => (await listed()).find((m) => m.id === s1.id).chungName).toBe(s2.hongName);
+  await admin.locator('#notice').getByRole('button', { name: '되돌리기' }).click();
+  await expect.poll(async () => (await listed()).find((m) => m.id === s1.id).chungName).toBe(s1.chungName);
+  await expect(admin.getByRole('button', { name: '자리 바꾸기 끝내기' })).toBeVisible();   // 되돌린 뒤에도 같은 모드
   expect(errors).toEqual([]);
 });

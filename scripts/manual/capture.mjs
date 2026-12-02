@@ -248,7 +248,7 @@ async function adminAfter(admin, tournament) {
 }
 
 /**
- * 대진표 보기(F-09, C-144) — 앞 장면의 대회는 그대로 두고, 따로 만든 합성 대회에 예시 명단의 대진을 넣고 8강 두 경기에 결과를 넣어
+ * 대진표 보기(F-09, C-144)와 ⇄ 후보 창(C-148) — 앞 장면의 대회는 그대로 두고, 따로 만든 합성 대회에 예시 명단의 대진을 넣고 8강 두 경기에 결과를 넣어
  * (승자 표시·자동 진출) 경기 탭의 대진표를 찍은 뒤 그 대회를 지운다.
  */
 async function bracketShot(admin) {
@@ -274,6 +274,11 @@ async function bracketShot(admin) {
     await admin.locator('.bracket-board').waitFor();
     await shot(admin.locator('.bracket-board'), 'a09-bracket');
     await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '경기 순서' }).click();   // 보기는 탭 세션에 남는다 — 경기 순서로 되돌려 둔다
+    // 이름 옆 ⇄ 의 후보 창(C-148) — 바꾸지 않고 찍은 뒤 닫는다. 창은 화면에 붙어 있어 화면 그대로 찍는다
+    await admin.getByRole('button', { name: /^제\d+경기 청 합성 남\d+ 바꾸기$/ }).first().click();
+    await admin.locator('.swap-picker').waitFor();
+    await shot(admin, 'a09-swap');
+    await admin.keyboard.press('Escape');
   } finally {
     await api('DELETE', `/api/admin/tournaments/${made.tournament.id}`, { confirmName: name });
   }

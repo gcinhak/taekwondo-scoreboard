@@ -7,8 +7,10 @@ const ROUND = /\s(결승|준결승|\d+강|3·4위전)$/;
 const SLOTS = Object.freeze(['chung', 'hong']);
 const THIRD_GAP = 3;   // 결승 대진 아래 3·4위전까지 칸 수
 
-const roundOf = (division) => ROUND.exec(division ?? '')?.[1] ?? '';
-const titleOf = (division) => (division ?? '').replace(ROUND, '');
+/** 부문 글 끝의 회전 이름('준결승' 등), 없으면 ''. */
+export const roundOf = (division) => ROUND.exec(division ?? '')?.[1] ?? '';
+/** 부문 글에서 회전을 뗀 대진 이름. */
+export const titleOf = (division) => (division ?? '').replace(ROUND, '');
 
 /** 연결로 이어진 경기 묶음들(목록 차례). */
 function components(linked) {
