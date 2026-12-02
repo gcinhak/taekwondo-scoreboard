@@ -1,0 +1,118 @@
+// 명단으로 대진 짜기(public/shared/bracket.js) — PRD F-09, C-136·C-137. 합성 이름만.
+import { describe, expect, it } from 'vitest';
+import { makeDraw, parseRoster } from '../public/shared/bracket.js';
+
+/** 고정 씨앗 난수 — 시험이 늘 같은 대진을 본다. */
+function seeded(seed = 7) {
+  let a = seed;
+  return () => {
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+const COURTS = [{ id: 'c1', name: '1코트' }, { id: 'c2', name: '2코트' }];
+const people = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ name: `합성 선수${i + 1}${extra.sex ?? ''}${extra.grade ?? ''}`, grade: '9학년', sex: '남자', weight: 40 + i, team: `${(i % 3) + 1}반`, ...extra }));
+
+describe('C-137 명단 읽기', () => {
+  it('머리글로 칸을 찾고(성명·체중도), 학년 숫자는 "N학년", 성별이 비면 학번 끝자리(1 남·2 여)', () => {
+    const { players, errors } = parseRoster([
+      ['', '합성 명단'],
+      ['학번', '성명', '학년', '성별', '체중', '소속'],
+      ['224110011', '합성 갑', '9', '', '52.5kg', '9-1'],
+      ['224110022', '합성 을', '9학년', '여', '48', ''],
+      ['', '', '', '', '', ''],
+      ['224110033', '합성 병', '10', 'M', '60', '10-2'],
+    ]);
+    expect(errors).toEqual([]);
+    expect(players).toEqual([
+      { line: 3, name: '합성 갑', grade: '9학년', sex: '남자', weight: 52.5, team: '9-1' },
+      { line: 4, name: '합성 을', grade: '9학년', sex: '여자', weight: 48, team: '' },
+      { line: 6, name: '합성 병', grade: '10학년', sex: '남자', weight: 60, team: '10-2' },
+    ]);
+  });
+
+  it('틀린 줄은 줄 번호와 함께 — 이름·학년·성별·몸무게', () => {
+    const { players, errors } = parseRoster([
+      ['이름', '학년', '성별', '몸무게'],
+      ['', '9', '남', '50'], ['합성 갑', '', '남', '50'], ['합성 을', '9', '?', '50'], ['합성 병', '9', '여', '무거움'], ['합성 정', '9', '여', '51'],
+    ]);
+    expect(players.map((p) => p.name)).toEqual(['합성 정']);
+    expect(errors).toEqual([
+      { line: 2, message: '이름이 비었습니다.' }, { line: 3, message: '학년이 비었습니다.' },
+      { line: 4, message: '성별을 알 수 없습니다(남·여, 또는 학번 끝자리 1·2).' }, { line: 5, message: '몸무게를 숫자(kg)로 적어 주십시오.' },
+    ]);
+    expect(parseRoster([['가', '나'], ['1', '2']]).errors).toEqual([{ line: null, message: '머리글 줄(이름·학년·성별·몸무게)을 찾지 못했습니다.' }]);
+  });
+});
+
+/** 한 체급 대진을 따라가며 검사 — 칸마다 들어오는 것은 하나, 빈 칸은 반드시 어디선가 들어온다. */
+function walk(draw, label) {
+  const matches = draw.matches.filter((m) => m.division.startsWith(label));
+  const incoming = new Map();
+  for (const m of matches) {
+    for (const link of [m.next, m.loserNext]) {
+      if (!link) continue;
+      const key = `${link.key}:${link.slot}`;
+      expect(incoming.has(key)).toBe(false);
+      incoming.set(key, m.key);
+    }
+  }
+  for (const m of matches) for (const slot of ['chung', 'hong']) {
+    const filled = Boolean(m[`${slot}Name`]);
+    expect(filled !== incoming.has(`${m.key}:${slot}`)).toBe(true);
+  }
+  const named = matches.flatMap((m) => [m.chungName, m.hongName]).filter(Boolean);
+  return { matches, named };
+}
+
+describe('C-136 대진 짜기', () => {
+  it('체급마다 n명이면 n−1경기, 두 준결승이 모두 경기면 3·4위전 하나 더. 선수는 한 번씩만 칸에 들어간다', () => {
+    for (let n = 2; n <= 17; n += 1) {
+      const draw = makeDraw(people(n), { classes: 1, courts: COURTS, rand: seeded(n) });
+      const { matches, named } = walk(draw, draw.classes[0].label);
+      const third = matches.filter((m) => m.round === '3·4위전').length;
+      expect(matches.length - third).toBe(n - 1);
+      expect(third).toBe(n >= 4 ? 1 : 0);
+      expect(new Set(named).size).toBe(named.length);
+      expect(named.length).toBe(n);
+    }
+  });
+
+  it('부전승은 2회전 칸에 미리 들어가고 대진 양쪽 절반에 고르게 나뉜다', () => {
+    const draw = makeDraw(people(5), { classes: 1, courts: COURTS, rand: seeded(1) });   // 8강 자리 8, 부전승 3
+    expect(draw.matches.filter((m) => m.round === '8강')).toHaveLength(1);
+    const semis = draw.matches.filter((m) => m.round === '준결승');
+    expect(semis.map((m) => [m.chungName, m.hongName].filter(Boolean).length).sort()).toEqual([1, 2]);
+  });
+
+  it('같은 소속은 1회전에서 피할 수 있으면 피한다', () => {
+    const four = [['갑', 'A'], ['을', 'A'], ['병', 'B'], ['정', 'B']].map(([n, team], i) => ({ name: `합성 ${n}`, grade: '9학년', sex: '여자', weight: 45 + i, team }));
+    const teamOf = (name) => four.find((p) => p.name === name).team;
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const first = makeDraw(four, { classes: 1, courts: COURTS, rand: seeded(seed) }).matches.filter((m) => m.round === '준결승');
+      for (const m of first) expect(teamOf(m.chungName)).not.toBe(teamOf(m.hongName));
+    }
+  });
+
+  it('부문은 학년 × 성별, 체급은 몸무게 순 인원 균등(가벼운 쪽이 한 명 더) — 2명이 안 되면 체급 수를 줄이고, 1명뿐인 부문은 알린다', () => {
+    const roster = [...people(9), ...people(3, { sex: '여자' }), ...people(1, { grade: '10학년' })];
+    const draw = makeDraw(roster, { classes: 4, courts: COURTS, rand: seeded(3) });
+    expect(draw.classes.map((c) => [c.label, c.players.length])).toEqual([
+      ['9학년 남자 -42kg', 3], ['9학년 남자 -44kg', 2], ['9학년 남자 -46kg', 2], ['9학년 남자 +46kg', 2], ['9학년 여자', 3],
+    ]);
+    expect(draw.warnings).toEqual(['10학년 남자: 선수가 1명뿐이라 경기가 없습니다.']);
+  });
+
+  it('코트는 체급 단위로 경기 수가 고르게, 코트 안은 회전마다 체급을 돌아가며(3·4위전은 결승 앞)', () => {
+    const roster = [...people(8), ...people(8, { sex: '여자' }), ...people(4, { grade: '10학년' })];
+    const draw = makeDraw(roster, { classes: 1, courts: COURTS, rand: seeded(5) });
+    const count = (id) => draw.matches.filter((m) => m.courtId === id).length;
+    expect(Math.abs(count('c1') - count('c2'))).toBeLessThanOrEqual(5);
+    for (const c of draw.classes) expect(new Set(draw.matches.filter((m) => m.division.startsWith(c.label)).map((m) => m.courtId))).toEqual(new Set([c.courtId]));
+    const order = draw.matches.filter((m) => m.courtId === draw.classes[0].courtId).map((m) => m.round);
+    expect(order.indexOf('3·4위전')).toBeLessThan(order.lastIndexOf('결승'));
+    expect(order.indexOf('결승')).toBeGreaterThan(order.lastIndexOf('8강'));
+  });
+});
