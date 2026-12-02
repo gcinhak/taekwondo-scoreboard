@@ -194,10 +194,16 @@ tr.match.done td { color: var(--muted); }
 tr.match.live td { font-weight: 600; background: #f5fbf6; }
 td.chung-cell { border-left: 4px solid var(--chung); }
 td.hong-cell { border-left: 4px solid var(--hong); }
-:is(details.import, details.draw) { border: 1px dashed var(--line-strong); border-radius: 10px; padding: 0.6rem 0.9rem; margin: 1rem 0; background: var(--panel-2); }
-:is(details.import, details.draw)[open] { background: var(--panel); border-style: solid; }
-:is(details.import, details.draw) summary { cursor: pointer; font-weight: 700; }
-:is(details.import, details.draw) input[type="file"] { width: auto; border: 0; padding: 0.3rem 0; background: transparent; }
+/* [한번에 넣기]·[대진 생성] 작업 창 — 미리보기 표·대진이 넓어 큰 창, 내용이 길면 창 안에서 스크롤 */
+.matches-toolbar .tools { gap: 0.5rem; }
+.admin-dialog.panel-dialog { width: min(68rem, 96vw); max-height: 92vh; overflow: auto; padding-top: 0; }
+.panel-dialog .panel-head {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 1rem;
+  margin: 0 -1.6rem 0.25rem; padding: 1rem 1.6rem 0.6rem; border-bottom: 1px solid var(--line); background: var(--panel);
+}
+.panel-dialog .panel-head h2 { margin: 0; }
+.panel-dialog label { margin-top: 0; }
+:is(.import, .draw) input[type="file"] { width: auto; border: 0; padding: 0.3rem 0; background: transparent; }
 .error-list ul { margin: 0.25rem 0 0.75rem; color: var(--bad); }
 
 /* 명단으로 대진 짜기(F-09) — 체급 카드: 1회전 자리(눌러 맞바꾸기)와 회전별 대진표 */

@@ -116,6 +116,22 @@ export function openForm({ title, fields, submitLabel = '확인', danger = false
   return dialog;
 }
 
+/**
+ * 작업 창(팝업) — 제목 줄의 [닫기]·Esc 로 닫는다. body 는 창이 닫혀도 버리지 않는다(같은 화면에서 다시 열면 하던 것이 그대로 —
+ * 대진 생성의 미리보기를 실수로 닫아도 잃지 않게). 대진 탭의 [한번에 넣기]·[대진 생성](2026-12-02 사용자 요청 "팝업에서 처리한다").
+ * @param {{ title: string, body: Node, className?: string }} p
+ * @returns {{ dialog: HTMLDialogElement, close: () => void }}
+ */
+export function openPanel({ title, body, className = '' }) {
+  const dialog = el('dialog', { className: ['admin-dialog', 'panel-dialog', className].filter(Boolean).join(' '), attrs: { 'aria-label': title } });
+  const close = () => dialog.close();
+  dialog.append(el('div', { className: 'panel-head' }, [el('h2', { text: title }), button('닫기', close)]), body);
+  dialog.addEventListener('close', () => dialog.remove());
+  document.body.append(dialog);
+  dialog.showModal();
+  return { dialog, close };
+}
+
 /** 단추 하나로 API 를 부르고(run 은 그 단추를 받는다), 실패하면 알림 줄에 보인다. 성공하면 then 을 부른다. */
 export function action(label, run, { then, className = '', ariaLabel, disabled = false } = {}) {
   const node = button(label, async () => {

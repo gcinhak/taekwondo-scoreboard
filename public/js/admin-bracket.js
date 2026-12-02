@@ -194,7 +194,7 @@ export function bracketBoard(ctx, matches, actions) {
   if (brackets.length === 0) {
     return el('div', { className: 'bracket-empty' }, [
       el('p', { text: '대진표로 볼 경기가 없습니다.' }),
-      el('p', { className: 'hint', text: "'명단으로 대진 짜기'로 넣은 대진(다음 경기 연결이 있는 경기)이 여기에 대진표로 보입니다. 한 건씩·파일로 넣은 경기는 목록에서 봅니다." }),
+      el('p', { className: 'hint', text: "[대진 생성]으로 넣은 대진(다음 경기 연결이 있는 경기)이 여기에 대진표로 보입니다. 한 건씩·파일로 넣은 경기는 목록에서 봅니다." }),
     ]);
   }
   const memory = remember(ctx.id);

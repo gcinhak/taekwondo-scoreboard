@@ -102,31 +102,34 @@ async function adminSetup(browser) {
   await admin.getByRole('button', { name: '취소' }).click();
 
   await admin.goto(`${BASE}/admin#/t/${tournament.id}/matches`);
-  await admin.getByRole('button', { name: '경기 추가' }).click();
+  await admin.getByRole('button', { name: '대진 추가' }).click();
   await shot(admin, 'a07-match-add');
   await admin.getByRole('button', { name: '취소' }).click();
 
   const csvPath = fileURLToPath(new URL('2026-1-TEST-matches.csv', OUT));
   writeFileSync(csvPath, `﻿${CSV_ROWS.map((r) => r.join(',')).join('\r\n')}\r\n`);
-  await admin.getByText('엑셀·CSV 로 한꺼번에 넣기').click();
+  await admin.getByRole('button', { name: '한번에 넣기' }).click();
   await admin.getByLabel('경기 목록 파일 고르기').setInputFiles(csvPath);
   await admin.getByRole('button', { name: /경기 넣기$/ }).waitFor();
-  await shot(admin, 'a08-csv-preview', { fullPage: true });
+  await shot(admin, 'a08-csv-preview');   // 창(팝업)은 화면에 붙어 있어 화면 그대로
   await admin.getByRole('button', { name: /경기 넣기$/ }).click();
   await admin.getByRole('button', { name: /^제101경기 고치기$/ }).waitFor();
   await admin.locator('#notice:not([hidden])').click();   // '5경기를 넣었습니다' 알림을 닫고 찍는다
   await shot(admin, 'a09-matches', { fullPage: true });
 
-  // 명단으로 대진 짜기(F-09) — 미리보기만 찍고 넣지 않는다(뒤 장면들의 경기 목록이 그대로)
+  // [대진 생성](명단으로 대진 짜기, F-09) — 미리보기만 찍고 넣지 않는다(뒤 장면들의 경기 목록이 그대로)
   const rosterPath = fileURLToPath(new URL('2026-1-TEST-roster.csv', OUT));
   writeFileSync(rosterPath, `\uFEFF${ROSTER_ROWS.map((r) => r.join(',')).join('\r\n')}\r\n`);
-  await admin.getByText('명단으로 대진 짜기').click();
+  await admin.getByRole('button', { name: '대진 생성' }).click();
   await admin.getByLabel('선수 명단 파일 고르기').setInputFiles(rosterPath);
   await admin.getByLabel('부문마다 체급 수').fill('2');
   await admin.getByLabel('부문마다 체급 수').press('Tab');
   await admin.locator('button.seat').first().click();
-  await shot(admin.locator('details.draw'), 'a09-draw', { style: '.page-admin .top { position: static; }' });   // 붙는 머리 줄이 패널 제목을 가리지 않게
-  await admin.getByText('명단으로 대진 짜기').click();
+  // 창 안 스크롤 없이 미리보기 전체를 찍는다 — 잠시 화면을 길게 하고 창 높이 제한을 푼다
+  await admin.setViewportSize({ width: VIEWPORT.admin.width, height: 3_200 });
+  await shot(admin.locator('.draw-dialog'), 'a09-draw', { style: '.panel-dialog { max-height: none !important; }' });
+  await admin.setViewportSize(VIEWPORT.admin);
+  await admin.getByRole('dialog', { name: '대진 생성' }).getByRole('button', { name: '닫기' }).click();
   return { admin, tournament, court: courts[0] };
 }
 

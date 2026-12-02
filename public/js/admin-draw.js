@@ -1,7 +1,7 @@
-// 명단으로 대진 짜기(PRD F-09, C-136~C-142 — 2026-12-02 사용자 요청). 경기 탭의 펼침 패널.
+// 명단으로 대진 짜기(PRD F-09, C-136~C-142 — 2026-12-02 사용자 요청). 대진 탭의 [대진 생성] 단추로 여는 창의 내용.
 // 명단 파일(엑셀·CSV)을 화면에서 읽어(parseRoster) 체급·대진·코트를 짜고(makeDraw), 미리보기에서 체급 수·[다시 섞기]·두 선수 자리 바꾸기·
 // 체급의 코트 바꾸기를 한 뒤 [넣기](다음 경기 연결과 함께 — 승자 자동 진출) 또는 경기 목록 양식(CSV·엑셀)으로 내려받는다.
-// 내려받은 파일을 '한꺼번에 넣기'로 올리면 연결이 없어 자동 진출이 되지 않는다 — 화면과 파일(부문 끝 '청 = 101 승자')에 알린다.
+// 내려받은 파일을 '한번에 넣기'로 올리면 연결이 없어 자동 진출이 되지 않는다 — 화면과 파일(부문 끝 '청 = 101 승자')에 알린다.
 // 개인전·단체전(명단의 '팀' 칸, 2~5명)을 각각 켜고 끄고, 3·4위전을 넣을지 고르며, 단체전 경기 규칙을 고른다(C-141, C-142).
 // 개인전 대진 방식은 체급별 토너먼트 또는 몸무게 순 4명 조 토너먼트(C-143).
 // 3·4위전·단체전 규칙을 바꿀 때는 다시 섞지 않는다(손으로 바꾼 자리를 지킨다). 개인전·단체전·체급 수를 바꾸면 새로 짠다.
@@ -20,7 +20,7 @@ const CLASSES_DEFAULT = 4;
 const CLASSES_MAX = 8;
 const CSV_TYPE = 'text/csv;charset=utf-8';
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
-const NO_AUTO = "내려받은 파일을 '엑셀·CSV 로 한꺼번에 넣기'로 올리면 승자 자동 진출은 되지 않습니다 — 빈 칸은 부문 끝의 '청 = 101 승자' 안내를 보고 사람이 채웁니다. 자동 진출은 [넣기]로 넣은 대진만 됩니다.";
+const NO_AUTO = "내려받은 파일을 '한번에 넣기'로 올리면 승자 자동 진출은 되지 않습니다 — 빈 칸은 부문 끝의 '청 = 101 승자' 안내를 보고 사람이 채웁니다. 자동 진출은 [넣기]로 넣은 대진만 됩니다.";
 
 const rosterTemplate = () => saveBlob(new Blob([BOM + toCsv([ROSTER_COLUMNS])], { type: CSV_TYPE }), '선수명단-양식.csv');
 
@@ -160,8 +160,9 @@ function preview(ctx, state, handlers) {
 /**
  * @param {{ id: string, detail: { courts: {id:string, name:string, position:number}[] }, reload: () => void }} ctx
  * @param {{ number: string }[]} existing 이 대회의 경기(번호가 겹치지 않게)
+ * @param {() => void} done 넣은 뒤 부른다(창 닫기)
  */
-export function drawPanel(ctx, existing) {
+export function drawPanel(ctx, existing, done) {
   const view = { ...ctx, usedNumbers: existing.map((m) => m.number) };
   const { courts } = ctx.detail;
   const out = el('div', { attrs: { 'aria-live': 'polite' } });
@@ -197,11 +198,12 @@ export function drawPanel(ctx, existing) {
       return show({ ...state, picked: null, draw: swapSeats(state.draw, seat.klass, picked, seat, courts) }, seat);
     },
     // 넣은 뒤에는 미리보기를 걷는다 — [넣기]가 남아 있으면 다시 눌러 같은 대진이 한 번 더 들어간다
-    inserted: (done) => {
+    inserted: (res) => {
       state = null;
       file.value = '';
-      replace(out, el('p', { text: `${done.inserted}경기를 넣었습니다. 아래 코트별 목록에서 확인하십시오.` }));
-      notify(`${done.inserted}경기를 넣었습니다. 경기가 끝나면 승자가 다음 경기 칸에 자동으로 들어갑니다.`);
+      replace(out, el('p', { text: `${res.inserted}경기를 넣었습니다. 코트별 목록에서 확인하십시오.` }));
+      done();
+      notify(`${res.inserted}경기를 넣었습니다. 경기가 끝나면 승자가 다음 경기 칸에 자동으로 들어갑니다.`);
       ctx.reload();
     },
   };
@@ -225,8 +227,7 @@ export function drawPanel(ctx, existing) {
       replace(out, el('p', { className: 'error', attrs: { role: 'alert' }, text: errorText(err) }));
     }
   });
-  return el('details', { className: 'draw' }, [
-    el('summary', { text: '명단으로 대진 짜기' }),
+  return el('div', { className: 'draw' }, [
     el('p', { className: 'hint', text: `선수 명단(엑셀 .xlsx 또는 CSV)을 고르면 부문(학년 × 성별)마다 몸무게 순으로 인원이 고른 체급으로 나누고, 체급마다 토너먼트를 짜서 코트에 고르게 나눕니다. 칸: ${ROSTER_COLUMNS.join(', ')} — 소속·학번·팀은 없어도 됩니다. 성별 칸이 비면 학번 끝자리(1 남·2 여)로 정합니다. 단체전(단체 겨루기 — 태그 방식으로 교대)은 '팀' 칸에 같은 팀 이름을 적은 선수끼리 한 팀(2~5명)이고, 팀이 있는 선수는 몸무게를 비워도 됩니다(개인전에서 빠짐).` }),
     el('div', { className: 'row' }, [file, button('명단 양식 받기', rosterTemplate)]),
     out,

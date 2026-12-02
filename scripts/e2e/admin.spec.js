@@ -136,8 +136,8 @@ test('F-03 경기 목록 양식 — 쓸 수 있는 규칙·코트가 # 줄로 �
   await adminApi('POST', `/api/admin/tournaments/${tournament.id}/presets`, { ...WT_2026_06, id: undefined, name: '합성 중등부' });
   const admin = await openAdmin(browser, errors);
   await admin.goto(`/admin#/t/${tournament.id}/matches`);
-  await admin.getByText('엑셀·CSV 로 한꺼번에 넣기').click();
-  await expect(admin.locator('details.import')).toContainText('규칙 칸에 쓸 수 있는 이름: WT 2026-06 · KTA 2026 · 합성 중등부');
+  await admin.getByRole('button', { name: '한번에 넣기' }).click();
+  await expect(admin.getByRole('dialog', { name: '한번에 넣기' })).toContainText('규칙 칸에 쓸 수 있는 이름: WT 2026-06 · KTA 2026 · 합성 중등부');
 
   const downloading = admin.waitForEvent('download');
   await admin.getByRole('button', { name: '양식 받기' }).click();
@@ -184,7 +184,7 @@ test('C-135 F-03 엑셀(.xlsx) 경기 목록 — 엑셀에서 저장한 파일�
   const { tournament } = await createTournament([]);
   const admin = await openAdmin(browser, errors);
   await admin.goto(`/admin#/t/${tournament.id}/matches`);
-  await admin.getByText('엑셀·CSV 로 한꺼번에 넣기').click();
+  await admin.getByRole('button', { name: '한번에 넣기' }).click();
   const pick = admin.getByLabel('경기 목록 파일 고르기');
   const fixture = (name) => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
 
@@ -197,8 +197,10 @@ test('C-135 F-03 엑셀(.xlsx) 경기 목록 — 엑셀에서 저장한 파일�
   await expect(admin.getByRole('button', { name: '제601경기 고치기' })).toBeVisible();
   await expect(admin.locator('td.chung-cell [data-full="합성선수 엑셀청(가상중)"]')).toHaveText('합성선수 엑셀..(가상중)');   // 12자를 넘어 이름만 줄임, 전체는 말풍선
 
+  await expect(admin.getByRole('dialog', { name: '한번에 넣기' })).toHaveCount(0);   // 넣으면 창이 닫힌다
+  await admin.getByRole('button', { name: '한번에 넣기' }).click();
   await pick.setInputFiles({ name: '명단.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]) });
-  await expect(admin.locator('details.import [role="alert"]')).toContainText('옛 엑셀 형식(.xls)은 읽지 못합니다');
+  await expect(admin.getByRole('dialog', { name: '한번에 넣기' }).locator('[role="alert"]')).toContainText('옛 엑셀 형식(.xls)은 읽지 못합니다');
   expect(errors).toEqual([]);
 });
 
@@ -207,7 +209,7 @@ test('C-138 C-140 F-09 명단으로 대진 짜기 — 명단을 올려 체급·�
   const { tournament } = await createTournament([]);
   const admin = await openAdmin(browser, errors);
   await admin.goto(`/admin#/t/${tournament.id}/matches`);
-  await admin.getByText('명단으로 대진 짜기').click();
+  await admin.getByRole('button', { name: '대진 생성' }).click();
   const roster = [['이름', '학년', '성별', '몸무게', '소속'],
     ...['갑', '을', '병', '정', '무'].map((n, i) => [`합성 남${n}`, '9', '남', String(50 + i), `${(i % 2) + 1}반`]),
     ...['갑', '을', '병', '정'].map((n, i) => [`합성 여${n}`, '9', '여', String(45 + i), `${(i % 2) + 1}반`])];
@@ -238,10 +240,19 @@ test('C-138 C-140 F-09 명단으로 대진 짜기 — 명단을 올려 체급·�
   const [xlsxFile] = await Promise.all([admin.waitForEvent('download'), admin.getByRole('button', { name: '엑셀로 받기' }).click()]);
   expect(readFileSync(await xlsxFile.path()).subarray(0, 2).toString()).toBe('PK');
 
-  // 넣기 → 준결승 결과를 넣으면 결승 칸에 승자가 들어간다
+  // 창을 닫았다 다시 열어도 미리보기(바꾼 자리)가 그대로
+  await admin.keyboard.press('Escape');
+  await expect(admin.getByRole('dialog', { name: '대진 생성' })).toHaveCount(0);
+  await admin.getByRole('button', { name: '대진 생성' }).click();
+  await expect(seats).toHaveText([before[2], before[1], before[0], before[3]]);
+
+  // 넣기 → 창이 닫히고, 준결승 결과를 넣으면 결승 칸에 승자가 들어간다
   await admin.getByRole('button', { name: '9경기 넣기' }).click();
   await expect(admin.locator('section.court-matches table.list tbody tr')).toHaveCount(9);
-  await expect(admin.getByRole('button', { name: '9경기 넣기' })).toHaveCount(0);   // 넣은 뒤 미리보기를 걷어 두 번 넣지 않는다
+  await expect(admin.getByRole('dialog', { name: '대진 생성' })).toHaveCount(0);
+  await admin.getByRole('button', { name: '대진 생성' }).click();
+  await expect(admin.getByRole('button', { name: '9경기 넣기' })).toHaveCount(0);   // 다시 열어도 넣은 미리보기는 없다(두 번 넣지 않게)
+  await admin.keyboard.press('Escape');
   const { matches } = await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`);
   const semi = matches.find((m) => m.division === '9학년 여자 준결승');
   await adminApi('PUT', `/api/admin/matches/${semi.id}/result`, { resultType: 'RSC', winner: 'hong', reason: '합성 사유', rounds: [] });
@@ -265,7 +276,7 @@ test('C-141 C-142 F-09 단체전 대진과 3·4위전 빼기 — 명단의 팀 �
   const rule = await adminApi('POST', `/api/admin/tournaments/${tournament.id}/presets`, { ...WT_2026_06, id: undefined, name: '합성 단체전' });
   const admin = await openAdmin(browser, errors);
   await admin.goto(`/admin#/t/${tournament.id}/matches`);
-  await admin.getByText('명단으로 대진 짜기').click();
+  await admin.getByRole('button', { name: '대진 생성' }).click();
   const roster = [['이름', '학년', '성별', '몸무게', '소속', '팀'],
     ...['A', 'B', 'C', 'D'].flatMap((t, i) => ['갑', '을', ...(i === 0 ? ['병'] : [])].map((n) => [`합성 ${t}${n}`, '9', '남', i === 3 ? '' : '50', `${i + 1}반`, `${i + 1}반 팀`]))];
 
@@ -295,7 +306,7 @@ test('C-143 F-09 4명 조 토너먼트 — 대진 방식을 바꾸면 몸무게 
   const { tournament } = await createTournament([]);
   const admin = await openAdmin(browser, errors);
   await admin.goto(`/admin#/t/${tournament.id}/matches`);
-  await admin.getByText('명단으로 대진 짜기').click();
+  await admin.getByRole('button', { name: '대진 생성' }).click();
   const roster = [['이름', '학년', '성별', '몸무게', '소속'], ...Array.from({ length: 16 }, (_, i) => [`합성 조${i + 1}`, '9', '남', String(40 + i), `${(i % 3) + 1}반`])];
 
   await admin.getByLabel('선수 명단 파일 고르기').setInputFiles({ name: '명단.csv', mimeType: 'text/csv', buffer: Buffer.from(roster.map((r) => r.join(',')).join('\n')) });

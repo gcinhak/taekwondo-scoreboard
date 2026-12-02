@@ -10,7 +10,7 @@ import { groupedCourt } from './admin-groups.js';
 import { importPanel } from './admin-import.js';
 import { resultForm } from './admin-result.js';
 import { listSwapper } from './admin-swap.js';
-import { action, call, field, input, notify, openForm, select, withFullName } from './admin-ui.js';
+import { action, call, field, input, notify, openForm, openPanel, select, withFullName } from './admin-ui.js';
 
 const enc = encodeURIComponent;
 const NUMBER_MAX = 12;
@@ -28,7 +28,7 @@ function matchForm(ctx, match = null) {
     chungName: text('chungName'), chungTeam: text('chungTeam'), hongName: text('hongName'), hongTeam: text('hongTeam'),
   };
   openForm({
-    title: match ? `제${match.number}경기 고치기` : '경기 추가',
+    title: match ? `제${match.number}경기 고치기` : '대진 추가',   // 단추 이름과 같게(2026-12-02 사용자 요청 "경기 추가 -> 대진 추가")
     fields: [
       field('코트', court, match ? '다른 코트로 옮기면 그 코트의 끝에 붙습니다.' : ''),
       field('경기 번호', inputs.number, match ? '비우면 지금 번호를 그대로 둡니다.' : '비우면 코트 번호 + 일련번호(1코트는 101, 102 …)'),
@@ -155,15 +155,28 @@ export async function matchesTab(ctx) {
   const root = el('div', { className: 'matches-tab' });
   const actions = { edit: (m) => matchForm(ctx, m), result: (m) => resultForm(ctx, m) };
   const swapper = listSwapper(ctx, matches);
+  // [한번에 넣기]·[대진 생성] 창(2026-12-02 사용자 요청 — 대진 추가 오른쪽 단추, 팝업에서 처리). 내용은 이 탭을 그리는 동안 하나씩만
+  // 만들어 두어, 창을 닫았다 다시 열어도 미리보기가 남는다. 넣으면 창을 닫고 탭을 다시 읽는다(새 탭 내용 = 새 창 내용).
+  let closeOpen = () => {};
+  const done = () => closeOpen();
+  const panels = {};
+  const openTool = (key, title, make) => {
+    panels[key] ??= make();
+    ({ close: closeOpen } = openPanel({ title, body: panels[key], className: `${key}-dialog` }));
+  };
+  const tools = [
+    button('대진 추가', () => matchForm(ctx), { className: 'primary', disabled: ctx.closed }),
+    button('한번에 넣기', () => openTool('import', '한번에 넣기', () => importPanel(ctx, done)), { disabled: ctx.closed }),
+    button('대진 생성', () => openTool('draw', '대진 생성', () => drawPanel(ctx, matches, done)), { disabled: ctx.closed }),
+  ];
   const show = (view, fromSwitch = false) => {
     saveView(view);
     const body = view === 'bracket'
       ? [bracketBoard(ctx, matches, actions)]
-      : [...(ctx.closed ? [] : [importPanel(ctx), drawPanel(ctx, matches)]),
-        el('div', { className: 'row order-row' }, [el('span', { className: 'hint', text: '목록 차례' }), orderSwitch(savedOrder(), (o) => { saveOrder(o); show(view); root.querySelector('.order-row [aria-pressed="true"]')?.focus(); })]),
+      : [el('div', { className: 'row order-row' }, [el('span', { className: 'hint', text: '목록 차례' }), orderSwitch(savedOrder(), (o) => { saveOrder(o); show(view); root.querySelector('.order-row [aria-pressed="true"]')?.focus(); })]),
         ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches, savedOrder(), swapper))];
     root.replaceChildren(
-      el('div', { className: 'row between matches-toolbar' }, [button('경기 추가', () => matchForm(ctx), { className: 'primary', disabled: ctx.closed }), viewSwitch(view, (v) => show(v, true))]),
+      el('div', { className: 'row between matches-toolbar' }, [el('div', { className: 'row tools' }, tools), viewSwitch(view, (v) => show(v, true))]),
       ...body,
     );
     if (fromSwitch) root.querySelector('.segmented [aria-pressed="true"]')?.focus();   // 다시 그려도 누른 단추에 초점

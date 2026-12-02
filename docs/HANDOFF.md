@@ -23,6 +23,8 @@
 
 ## 2. 다음 세션이 할 일
 
+**최근 변경(커밋·배포 전 — 2026-12-02 밤, 사용자 요청 "경기 추가 -> 대진 추가" + "대진 추가 오른쪽에 엑셀·CSV 로 한꺼번에 넣기, 명단으로 대진 짜기 를 넣는다. 엑셀·CSV 로 한꺼번에 넣기 -> 한번에 넣기, 명단으로 대진 짜기 -> 대진 생성. 한번에 넣기와 대진 생성을 클릭하면 팝업 생성하고, 팝업에서 처리한다."):** 대진 탭 머리 줄 [대진 추가 | 한번에 넣기 | 대진 생성] … [경기 순서 | 대진표](두 보기 모두). '대진 추가'는 단추·창 제목. 펼침 패널(`details.import`·`details.draw`)을 없애고 `admin-ui.js` `openPanel`(제목 줄 [닫기]·Esc, 넓은 창 `.panel-dialog` — 창 안 스크롤·붙는 제목 줄) 안에 `importPanel(ctx, done)`·`drawPanel(ctx, existing, done)` 내용을 넣는다. 내용은 탭을 그리는 동안 하나씩만 만들어 창을 닫았다 열어도 미리보기가 남고, 넣으면 창을 닫고 탭을 다시 읽는다. 종단 시험(C-135 넣은 뒤 창 닫힘·다시 열기, C-138 닫았다 열어도 미리보기 유지·넣은 뒤 미리보기 없음) 고침, 21건 통과. 매뉴얼 글(단추 셋)·사진 다시 찍음(`a08-csv-preview` 창, `a09-draw` 창 전체 — capture.mjs 가 잠시 화면을 길게), PRD 머리 '화면 용어' 줄.
+
 **최근 변경(운영 배포됨 `878440a2`, 커밋 `8167c27` — 2026-12-02 밤, 사용자 요청 "커밋 운영 배포") — 이름 옆 ⇄ 로 선수 교체(사용자 요청 "이름 옆에 [⇄ 그림] 이런 이모지를 넣고, 해당 이모지를 클릭하면 선수를 교체할 수 있도록 한다 …" → 사용자 선택 '섞기 — 목록은 팝업, 대진표는 강조'):** PRD F-09 글·C-147~C-149.
    - 순수 `public/shared/swap-candidates.js` — `swappableSeats`(서버 `swapSlots` 와 같은 규칙: 시작 전 + 앞 경기에서 오지 않는 칸, 빈 칸 포함), `swapCandidates`(선수 있는 칸만, 같은 대진 → 같은 부문 다른 대진 → 다른 부문; 대진 아닌 경기는 회전 뺀 부문 이름으로 묶음), `sectionOf`(체급 `-45kg`·조 `1조`를 뗌, 단체전은 그대로). `bracket-view.js` 의 `roundOf`·`titleOf` 를 내보냄.
    - 화면 `public/js/admin-swap.js` — ⇄ 단추(글자는 CSS `::before`, 이름 '제101경기 청 ○○ 바꾸기', `data-seat`), 목록 후보 창(`popover="auto"` — 찾기 칸·↑↓·Esc/바깥 닫힘 → ⇄ 로 초점, 다른 부문은 접힌 details, 창 높이가 바뀌면 다시 놓음), `swappedNotice`(알림 줄 [되돌리기] — `notify(text, tone, undo)` 로 넓힘, 12초). 목록 칸은 `td > span.pname[data-full] + .swap-btn`(말풍선 data-full 이 td 에서 span 으로 옮김). 대진표 상자는 `div.bout-card > button.card-main + .swap-btn`(⇄ → `startSwap` 로 그 칸을 고른 채 바꾸기 모드), 바꾸기 모드의 바꿀 수 없는 칸·경기는 흑백(`.locked`).
