@@ -131,7 +131,7 @@ function orderSwitch(current, choose) {
 }
 
 const VIEW_KEY = 'tkd:matches-view';
-const VIEWS = Object.freeze([['list', '목록'], ['bracket', '대진표']]);
+const VIEWS = Object.freeze([['list', '경기 순서'], ['bracket', '대진표']]);   // 탭 이름이 '대진'(2026-12-02) — 목록은 '경기 순서'
 const savedView = () => { try { return sessionStorage.getItem(VIEW_KEY) === 'bracket' ? 'bracket' : 'list'; } catch { return 'list'; } };
 const saveView = (view) => { try { sessionStorage.setItem(VIEW_KEY, view); } catch { /* 저장이 막힌 브라우저 — 이번 화면만 */ } };
 

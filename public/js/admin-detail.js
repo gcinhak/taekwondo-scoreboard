@@ -9,9 +9,9 @@ import { presetsTab } from './admin-presets.js';
 import { statusTab } from './admin-status.js';
 import { call, errorText } from './admin-ui.js';
 
-// 탭은 대회 관리 흐름 순서(사용자 요청 2026-10-06): 코트 → 규칙 → 경기 → 현황(대회 중) → 대회 종료.
+// 탭은 대회 관리 흐름 순서(사용자 요청 2026-10-06): 코트 → 규칙 → 대진 → 현황(대회 중) → 대회 종료. '경기' 탭은 2026-12-02 사용자 결정으로 '대진'.
 const TABS = Object.freeze([
-  ['courts', '코트', courtsTab], ['presets', '규칙', presetsTab], ['matches', '경기', matchesTab], ['status', '현황', statusTab], ['manage', '대회 종료', manageTab],
+  ['courts', '코트', courtsTab], ['presets', '규칙', presetsTab], ['matches', '대진', matchesTab], ['status', '현황', statusTab], ['manage', '대회 종료', manageTab],
 ]);
 // 주소에 탭이 없으면(대회 목록에서 열 때) 현황 — 대회 당일 가장 자주 본다. 새 대회는 만든 뒤 코트 탭으로 간다(admin-list.js).
 const DEFAULT_TAB = 'status';

@@ -18,7 +18,7 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   const admin = await openAdmin(browser, errors);
   await admin.goto(`/admin#/t/${tournament.id}`);   // 탭이 없으면 현황
   const tabs = admin.getByRole('navigation', { name: '대회 메뉴' }).getByRole('link');
-  await expect(tabs).toHaveText(['코트', '규칙', '경기', '현황', '대회 종료']);   // 대회 관리 흐름 순서
+  await expect(tabs).toHaveText(['코트', '규칙', '대진', '현황', '대회 종료']);   // 대회 관리 흐름 순서
   await expect(admin.locator('nav.tabs a[aria-current="page"]')).toHaveText('현황');
   await admin.locator('.page-head h2').evaluate((h) => { h.dataset.kept = 'yes'; });   // 탭을 옮겨도 제목·탭 줄은 다시 그리지 않는다
   await tabs.filter({ hasText: '규칙' }).click();

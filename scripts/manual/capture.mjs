@@ -273,7 +273,7 @@ async function bracketShot(admin) {
     await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '대진표' }).click();
     await admin.locator('.bracket-board').waitFor();
     await shot(admin.locator('.bracket-board'), 'a09-bracket');
-    await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '목록' }).click();   // 보기는 탭 세션에 남는다 — 목록으로 되돌려 둔다
+    await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '경기 순서' }).click();   // 보기는 탭 세션에 남는다 — 경기 순서로 되돌려 둔다
   } finally {
     await api('DELETE', `/api/admin/tournaments/${made.tournament.id}`, { confirmName: name });
   }
