@@ -37,7 +37,8 @@ const req = (check) => ({ check, required: true });
 const opt = (check) => ({ check, required: false });
 
 const MESSAGES = Object.freeze({
-  hello: { roles: ROLES, fields: { token: req(V.token), clientAt: req(V.time) } },
+  // as: 'board' — 기록원 토큰으로 그 코트의 전광판 창을 연다(F-67 노트북 한 대 운영). 코트가 기록원 토큰인지 확인한다
+  hello: { roles: ROLES, fields: { token: req(V.token), clientAt: req(V.time), as: opt((v) => v === 'board') } },
   pong: { roles: ROLES, fields: { t0: req(V.time), clientAt: req(V.time) } },
   resync: { roles: ROLES, fields: {} },
   beat: { roles: ROLES, fields: {} },                       // 하트비트(S-20) — 서버는 ping 으로 답한다
@@ -62,6 +63,7 @@ const COMMANDS = Object.freeze({
   'free-seat': { seat: req(V.seat) },                       // 자리 비우기(F-60) — 코트가 처리
   'board-flip': { board: req(V.id), flipped: req(V.bool) }, // 전광판별 청·홍 좌우(F-26, F-66) — 코트가 처리
   'board-buzz': { board: req(V.id) },                       // 전광판 버저 시험(F-66) — 코트가 처리
+  'one-device': { on: req(V.bool) },                        // 노트북 한 대 운영(F-67) — 켜 있는 동안 불러오는 경기는 기록원 직접 입력. 코트가 처리
   adjust: { remainingMs: req(V.ms) },
   kyeshi: { action: req(oneOf('start', 'stop', 'add', 'end')), ms: opt(V.ms) },
   penalty: { color: req(V.color), passive: opt(V.bool), round: opt(V.round) },
@@ -148,7 +150,10 @@ export function viewFor(role, view, ctx) {
   }
   const base = view ? { ...shared, ...view } : { ...shared, phase: 'idle' };
   if (role === 'operator') {
-    return { ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [], boards: ctx.boards ?? [], presets: ctx.presets ?? [], diag: ctx.diag ?? null };
+    return {
+      ...base, seats: ctx.seats ?? {}, queue: ctx.queue ?? [], boards: ctx.boards ?? [], presets: ctx.presets ?? [], diag: ctx.diag ?? null,
+      oneDevice: ctx.oneDevice === true,
+    };
   }
   return { ...base, flipped: ctx.flipped === true };
 }

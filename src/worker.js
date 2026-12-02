@@ -27,6 +27,7 @@ const PAGES = Object.freeze([
   [/^\/$/, homeHtml, 'device', null],
   [/^\/c\/([^/]+)$/, judgeHtml, 'device', isCourtCode],
   [/^\/op\/([^/]+)$/, operatorHtml, 'device', isCourtCode],
+  [/^\/op\/([^/]+)\/board$/, boardHtml, 'device', isCourtCode],   // 노트북 한 대 운영의 전광판 창(F-67) — 기록원 기기의 토큰으로 붙는다
   [/^\/b\/([^/]+)$/, boardHtml, 'device', isBoardKey],
   [/^\/admin$/, adminHtml, 'admin', null],
 ]);

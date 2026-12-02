@@ -75,6 +75,7 @@ const SAMPLE_COMMANDS = Object.freeze({
   'free-seat': { seat: 1 },
   'board-flip': { board: 'b1', flipped: true },
   'board-buzz': { board: 'b1' },
+  'one-device': { on: true },
   adjust: { remainingMs: 60_000 },
   kyeshi: { action: 'start' },
   penalty: { color: 'chung' },

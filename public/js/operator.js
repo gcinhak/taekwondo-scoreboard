@@ -7,7 +7,7 @@ import { clockLabel } from '/shared/timer.js';
 import { CLOSE, clientNow, connect } from './conn.js';
 import { $, announce, button, el, replace } from './dom.js';
 import { showJoin as showJoinFlow } from './join-flow.js';
-import { adjustDialog, matchInfoDialog, resultDialog, settingsDialog } from './operator-dialogs.js';
+import { adjustDialog, laptopDialog, matchInfoDialog, resultDialog, settingsDialog, soloDialog } from './operator-dialogs.js';
 import { boardsPanel, diagPanel, eventList, queuePanel, roundsTable, seatsPanel } from './operator-lists.js';
 import { clockPanel, phasePanel, scorePanel } from './operator-panels.js';
 import { forgetToken, loadToken } from './tokens.js';
@@ -90,6 +90,59 @@ function alerts(view) {
   return list.map((text) => el('p', { className: 'alert-band', text, attrs: { role: 'alert' } }));
 }
 
+const BOARD_WINDOW = 'tkd-board';
+let boardWindow = null;
+
+/** 노트북에 이어진 다른 화면(TV)의 자리 — 창 관리 권한이 없거나 화면이 하나면 null. */
+async function otherScreen() {
+  try {
+    if (!('getScreenDetails' in window)) return null;
+    const details = await window.getScreenDetails();
+    const other = details.screens.find((s) => s !== details.currentScreen);
+    return other ? { left: other.availLeft, top: other.availTop, width: other.availWidth, height: other.availHeight } : null;
+  } catch {
+    return null;   // 권한을 거절했거나 지원하지 않는 브라우저 — 창을 끌어 옮기게 한다
+  }
+}
+
+/**
+ * TV 전광판 창(F-67) — 기록원 권한 전광판 주소를 새 창으로 연다. 창은 누른 순간 먼저 열고(팝업 막힘 방지), 다른 화면을 찾으면 그리로 옮겨 채운다.
+ */
+async function openBoardWindow() {
+  const path = `/op/${encodeURIComponent(courtCode)}/board`;
+  boardWindow = boardWindow && !boardWindow.closed ? boardWindow : window.open('', BOARD_WINDOW, 'popup,width=1280,height=720');
+  if (boardWindow && boardWindow.location.pathname === path) { boardWindow.focus(); return; }   // 이미 떠 있는 TV 창(기록원 화면을 새로 고쳐도) — 다시 불러 [시작]을 또 누르게 하지 않는다
+  if (boardWindow) boardWindow.location.replace(path);
+  if (!boardWindow) { toast('전광판 창이 막혔습니다 — 브라우저 주소창의 팝업 허용을 켜고 [TV 전광판 창 열기]를 누르세요.'); return; }
+  const place = await otherScreen();
+  if (!place || boardWindow.closed) { toast('전광판 창을 TV 화면으로 끌어 옮긴 뒤 [시작]을 누르세요.', 'warn'); return; }
+  boardWindow.moveTo(place.left, place.top);
+  boardWindow.resizeTo(place.width, place.height);
+}
+
+/** 노트북 한 대 운영 켜고 끄기(F-67). 켜면 불러온 경기도 (시계가 멈춰 있으면) 기록원 직접 입력으로 바꾸고 TV 전광판 창을 연다. */
+function toggleLaptop(view) {
+  const on = view?.oneDevice === true;
+  laptopDialog({
+    on,
+    onYes: () => {
+      act({ type: 'one-device', on: !on });
+      if (on) return;
+      if (view.match && !view.running && !view.settings?.solo) act({ type: 'settings', solo: true });
+      openBoardWindow();
+    },
+  });
+}
+
+/** 기록원 직접 입력(F-59) — 켜고 끄는 단추(aria-pressed). 누르면 한 번 더 묻는다. 부심 설정과 같이 시계가 멈춘 동안에만. */
+function soloToggle(view) {
+  const on = Boolean(view?.settings?.solo);
+  const node = button('기록원 직접 입력', () => soloDialog({ on, act }), { className: `toggle${on ? ' on' : ''}`, disabled: !view?.match || view.running });
+  node.setAttribute('aria-pressed', String(on));
+  node.prepend(el('span', { className: 'switch', attrs: { 'aria-hidden': 'true' } }));
+  return node;
+}
+
 function header(view) {
   const m = view?.match;
   return el('header', { className: 'top-bar' }, [
@@ -101,6 +154,7 @@ function header(view) {
     button('경기 정보…', () => matchInfoDialog({ match: m, presets: view.presets ?? [], act }), {
       disabled: !m || view.phase !== 'ready' || state.events.length > 0,
     }),
+    soloToggle(view),
     button('부심 설정…', () => settingsDialog({ settings: view.settings, act }), { disabled: !view?.match || view.running }),
     button('이 기기에서 나가기', leave, { className: 'danger' }),
   ]);
@@ -182,7 +236,8 @@ function render() {
           moreOpen: state.queueOpen, onToggleMore: (open) => { state.queueOpen = open; },
         }),
         boardsPanel({
-          boards: boardsNow(),
+          boards: boardsNow(), oneDevice: view.oneDevice === true,
+          onLaptop: () => toggleLaptop(view), onOpenBoard: () => openBoardWindow(),
           onFlip: (b) => act({ type: 'board-flip', board: b.id, flipped: !b.flipped }),
           onBuzz: (b) => act({ type: 'board-buzz', board: b.id }),
           onForget: (b) => { state.seenBoards = Object.fromEntries(Object.entries(state.seenBoards).filter(([id]) => id !== b.id)); render(); },

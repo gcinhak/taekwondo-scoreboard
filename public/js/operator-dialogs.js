@@ -21,10 +21,10 @@ function releaseFocus() {
 }
 
 /** 대화상자를 띄운다. onOk 가 오류 문구를 돌려주면 닫지 않고 보여 준다. */
-function openDialog(title, fields, onOk) {
+function openDialog(title, fields, onOk, { okLabel = '확인', cancelLabel = '취소' } = {}) {
   const error = el('p', { className: 'error', attrs: { role: 'alert' } });
-  const ok = el('button', { className: 'primary', text: '확인', attrs: { type: 'submit' } });
-  const form = el('form', { attrs: { method: 'dialog' } }, [el('h2', { text: title }), ...fields, error, el('div', { className: 'row' }, [ok, button('취소', () => dialog.close())])]);
+  const ok = el('button', { className: 'primary', text: okLabel, attrs: { type: 'submit' } });
+  const form = el('form', { attrs: { method: 'dialog' } }, [el('h2', { text: title }), ...fields, error, el('div', { className: 'row' }, [ok, button(cancelLabel, () => dialog.close())])]);
   const dialog = el('dialog', { className: 'op-dialog' }, [form]);
   form.addEventListener('submit', (e) => {
     e.preventDefault();
@@ -99,22 +99,59 @@ export function matchInfoDialog({ match = null, presets, act }) {
   });
 }
 
-/** 부심 수·정족수·간이 모드(F-59, F-60) — 시계가 멈춘 동안에만(C-31). */
+/** 부심 수·정족수(F-60) — 시계가 멈춘 동안에만(C-31). 기록원 직접 입력은 머리 줄의 따로 된 단추(soloDialog)라 보내지 않는다(그대로 둔다). */
 export function settingsDialog({ settings, act }) {
   const judges = el('select', {}, [2, 3, 4].map((n) => el('option', { text: `${n}명`, attrs: { value: String(n) } })));
   const quorum = el('select', {}, [1, 2, 3, 4].map((n) => el('option', { text: `${n}명`, attrs: { value: String(n) } })));
-  const solo = el('input', { attrs: { type: 'checkbox' } });
   judges.value = String(settings.judges);
   quorum.value = String(settings.quorum);
-  solo.checked = settings.solo;
-  openDialog('부심 설정', [
-    field('부심 수', judges), field('득점 인정 인원(득점에 필요한 부심 수)', quorum),
-    el('label', { className: 'check' }, [solo, ' 기록원 직접 입력 — 부심 없이 기록원이 득점을 넣는다']),
-  ], () => {
+  openDialog('부심 설정', [field('부심 수', judges), field('득점 인정 인원(득점에 필요한 부심 수)', quorum)], () => {
     const j = Number(judges.value);
     const q = Number(quorum.value);
     if (q > j || q < Math.floor(j / 2) + 1) return '득점 인정 인원은 부심의 과반 이상, 부심 수 이하여야 합니다.';
-    act({ type: 'settings', judges: j, quorum: q, solo: solo.checked });
+    act({ type: 'settings', judges: j, quorum: q });
     return null;
   });
+}
+
+const SOLO_TEXT = Object.freeze({
+  on: {
+    title: '기록원 직접 입력을 켤까요?',
+    lines: ['부심 없이 기록원이 점수 판의 직접 득점 단추로 득점을 넣습니다. 켜 있는 동안 부심의 누름은 받지 않습니다.',
+      '부심 기기가 고장 났거나 부심이 모자랄 때 씁니다. 다시 누르면 끌 수 있습니다.'],
+  },
+  off: {
+    title: '기록원 직접 입력을 끌까요?',
+    lines: ['다시 부심의 누름으로 득점합니다. 부심이 득점 인정 인원만큼 연결되어 있어야 시계를 시작할 수 있습니다.'],
+  },
+});
+
+const LAPTOP_TEXT = Object.freeze({
+  on: {
+    title: '노트북 한 대로 운영할까요?',
+    lines: ['노트북을 TV 에 확장 화면으로 연결해 두세요. TV 에 전광판 창을 띄우고, 이 코트의 경기는 기록원 직접 입력으로 진행합니다(부심의 누름은 받지 않습니다).',
+      '전광판 창이 열리면 TV 화면에서 [시작]을 한 번 누릅니다. 브라우저가 창 관리를 허용할지 물으면 허용해야 TV 에 바로 뜹니다(아니면 창을 TV 쪽으로 끌어 옮깁니다).'],
+  },
+  off: {
+    title: '노트북 한 대 운영을 끝낼까요?',
+    lines: ['다음에 불러오는 경기부터 부심 입력으로 진행합니다. 지금 경기의 기록원 직접 입력과 TV 전광판 창은 그대로 둡니다.'],
+  },
+});
+
+/** 노트북 한 대 운영 켜고 끄기(F-67) — 안내와 함께 한 번 더 묻는다. onYes 는 '예'를 누른 그 순간에 부른다(창 열기에 사용자 동작이 필요하다). */
+export function laptopDialog({ on, onYes }) {
+  const text = on ? LAPTOP_TEXT.off : LAPTOP_TEXT.on;
+  openDialog(text.title, text.lines.map((line, i) => el('p', { className: i ? 'hint' : 'lead', text: line })), () => {
+    onYes();
+    return null;
+  }, { okLabel: '예', cancelLabel: '아니요' });
+}
+
+/** 기록원 직접 입력 켜고 끄기(F-59) — 간단한 안내와 함께 한 번 더 묻고, '예'일 때만 바꾼다. 시계가 멈춘 동안에만(C-31). */
+export function soloDialog({ on, act }) {
+  const text = on ? SOLO_TEXT.off : SOLO_TEXT.on;
+  openDialog(text.title, text.lines.map((line, i) => el('p', { className: i ? 'hint' : 'lead', text: line })), () => {
+    act({ type: 'settings', solo: !on });
+    return null;
+  }, { okLabel: '예', cancelLabel: '아니요' });
 }

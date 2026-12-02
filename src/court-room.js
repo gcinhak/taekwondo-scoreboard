@@ -37,6 +37,7 @@ const DEVICE_KEY_CHARS = 16;
 const emptyRoom = () => ({
   courtId: null, tournamentId: null, court: null, match: null, meta: null, queue: [], seq: 0, seats: {}, recentIds: [], resultSynced: true,
   boards: {}, boardsSeen: '',   // 전광판별 방향(F-26)과 운영자에게 마지막으로 알린 전광판 목록
+  oneDevice: false,             // 노트북 한 대 운영(F-67) — 켜 있으면 불러오는 경기를 기록원 직접 입력으로 시작한다
 });
 const send = (ws, message) => { try { ws.send(JSON.stringify(message)); } catch { /* 이미 닫힌 소켓 */ } };
 const errorOf = (code, message) => ({ error: { code, message } });
@@ -110,7 +111,9 @@ export class CourtRoom extends DurableObject {
   /** PIN 재발급·대회 종료(C-62) — 운영자·부심 연결을 끊고 자리를 비운다. 전광판 키 재발급이면 전광판도. */
   async kick(boards) {
     for (const ws of this.ctx.getWebSockets()) {
-      if (boards || ws.deserializeAttachment()?.role !== 'board') ws.close(CLOSE_REISSUED, 'reissued');
+      const att = ws.deserializeAttachment();
+      // 기록원 권한 전광판(F-67)은 기록원 토큰으로 붙었으므로 PIN 과 함께 끊는다. 재발급은 늘 PIN 을 바꾸고(전광판 링크는 선택), 대회 종료도 여기로 온다
+      if (boards || att?.role !== 'board' || att.via === 'operator') ws.close(CLOSE_REISSUED, 'reissued');
     }
     this.room = { ...this.room, seats: {} };
     await this.save();
@@ -262,14 +265,26 @@ export class CourtRoom extends DurableObject {
     return {};
   }
 
+  /**
+   * 기록원 권한으로 연 전광판 창(F-67, K23) — 전광판 역할로만 붙는다(읽기만, 기록원 연결을 밀어내지 않고 자리를 갖지 않는다. 현황의 전광판 수에는 든다).
+   * 기록원은 전광판보다 많은 것을 보므로 새로 드러나는 정보는 없다. PIN 을 재발급하면 kick 이 함께 끊는다.
+   */
+  laptopBoard(ws, now) {
+    const att = { authed: true, role: 'board', via: 'operator', lastSeen: now };
+    ws.serializeAttachment(att);
+    this.welcome(ws, att, now);
+  }
+
   /** 첫 메시지는 hello + 기기 토큰이어야 한다. 이 코트의 기기가 아니면 끊는다. */
   async hello(ws, raw, now) {
     const parsed = parseClientMessage(raw, 'judge');
     const device = parsed.ok && parsed.msg.type === 'hello' ? await findDevice(this.env.DB, parsed.msg.token, now) : null;
-    if (!device || device.courtId !== this.room.courtId) {
+    const asBoard = parsed.ok && parsed.msg.as === 'board';
+    if (!device || device.courtId !== this.room.courtId || (asBoard && device.role !== 'operator')) {
       send(ws, { type: 'error', code: 'unauthorized' });
       return ws.close(CLOSE_UNAUTHORIZED, 'unauthorized');
     }
+    if (asBoard) return this.laptopBoard(ws, now);
     const key = (await hashToken(parsed.msg.token)).slice(0, DEVICE_KEY_CHARS);
     for (const other of this.ctx.getWebSockets()) {
       if (other !== ws && other.deserializeAttachment()?.device === key) {
@@ -357,7 +372,20 @@ export class CourtRoom extends DurableObject {
     if (command.type === 'free-seat') return this.freeSeatCommand(command.seat, now, key);
     if (command.type === 'board-flip' || command.type === 'board-buzz') return this.boardCommand(command, now, key);
     if (command.type === 'edit-match' || command.type === 'extra-match') return this.matchInfoCommand(command, now, key);
+    if (command.type === 'one-device') return this.oneDeviceCommand(command.on, now, key);
     return this.applyCommand(command, now, key);
+  }
+
+  /** 노트북 한 대 운영 켜고 끄기(F-67). 이미 불러온 경기의 직접 입력은 화면이 따로 settings 로 바꾼다(시계가 멈춘 동안만). */
+  async oneDeviceCommand(on, now, key) {
+    this.room = { ...this.room, oneDevice: on, recentIds: this.remember(key) };
+    await this.publish([], now);
+    return {};
+  }
+
+  /** 새로 준비하는 경기의 설정 — 노트북 한 대 운영 중이면 기록원 직접 입력(F-67). */
+  newMatch(row) {
+    return createMatch({ id: row.id, preset: presetOf(row.rules), settings: this.room.oneDevice ? { solo: true } : {} });
   }
 
   /**
@@ -391,7 +419,7 @@ export class CourtRoom extends DurableObject {
       return {};
     }
     const row = await db.prepare('SELECT m.*, p.rules FROM matches m LEFT JOIN presets p ON p.id = m.preset_id WHERE m.id = ?').bind(matchId).first();
-    const match = changed.presetChanged ? createMatch({ id: row.id, preset: presetOf(row.rules) }) : current;
+    const match = changed.presetChanged ? this.newMatch(row) : current;
     await this.commit({ match, meta: metaOf(row) }, [], now, null);   // 명령 id 는 위에서 기억했다
     return {};
   }
@@ -494,6 +522,7 @@ export class CourtRoom extends DurableObject {
       meta, court: court ?? null, next: queue[0] ?? null,
       seat: att.device ? seatOf(seats, att.device) : null, input: inputWindow(match, now), seats: seatsShown, queue,
       boards: cache.get('boards'), flipped: this.room.boards[att.boardId]?.flipped === true, presets: this.room.presets ?? [], diag: cache.get('diag'),
+      oneDevice: this.room.oneDevice === true,
     });
   }
 
@@ -565,7 +594,7 @@ export class CourtRoom extends DurableObject {
       await this.env.DB.prepare(`UPDATE matches SET status = 'pending', started_at = NULL WHERE id = ? AND status = 'live'`).bind(current.id).run();
     }
     await this.refreshQueue();
-    const match = createMatch({ id: row.id, preset: presetOf(row.rules) });
+    const match = this.newMatch(row);
     await this.commit({ match, meta: metaOf(row), metrics: createMetrics() }, [], now, key);   // 측정은 경기마다 새로
     return {};
   }

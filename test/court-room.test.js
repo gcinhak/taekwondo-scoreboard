@@ -580,6 +580,96 @@ describe('C-127 경기 사이 대기 화면 (F-48, F-24)', () => {
   });
 });
 
+describe('노트북 한 대 운영 (F-67)', () => {
+  /** 기록원 토큰으로 '전광판으로' 인사한 연결 — 링크 없이 그 코트의 전광판이 된다. */
+  async function laptopBoard(court, token) {
+    const board = await open(`/ws/court/${court.code}`);
+    board.send({ type: 'hello', token, clientAt: Date.now(), as: 'board' });
+    board.first = await board.take((m) => m.type === 'welcome' || m.type === 'error');
+    return board;
+  }
+
+  it('C-132 기록원 토큰으로 전광판 창을 열면 전광판 보기를 받고 기록원 연결은 그대로다. 부심 토큰은 거부', async () => {
+    const { court, op, j1 } = await readyCourt();
+
+    const board = await laptopBoard(court, op.token);
+    expect(board.first).toMatchObject({ type: 'welcome', view: { flipped: false } });
+    expect(board.first.view).not.toHaveProperty('queue');   // 기록원 보기가 아니다
+    board.send({ type: 'board', id: 'b-laptop0000000000', sound: true });
+    const patch = await op.take((m) => m.type === 'patch' && m.view.boards?.length === 1);
+    expect(patch.view.boards[0]).toMatchObject({ id: 'b-laptop0000000000', connected: true, sound: true });
+    expect(op.closedCode).toBe(null);
+    expect((await cmd(op, { type: 'start' })).ok).toBe(true);   // 기록원은 계속 조작한다
+    board.send({ type: 'cmd', id: 'x1', command: { type: 'stop' } });
+    expect(await board.take((m) => m.type === 'error')).toMatchObject({ code: 'forbidden' });
+
+    const fake = await laptopBoard(court, j1.token);
+    expect(fake.first).toMatchObject({ type: 'error', code: 'unauthorized' });
+  });
+
+  it('C-132 다른 코트의 기록원 토큰, 전광판이 아닌 as 값은 거부되고, 붙은 뒤 다시 인사해도 기록원이 되지 않는다', async () => {
+    const { court, op } = await readyCourt();
+    const other = await setupCourt();
+    const otherOp = await device(other, 'operator');
+
+    expect((await laptopBoard(court, otherOp.token)).first).toMatchObject({ type: 'error', code: 'unauthorized' });
+    for (const as of ['operator', 'judge', '']) {
+      const d = await open(`/ws/court/${court.code}`);
+      d.send({ type: 'hello', token: op.token, clientAt: Date.now(), as });
+      expect(await d.take((m) => m.type === 'welcome' || m.type === 'error')).toMatchObject({ type: 'error', code: 'unauthorized' });
+    }
+    const board = await laptopBoard(court, op.token);
+    board.send({ type: 'hello', token: op.token, clientAt: Date.now() });
+    expect(await board.take((m) => m.type === 'error')).toMatchObject({ code: 'invalid' });
+    board.send({ type: 'cmd', id: 'x2', command: { type: 'one-device', on: true } });
+    expect(await board.take((m) => m.type === 'error')).toMatchObject({ code: 'forbidden' });
+  });
+
+  it('C-133 PIN 을 재발급하면 전광판 링크는 그대로여도 기록원 권한으로 연 전광판은 끊긴다', async () => {
+    const { court, op } = await readyCourt();
+    const linked = await open(`/ws/board/${court.boardKey}`);
+    await linked.take((m) => m.type === 'welcome');
+    const laptop = await laptopBoard(court, op.token);
+
+    await env.COURT.get(env.COURT.idFromName(court.c)).fetch('https://court/kick', { method: 'POST' });
+
+    expect(await laptop.waitClosed()).toBe(4001);
+    expect(linked.closedCode).toBe(null);
+  });
+
+  it('C-134 노트북 한 대 운영을 켜면 불러오는 경기가 기록원 직접 입력으로 시작하고, 끄면 원래대로', async () => {
+    const court = await setupCourt();
+    const op = await device(court, 'operator');
+
+    const lastView = () => op.all.filter((m) => m.view).at(-1).view;   // cmd 는 ack 앞의 메시지를 비우므로 받은 전체에서 본다
+    expect((await cmd(op, { type: 'one-device', on: true })).ok).toBe(true);
+    expect(lastView().oneDevice).toBe(true);
+    expect((await cmd(op, { type: 'load', matchId: court.m1 })).ok).toBe(true);
+    expect(lastView()).toMatchObject({ id: court.m1, settings: { solo: true } });
+    expect((await cmd(op, { type: 'start' })).ok).toBe(true);   // 부심이 없어도 시작된다
+
+    expect((await cmd(op, { type: 'one-device', on: false })).ok).toBe(true);
+    expect(lastView().oneDevice).toBe(false);
+  });
+
+  it('C-134 코트 서버가 잠들었다 깨어나도 켜 둔 한 대 운영이 남고, 규칙을 바꿔 다시 준비한 경기도 직접 입력이다', async () => {
+    const court = await setupCourt();
+    const op = await device(court, 'operator');
+    const short = `${court.t}-short`;
+    await env.DB.prepare('INSERT INTO presets (id, tournament_id, name, rules, builtin, is_default) VALUES (?, ?, ?, ?, NULL, 0)')
+      .bind(short, court.t, '합성 1분 30초', JSON.stringify({ ...WT_2026_06, id: short, name: '합성 1분 30초', roundMs: 90_000 })).run();
+    expect((await cmd(op, { type: 'one-device', on: true })).ok).toBe(true);
+
+    await evictDurableObject(env.COURT.get(env.COURT.idFromName(court.c)));
+    expect((await cmd(op, { type: 'load', matchId: court.m1 })).ok).toBe(true);
+    expect((await cmd(op, { type: 'edit-match', matchId: court.m1, presetId: short })).ok).toBe(true);
+
+    op.send({ type: 'resync' });
+    const { view } = await op.take((m) => m.type === 'welcome');
+    expect(view).toMatchObject({ oneDevice: true, remainingMs: 90_000, settings: { solo: true } });
+  });
+});
+
 describe('재발급 (C-62)', () => {
   it('PIN 을 재발급하면 운영자·부심 연결이 끊기고 이전 토큰으로 들어올 수 없다', async () => {
     const { court, j1 } = await readyCourt();

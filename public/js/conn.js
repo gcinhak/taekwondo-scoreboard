@@ -19,7 +19,7 @@ export const clientNow = () => performance.now();
 /**
  * @param {{
  *   path: string,                         // '/ws/court/<코드>' 또는 '/ws/board/<키>'
- *   hello?: () => object|null,            // 열릴 때 보낼 첫 메시지(전광판은 없음)
+ *   hello?: () => object|object[]|null,   // 열릴 때 보낼 첫 메시지(여럿이면 차례로 — 기록원 권한 전광판은 인사 + 전광판 알림)
  *   onView: (view: object, meta: { seq: number, at: number, receivedAt: number, full: boolean, msg: object }) => void,
  *   onMessage?: (msg: object) => void,    // welcome·patch·ping 밖의 메시지(ack·seat·notify·test·error …)
  *   onStatus: (status: 'connecting'|'open'|'down'|'final', detail?: { code?: number }) => void,
@@ -106,8 +106,7 @@ export function connect({ path, hello = () => null, onView, onMessage = () => {}
     openedAt = clientNow();
     socket.addEventListener('open', () => {
       lastHeard = clientNow();
-      const first = hello();
-      if (first) send(first);
+      for (const first of [hello()].flat()) if (first) send(first);
     });
     socket.addEventListener('message', (e) => {
       let msg;

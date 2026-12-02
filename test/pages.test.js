@@ -8,7 +8,7 @@ const BASE = 'https://tkd.gvcs.site';
 const BOARD_KEY = 'A'.repeat(43);
 
 describe('화면 HTML (K20)', () => {
-  it.each(['/', '/c/ABC234', '/op/ABC234', `/b/${BOARD_KEY}`, '/admin'])('%s 는 요청마다 새 nonce 를 단 CSP 와 함께 나간다', async (path) => {
+  it.each(['/', '/c/ABC234', '/op/ABC234', '/op/ABC234/board', `/b/${BOARD_KEY}`, '/admin'])('%s 는 요청마다 새 nonce 를 단 CSP 와 함께 나간다', async (path) => {
     const res = await SELF.fetch(`${BASE}${path}`);
     const body = await res.text();
 
@@ -21,6 +21,13 @@ describe('화면 HTML (K20)', () => {
     expect(res.headers.get('x-robots-tag')).toBe('noindex, nofollow');
     expect(res.headers.get('referrer-policy')).toBe('no-referrer');
     expect(res.headers.get('cache-control')).toBe('no-store');
+  });
+
+  it('C-132 F-67 노트북 한 대 운영의 전광판 창(/op/코드/board)은 전광판 화면이다', async () => {
+    const body = await (await SELF.fetch(`${BASE}/op/ABC234/board`)).text();
+
+    expect(body).toContain('/js/board.js');
+    expect((await SELF.fetch(`${BASE}/op/abc/board`)).status).toBe(404);
   });
 
   it('두 번 받으면 nonce 가 다르다', async () => {

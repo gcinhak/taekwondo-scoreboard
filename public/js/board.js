@@ -9,9 +9,11 @@ import { clockLabel } from '/shared/timer.js';
 import { playSound } from './board-sound.js';
 import { clientNow, connect } from './conn.js';
 import { $, button, el, replace } from './dom.js';
-import { loadSetting, saveSetting } from './tokens.js';
+import { loadSetting, loadToken, saveSetting } from './tokens.js';
 
-const boardKey = decodeURIComponent(location.pathname.split('/')[2] ?? '');
+// 노트북 한 대 운영(F-67) — /op/<코트 코드>/board 는 링크 키 대신 이 노트북의 기록원 토큰으로 코트에 '전광판으로' 붙는다.
+const FROM_OPERATOR = /^\/op\/[^/]+\/board$/.test(location.pathname);
+const pathPart = decodeURIComponent(location.pathname.split('/')[2] ?? '');   // 링크 키, 또는 코트 코드(기록원 권한)
 const app = $('app');
 const TICK_MS = 100;
 const FLASH_MS = 900;            // 강조는 1초 안에 끝낸다(N-07)
@@ -36,6 +38,12 @@ const TEST_BADGE_MS = 3_000;
 let conn = null;
 
 const hello = () => ({ type: 'board', id: `b-${state.id}`, sound: state.started });
+const firstMessages = () => (FROM_OPERATOR
+  ? [{ type: 'hello', token: loadToken('operator', pathPart) ?? '', clientAt: Date.now(), as: 'board' }, hello()]
+  : hello());
+const FINAL_TEXT = FROM_OPERATOR
+  ? '기록원 PIN 이 다시 발급됐거나 이 노트북이 기록원에서 나갔습니다 — 기록원 화면에서 전광판 창을 다시 여세요'
+  : '전광판 주소가 다시 발급됐거나 대회가 끝났습니다';
 
 /** 득점·감점·정정이 오르내린 순간을 그 색 영역에 잠깐 보인다(F-21). 다시 붙은 전체 상태에서는 하지 않는다. */
 function noteChanges(prev, next) {
@@ -128,7 +136,7 @@ function render() {
     const overlay = overlayOf(view, order);
     frame.append(head, el('main', { className: 'body' }, [side(view, order[0]), centre(view), side(view, order[1])]), ...(overlay ? [overlay] : []));
   }
-  if (state.final) frame.append(el('div', { className: 'overlay idle' }, [el('div', { className: 'title', text: '전광판 주소가 다시 발급됐거나 대회가 끝났습니다' })]));
+  if (state.final) frame.append(el('div', { className: 'overlay idle' }, [el('div', { className: 'title', text: FINAL_TEXT })]));
   else if (state.downAt && Date.now() - state.downAt >= DOWN_BADGE_MS) frame.append(el('div', { className: 'down-badge', text: '연결 끊김' }));
   if (state.testUntil > Date.now()) frame.append(el('div', { className: 'test-badge', text: `버저 시험 — ${NAME}` }));   // 어느 전광판인지(F-66)
   replace(app, frame, ...(state.started ? [] : [startOverlay()]));
@@ -168,8 +176,8 @@ function start() {
 }
 
 conn = connect({
-  path: `/ws/board/${encodeURIComponent(boardKey)}`,
-  hello,
+  path: FROM_OPERATOR ? `/ws/court/${encodeURIComponent(pathPart)}` : `/ws/board/${encodeURIComponent(pathPart)}`,
+  hello: firstMessages,
   onView(view, meta) {
     if (!meta.full) noteChanges(state.view, view);
     if (!meta.full && state.started) for (const s of meta.msg.sounds ?? []) playSound(s);
