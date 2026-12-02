@@ -161,7 +161,7 @@ test('F-03 경기 목록 양식 — 쓸 수 있는 규칙·코트가 # 줄로 �
   await adminApi('POST', `/api/admin/tournaments/${tournament.id}/matches`, { courtId: (await adminApi('GET', `/api/admin/tournaments/${tournament.id}`)).courts[0].id, division: '합성 부문', chungName: '합성 아주긴이름선수', chungTeam: '가상고등학교' });
   await admin.reload();
   const long = admin.locator('td.chung-cell').filter({ hasText: '..' });
-  await expect(long).toHaveText('합성 아주긴이름선수(가..');   // 12자 넘으면 뒤를 .. 으로
+  await expect(long).toHaveText('합성 아..(가상고등학교)');   // 12자 넘으면 이름만 .. 으로(괄호 안 소속은 그대로)
   await expect(long).toHaveAttribute('title', '합성 아주긴이름선수(가상고등학교)');   // 마우스를 올리면 전체
   const presetId = (await adminApi('GET', `/api/admin/tournaments/${tournament.id}`)).presets.find((p) => p.name === '합성 중등부').id;
   expect((await adminApi('GET', `/api/admin/tournaments/${tournament.id}/matches`)).matches.find((m) => m.number === '501').presetId).toBe(presetId);
@@ -184,7 +184,7 @@ test('C-135 F-03 엑셀(.xlsx) 경기 목록 — 엑셀에서 저장한 파일�
   await expect(admin.locator('.import-preview')).toContainText('오류 없음 — 2경기를 넣을 수 있습니다.');
   await admin.getByRole('button', { name: '2경기 넣기' }).click();
   await expect(admin.getByRole('button', { name: '제601경기 고치기' })).toBeVisible();
-  await expect(admin.locator('table.list')).toContainText('합성선수 엑셀청');
+  await expect(admin.locator('td.chung-cell[title="합성선수 엑셀청(가상중)"]')).toHaveText('합성선수 엑셀..(가상중)');   // 12자를 넘어 이름만 줄임, 전체는 title
 
   await pick.setInputFiles({ name: '명단.xls', mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]) });
   await expect(admin.locator('details.import [role="alert"]')).toContainText('옛 엑셀 형식(.xls)은 읽지 못합니다');

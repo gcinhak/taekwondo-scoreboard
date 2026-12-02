@@ -258,13 +258,22 @@ export function changedPaths(base, values) {
 /** 경기 칸에 보이는 선수 글의 최대 글자 수 — 넘으면 뒤를 '..'으로 줄인다(목록 칸·대진표 상자가 넓어지지 않게). */
 export const NAME_SHOWN_MAX = 12;
 
+const NAME_KEEP_MIN = 2;   // 소속이 길어도 이름은 이만큼은 보인다
+const CLASS_TEAM = /^(\d+)\s*학년\s*(\d+)\s*반$/;
+
+/** 소속 'N학년 M반' → 'N-M'(학교 대회 명단 — 2026-12-02 사용자 요청). 그 밖의 소속은 그대로. */
+export const shortTeam = (team) => (team ?? '').trim().replace(CLASS_TEAM, '$1-$2');
+
 /**
- * 경기 칸의 선수 표시(2026-12-02 사용자 요청) — '이름(소속)', 소속이 없으면 이름만. 최대 글자 수를 넘으면 앞부분 + '..'.
- * full 은 줄이지 않은 글 — 화면은 title 로 마우스를 올리면 보인다.
+ * 경기 칸의 선수 표시(2026-12-02 사용자 요청) — '이름(소속)', 소속이 없으면 이름만. 최대 글자 수를 넘으면 괄호 안 소속은 그대로 두고
+ * 이름만 줄여 '이름..(소속)'. full 은 줄이지 않은 글 — 화면은 title 로 마우스를 올리면 보인다.
  * @returns {{ full: string, shown: string }}
  */
 export function playerLabel(name, team, max = NAME_SHOWN_MAX) {
-  const full = name ? (team ? `${name}(${team})` : name) : '';
-  const chars = Array.from(full);
-  return { full, shown: chars.length > max ? `${chars.slice(0, max).join('')}..` : full };
+  if (!name) return { full: '', shown: '' };
+  const tail = shortTeam(team) ? `(${shortTeam(team)})` : '';
+  const full = `${name}${tail}`;
+  const chars = Array.from(name);
+  const room = Math.max(NAME_KEEP_MIN, max - Array.from(tail).length);
+  return { full, shown: chars.length > room ? `${chars.slice(0, room).join('')}..${tail}` : full };
 }

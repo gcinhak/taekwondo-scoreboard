@@ -244,17 +244,23 @@ describe('F-02 규칙 편집 창 — 묶음, 칸 단위 검사, 바뀐 칸', () 
   });
 });
 
-describe('경기 칸의 선수 표시 — 이름(소속), 길면 뒤를 .. 으로(2026-12-02 사용자 요청)', () => {
+describe('경기 칸의 선수 표시 — 이름(소속), 길면 이름만 .. 으로(2026-12-02 사용자 요청)', () => {
   it('이름(소속) — 소속이 없으면 이름만, 이름이 없으면 빈 글', () => {
     expect(playerLabel('합성 갑', '9-1')).toEqual({ full: '합성 갑(9-1)', shown: '합성 갑(9-1)' });
     expect(playerLabel('합성 갑', '')).toEqual({ full: '합성 갑', shown: '합성 갑' });
     expect(playerLabel('', '9-1')).toEqual({ full: '', shown: '' });
   });
 
-  it(`${NAME_SHOWN_MAX}자를 넘으면 앞 ${NAME_SHOWN_MAX}자 뒤에 .. — 전체 글은 full 에 남는다`, () => {
-    const label = playerLabel('합성 아주긴이름선수', '가상고등학교');
-    expect(label.full).toBe('합성 아주긴이름선수(가상고등학교)');
-    expect(label.shown).toBe(`${Array.from(label.full).slice(0, NAME_SHOWN_MAX).join('')}..`);
-    expect(playerLabel('가'.repeat(NAME_SHOWN_MAX), '').shown).toBe('가'.repeat(NAME_SHOWN_MAX));   // 딱 맞으면 줄이지 않는다
+  it("소속이 'N학년 M반'이면 'N-M'으로 줄여 보인다", () => {
+    expect(playerLabel('합성 을', '10학년 1반').full).toBe('합성 을(10-1)');
+    expect(playerLabel('합성 을', '9학년1반').full).toBe('합성 을(9-1)');
+    expect(playerLabel('합성 을', '가상고').full).toBe('합성 을(가상고)');
+  });
+
+  it(`${NAME_SHOWN_MAX}자를 넘으면 괄호 안 소속은 두고 이름만 줄여 '이름..(소속)' — 전체는 full`, () => {
+    expect(playerLabel('합성 아주긴이름선수', '10학년 1반')).toEqual({ full: '합성 아주긴이름선수(10-1)', shown: '합성 아주긴..(10-1)' });
+    expect(playerLabel('합성 아주긴이름선수', '')).toEqual({ full: '합성 아주긴이름선수', shown: '합성 아주긴이름선수' });
+    expect(playerLabel('가'.repeat(NAME_SHOWN_MAX + 1), '').shown).toBe(`${'가'.repeat(NAME_SHOWN_MAX)}..`);
+    expect(playerLabel('합성 아주긴이름선수', '가상고등학교체육관').shown).toBe('합성..(가상고등학교체육관)');   // 소속이 길어도 이름은 2자는 보인다
   });
 });
