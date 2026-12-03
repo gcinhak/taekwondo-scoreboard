@@ -516,3 +516,28 @@ test('E C-167 F-50 선수가 정해지지 않은 경기 — 불러오기 전에 
   await expect(op.locator('.alert-band').filter({ hasText: '청 선수가 아직 정해지지 않았습니다' })).toBeVisible();   // 다른 경고(부심·전광판)와 함께
   expect(errors).toEqual([]);
 });
+
+test('E C-168 F-15 PIN 잠금은 기기마다 — 한 기기가 5번 틀려 잠겨도 같은 와이파이의 다른 기기는 참여한다', async ({ browser }) => {
+  const errors = [];
+  const { court } = await createTournament([PAIR]);
+  const wrong = String((Number(court.judgePin) + 1) % 1_000_000).padStart(6, '0');
+  const tryPin = async (page, pin) => {
+    await page.locator('#pin').fill(pin);
+    const reply = page.waitForResponse((r) => r.url().endsWith('/api/join'));
+    await page.getByRole('button', { name: '참여' }).click();
+    return (await reply).status();
+  };
+  const first = await openPage(browser, 'judge', '부심 A', errors);
+  await first.goto(`/c/${court.code}`);
+  for (let i = 0; i < 5; i += 1) expect(await tryPin(first, wrong)).toBe(403);
+  expect(await tryPin(first, court.judgePin)).toBe(429);
+  await expect(first.locator('#pin-error')).toHaveText(/^PIN을 여러 번 틀려 잠겼습니다 — \d+초 뒤 다시 시도하세요\.$/);
+  await first.reload();   // 표지는 남는다 — 새로 고쳐도 같은 기기로 센다
+  expect(await tryPin(first, court.judgePin)).toBe(429);
+
+  const second = await openPage(browser, 'judge', '부심 B', errors);   // 같은 컴퓨터 — 접속 주소는 같고 브라우저 저장소는 다르다
+  await second.goto(`/c/${court.code}`);
+  expect(await tryPin(second, court.judgePin)).toBe(200);
+  await expect(second.getByRole('heading', { name: '자리를 고르세요' })).toBeVisible();
+  expect(errors.filter((e) => !/\b(403|429)\b/.test(e))).toEqual([]);   // 틀린 PIN·잠김 응답은 브라우저가 콘솔에 남긴다
+});

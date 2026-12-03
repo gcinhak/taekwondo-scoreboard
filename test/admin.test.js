@@ -131,6 +131,22 @@ describe('C-62 재발급 (K12 — 코트 단위)', () => {
     if (res.body.court.operatorPin !== court.operatorPin) expect((await join(court.code, 'operator', court.operatorPin)).status).toBe(403);
   });
 
+  it('C-169 PIN 을 재발급하면 그 코트의 합산 잠금도 풀린다 — 옛 PIN 에 대한 틀린 시도는 새 PIN 과 상관없다', async () => {
+    const { courts } = await createTournament();
+    const court = courts[0];
+    const tag = (n) => n.toString(16).padStart(32, '0');
+    const wrongFor = (pin) => (pin === '000000' ? '000001' : '000000');
+    for (const role of ['judge', 'operator']) {
+      for (let i = 0; i < 30; i += 1) await join(court.code, role, wrongFor(court[`${role}Pin`]), tag(i + 1));
+      expect((await join(court.code, role, court[`${role}Pin`], tag(99))).status).toBe(429);
+    }
+
+    const res = await api('POST', `/api/admin/courts/${court.id}/reissue`, {});
+
+    expect((await join(court.code, 'judge', res.body.court.judgePin, tag(99))).status).toBe(200);
+    expect((await join(court.code, 'operator', res.body.court.operatorPin, tag(99))).status).toBe(200);
+  });
+
   it('전광판 키도 재발급하면 이전 키로는 연결되지 않는다', async () => {
     const { courts } = await createTournament();
     const court = courts[0];

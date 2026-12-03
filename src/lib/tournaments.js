@@ -4,7 +4,7 @@ import { auditIfChanged, auditStatement } from './audit.js';
 import { isUniqueViolation } from './db.js';
 import { hashToken, newToken } from './devices.js';
 import { HttpError } from './http.js';
-import { generatePin, hashPin } from './pins.js';
+import { courtAttemptKey, generatePin, hashPin } from './pins.js';
 import { builtinPresetStatements, listPresets } from './preset-store.js';
 
 export const MAX_COURTS = 8;
@@ -196,6 +196,8 @@ export async function reissueCourt(db, pinSecret, { courtId, boardKey, actor, no
       `UPDATE courts SET operator_pin_hash = ?, judge_pin_hash = ?, board_key_hash = COALESCE(?, board_key_hash),
          pin_version = pin_version + 1 WHERE id = ?`,
     ).bind(s.operatorHash, s.judgeHash, s.boardHash, row.id),
+    // 그 코트의 PIN 합산 잠금도 푼다(C-169 — 옛 PIN 에 대한 틀린 시도는 새 PIN 과 상관없다. 기기별 기록은 하루 뒤 정리)
+    db.prepare('DELETE FROM pin_attempts WHERE key IN (?, ?)').bind(...await Promise.all(['operator', 'judge'].map((role) => courtAttemptKey(row.id, role)))),
     auditStatement(db, { tournamentId: row.tournament_id, actor, action: 'court.reissue', target: row.id, detail: { boardKey }, now }),
   ]);
   return { ...courtView(row), ...s.plain };

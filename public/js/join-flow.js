@@ -1,8 +1,9 @@
 // 참여 흐름(PRD F-10, F-11) — 부심·운영자 화면이 함께 쓴다: 코트 확인 → PIN → 기기 토큰 저장 → 시작.
 // 토큰은 이 응답에서만 보이므로 바로 저장한다(F-13 — 다음부터는 PIN 없이 같은 역할로 돌아온다).
+// PIN 과 함께 이 브라우저의 기기 표지를 보낸다 — 틀린 횟수를 기기마다 세어 같은 와이파이의 다른 기기를 잠그지 않는다(F-15, C-168).
 import { api, el, replace } from './dom.js';
 import { joinView } from './judge-views.js';
-import { saveToken } from './tokens.js';
+import { deviceTag, saveToken } from './tokens.js';
 
 const PIN_RE = /^\d{6}$/;
 
@@ -21,7 +22,7 @@ export async function showJoin({ app, courtCode, role, label, notice, onJoined }
   const join = async (pin) => {
     if (!PIN_RE.test(pin)) throw new Error('PIN 은 숫자 6자리입니다.');
     try {
-      const { token } = await api('POST', '/api/join', { code: courtCode, role, pin });
+      const { token } = await api('POST', '/api/join', { code: courtCode, role, pin, device: deviceTag() });
       saveToken(role, courtCode, token);
       onJoined(token);
     } catch (err) {

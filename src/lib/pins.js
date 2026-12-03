@@ -17,6 +17,7 @@ export function generatePin() {
 }
 
 const toHex = (buffer) => [...new Uint8Array(buffer)].map((b) => b.toString(16).padStart(2, '0')).join('');
+const sha256Hex = async (text) => toHex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text)));
 
 async function hmacHex(secret, message) {
   const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
@@ -55,3 +56,8 @@ export const attemptPolicy = Object.freeze({
     return { failures: 0, lockouts, locked_until: now + lockDuration(lockouts), updated_at: now };
   },
 });
+
+/** PIN 틀린 횟수 기록(pin_attempts)의 열쇠 — 코트·역할 + 세는 단위(기기 표지·접속 주소, '*'=합산). 원문은 남기지 않는다(N-43). */
+export const attemptKey = (courtId, role, subject) => sha256Hex(`${courtId}:${role}:${subject}`);
+/** 코트·역할 합산 열쇠(C-66, C-168). PIN 을 재발급하면 지운다(C-169 — 옛 PIN 에 대한 시도는 새 PIN 과 상관없다). */
+export const courtAttemptKey = (courtId, role) => attemptKey(courtId, role, '*');

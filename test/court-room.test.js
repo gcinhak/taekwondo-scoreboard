@@ -47,6 +47,7 @@ async function setupCourt() {
 const post = (path, body) => SELF.fetch(`${BASE}${path}`, {
   method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body),
 });
+const tagOf = (n) => n.toString(16).padStart(32, '0');   // 합성 기기 표지(C-168) — 32자리 16진수
 
 /** 받은 메시지를 쌓아 두고, 조건에 맞는 메시지가 올 때까지 기다려 꺼내는 시험용 기기. */
 async function open(path) {
@@ -147,6 +148,78 @@ describe('참여 API (F-10, F-11, F-15)', () => {
     expect(seconds).toBeGreaterThan(0);
     expect(seconds).toBeLessThanOrEqual(60);
     expect((await locked.json()).error.message).toBe(`PIN을 여러 번 틀려 잠겼습니다 — ${seconds}초 뒤 다시 시도하세요.`);
+  });
+
+  it('C-168 PIN 틀린 횟수는 기기마다 센다 — 한 기기가 잠겨도 같은 주소의 다른 기기는 틀리면 틀렸다고, 맞으면 참여한다', async () => {
+    const court = await setupCourt();
+    const join = (device, pin) => post('/api/join', { code: court.code, role: 'judge', pin, device });
+    for (let i = 0; i < 5; i += 1) expect((await join(tagOf(1), '000000')).status).toBe(403);
+
+    const locked = await join(tagOf(1), JUDGE_PIN);
+    const other = await join(tagOf(2), '000000');
+
+    expect(locked.status).toBe(429);
+    expect(other.status).toBe(403);
+    expect((await join(tagOf(2), JUDGE_PIN)).status).toBe(200);
+  });
+
+  it('C-168 기기를 바꿔 가며 틀리면 코트·역할 합산 30번에서 그 역할을 모두 잠그고, 코트가 잠겼다고 알린다', async () => {
+    const court = await setupCourt();
+    const join = (device, pin, role = 'judge') => post('/api/join', { code: court.code, role, pin, device });
+    for (let i = 0; i < 30; i += 1) expect((await join(tagOf(100 + i), '000000')).status).toBe(403);
+
+    const locked = await join(tagOf(999), JUDGE_PIN);
+    const seconds = Number(locked.headers.get('retry-after'));
+
+    expect(locked.status).toBe(429);
+    expect(seconds).toBeGreaterThan(0);
+    expect((await locked.json()).error.message).toBe(`이 코트에 틀린 PIN이 많이 들어와 잠시 잠겼습니다 — ${seconds}초 뒤 다시 시도하세요.`);
+    expect((await join(tagOf(999), OP_PIN, 'operator')).status).toBe(200);   // 다른 역할은 따로 센다
+  });
+
+  it('C-168 기기 표지를 바꿔 가며 동시에 보내도 합산 30번을 넘지 못한다', async () => {
+    const court = await setupCourt();
+
+    const statuses = await Promise.all(Array.from({ length: 45 }, (_, i) =>
+      post('/api/join', { code: court.code, role: 'judge', pin: '000000', device: tagOf(200 + i) }).then((r) => r.status)));
+
+    expect(statuses.filter((s) => s === 403).length).toBe(30);
+    expect((await post('/api/join', { code: court.code, role: 'judge', pin: JUDGE_PIN, device: tagOf(999) })).status).toBe(429);
+  });
+
+  it('C-168 기기 표지가 없거나 꼴이 다르면 접속 주소로 센다(예전 화면·스크립트) — 표지가 있는 기기는 따로', async () => {
+    const court = await setupCourt();
+    const join = (device, pin) => post('/api/join', { code: court.code, role: 'judge', pin, ...(device === undefined ? {} : { device }) });
+    for (const device of [undefined, 'x', 42, undefined, 'A'.repeat(32)]) expect((await join(device, '000000')).status).toBe(403);
+
+    expect((await join('not-a-tag', JUDGE_PIN)).status).toBe(429);
+    expect((await join(tagOf(3), JUDGE_PIN)).status).toBe(200);
+  });
+
+  it('C-168 맞힌 기기는 제 기록만 지우고, 코트·역할 합산은 그대로 둔다(맞힌 기기가 있어도 두드리는 쪽의 한도가 늘지 않는다)', async () => {
+    const court = await setupCourt();
+    const join = (device, pin) => post('/api/join', { code: court.code, role: 'judge', pin, device });
+    for (let i = 0; i < 4; i += 1) await join(tagOf(1), '000000');
+    expect((await join(tagOf(1), JUDGE_PIN)).status).toBe(200);
+    for (let i = 0; i < 4; i += 1) expect((await join(tagOf(1), '000000')).status).toBe(403);   // 제 기록은 0부터 다시
+    expect((await join(tagOf(1), JUDGE_PIN)).status).toBe(200);
+    for (let i = 0; i < 22; i += 1) expect((await join(tagOf(400 + i), '000000')).status).toBe(403);
+
+    expect((await join(tagOf(1), JUDGE_PIN)).status).toBe(429);   // 4 + 4 + 22 = 30 — 합산으로 잠김
+  });
+
+  it('C-168 합산 잠금도 되풀이되면 길어진다(1분 → 2분)', async () => {
+    const court = await setupCourt();
+    const join = (device, pin) => post('/api/join', { code: court.code, role: 'judge', pin, device });
+    const lockOnce = async (from) => {
+      for (let i = 0; i < 30; i += 1) await join(tagOf(from + i), '000000');
+      return Number((await join(tagOf(from + 99), JUDGE_PIN)).headers.get('retry-after'));
+    };
+
+    expect(await lockOnce(500)).toBeLessThanOrEqual(60);
+    await env.DB.prepare('UPDATE pin_attempts SET locked_until = 0 WHERE locked_until > ?').bind(Date.now()).run();   // 1분이 지났다고 치고
+
+    expect(await lockOnce(700)).toBeGreaterThan(60);
   });
 
   it('없는 코트 코드와 형식이 틀린 요청은 거부한다', async () => {

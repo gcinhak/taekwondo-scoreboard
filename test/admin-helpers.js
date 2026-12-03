@@ -33,8 +33,8 @@ export async function createTournament(extra = {}) {
   return res.body;
 }
 
-export const join = (code, role, pin) => SELF.fetch(`${BASE}/api/join`, {
-  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, role, pin }),
+export const join = (code, role, pin, device) => SELF.fetch(`${BASE}/api/join`, {
+  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ code, role, pin, ...(device ? { device } : {}) }),
 });
 
 const until = async (done) => {

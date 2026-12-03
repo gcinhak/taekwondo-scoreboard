@@ -346,7 +346,8 @@ describe('C-93 N-41 오류 응답·로그에 이름·PIN·키·세션이 없다'
       () => jsonPost('/api/join', { code: 'NOPE99', role: 'judge', pin: f.c1.judgePin, name: NAME }),
       () => raw('/api/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body: `{"pin":"${f.c1.judgePin}",` }),
       () => raw(`/api/court/${f.c1.boardKey}`),
-      () => raw(`/ws/board/${f.c1.boardKey.slice(0, -1)}A`, { headers: { upgrade: 'websocket' } }),
+      // 마지막 글자만 다른 키 — 원래 키의 끝이 'A'일 수 있어(32바이트 키의 끝 글자는 16가지 — 1/16) 그때는 'B'로
+      () => raw(`/ws/board/${f.c1.boardKey.slice(0, -1)}${f.c1.boardKey.endsWith('A') ? 'B' : 'A'}`, { headers: { upgrade: 'websocket' } }),
       () => raw(`/ws/board/${f.c1.boardKey}`),
       () => raw(`/b/${f.c1.boardKey}x`),
       () => send('GET', '/api/admin/tournaments', undefined, { cookie: `${SESSION_COOKIE}=${session}` }),
@@ -519,6 +520,7 @@ describe('C-93 감사 기록에도 선수 이름이 없다', () => {
 
 describe('N-43 심판·운영자의 이름·계정·접속 주소는 받지도 두지도 않는다', () => {
   const columnsOf = async (table) => (await env.DB.prepare(`PRAGMA table_info(${table})`).all()).results.map((c) => c.name).sort();
+  const dumpTables = async () => JSON.stringify(await Promise.all(['devices', 'pin_attempts', 'audit'].map(async (t) => (await env.DB.prepare(`SELECT * FROM ${t}`).all()).results)));
 
   it('기기·PIN 시도 표에는 역할·자리·해시만 있다', async () => {
     expect(await columnsOf('devices')).toEqual(['court_id', 'created_at', 'last_seen', 'pin_version', 'role', 'token_hash', 'tournament_id']);
@@ -534,8 +536,19 @@ describe('N-43 심판·운영자의 이름·계정·접속 주소는 받지도 �
     await raw('/api/join', { method: 'POST', headers, body: body('000000') });
     await raw('/api/join', { method: 'POST', headers, body: body(f.c1.judgePin) });
 
-    const dump = JSON.stringify(await Promise.all(['devices', 'pin_attempts', 'audit'].map(async (t) => (await env.DB.prepare(`SELECT * FROM ${t}`).all()).results)));
+    const dump = await dumpTables();
     expect(dump).not.toContain(NAME);
     expect(dump).not.toContain(ip);
+  });
+
+  it('C-168 PIN 을 틀린 기기의 표지도 해시로만 남는다', async () => {
+    const f = await fixture();
+    const device = 'c0ffee'.padEnd(32, '0');
+    const body = JSON.stringify({ code: f.c1.code, role: 'judge', pin: '000000', device });
+
+    const res = await raw('/api/join', { method: 'POST', headers: { 'content-type': 'application/json' }, body });
+
+    expect(res.status).toBe(403);
+    expect(await dumpTables()).not.toContain(device);   // 틀린 기록이 남아 있는 동안(맞히면 지운다)
   });
 });
