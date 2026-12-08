@@ -92,6 +92,25 @@ export function inRoundOrder(bracket) {
   return [...bracket.nodes].sort((a, b) => key(a) - key(b) || a.y - b.y);
 }
 
+/**
+ * 한 코트의 대진들을 진행 순서대로(그 대진의 가장 앞 경기 — 대진별 보기·코트 전체 대진표, C-173).
+ * @param {{ nodes: { match: { position?: number } }[] }[]} brackets 한 코트의 대진(position 은 코트 안 진행 순서)
+ */
+export function inPlayOrder(brackets) {
+  const first = (b) => Math.min(...b.nodes.map((n) => n.match.position ?? Number.POSITIVE_INFINITY));
+  return [...brackets].sort((a, b) => first(a) - first(b));
+}
+
+/**
+ * 코트에서 다음에 할 경기(C-173) — 시작 전 경기 가운데 진행 순서가 가장 앞. 없으면 null.
+ * @param {{ id: string, courtId: string|null, status: string, position: number }[]} matches
+ * @returns {string|null}
+ */
+export function nextPendingId(matches, courtId) {
+  const pending = matches.filter((m) => m.courtId === courtId && m.status === 'pending');
+  return pending.reduce((best, m) => (!best || m.position < best.position ? m : best), null)?.id ?? null;
+}
+
 const sideOf = (m, slot) => ({ name: m[`${slot}Name`], team: m[`${slot}Team`] });
 export const PODIUM_COLUMNS = Object.freeze(['대진', '순위', '이름', '소속']);
 const other = (slot) => (slot === 'chung' ? 'hong' : 'chung');

@@ -4,9 +4,11 @@
 // 바꿀 수 있는 칸(시작 전 경기의, 앞 경기에서 오지 않는 칸)만 단추가 되고, 두 칸을 차례로 누르면 서버가 한 번에 맞바꾼다.
 // 바꿀 수 있는 칸에는 이름 옆에 ⇄ 가 있고, 누르면 그 칸이 골라진 채로 바꾸기 모드가 켜진다(C-149 — 바꿀 수 없는 칸은 흑백).
 // 보는 대진·바꾸기 모드는 탭 세션에 기억한다(바꾼 뒤 목록을 다시 읽어도 같은 대진·같은 모드로 돌아온다).
+// 목록의 코트마다 맨 위 '전체 대진'을 고르면 그 코트의 대진을 진행 순서대로 한 화면에 모아 본다(C-173 — 2026-12-03 사용자 요청
+// "각 조별로 보는 화면 뿐만 아니라 코트별로 전체를 볼 수 있는 화면"). 어느 보기에서나 코트의 다음 경기 상자에 '다음'을 붙인다.
 import { playerLabel } from '/shared/admin-view.js';
 import { resultName } from '/shared/export.js';
-import { bracketsOf } from '/shared/bracket-view.js';
+import { bracketsOf, inPlayOrder, nextPendingId } from '/shared/bracket-view.js';
 import { button, el } from './dom.js';
 import { errorText, notify, withFullName } from './admin-ui.js';
 import { postSwap, seatOf, swapButton, swappedNotice } from './admin-swap.js';
@@ -29,6 +31,10 @@ const sized = (node, box) => { Object.assign(node.style, box); return node; };
 const memoryKey = (id) => `tkd:bracket:${id}`;
 const remember = (id) => { try { return JSON.parse(sessionStorage.getItem(memoryKey(id)) ?? '{}'); } catch { return {}; } };
 const keep = (id, value) => { try { sessionStorage.setItem(memoryKey(id), JSON.stringify(value)); } catch { /* 저장이 막힌 브라우저 — 이번 화면만 */ } };
+
+const COURT_KEY = 'court:';
+/** 코트 전체 보기의 고르는 값 — 코트 id(모르는 코트의 대진은 null → 'court:none'). */
+const courtKey = (courtId) => `${COURT_KEY}${courtId ?? 'none'}`;
 
 const winnerOf = (m) => (m.status === 'done' ? m.result?.winner ?? null : null);
 const seatKey = (m, slot) => `${m.id}:${slot}`;
@@ -59,12 +65,13 @@ function slotLine(node, slot, { asButton, picked, onPick, busy = false, withSwap
   return node2;
 }
 
-function cardHead(node) {
+function cardHead(node, isNext) {
   const m = node.match;
   const bye = m.result?.resultType === 'BYE';
   const status = bye ? '부전승' : STATUS_NAME[m.status] ?? '';
   return el('span', { className: 'card-head' }, [
     el('span', { className: 'no', text: m.number }),
+    ...(isNext ? [el('span', { className: 'next-tag', text: '다음' })] : []),
     ...(node.kind === 'third' ? [el('span', { className: 'third-tag', text: '3·4위전' })] : []),
     el('span', { className: `state ${m.status}`, text: status }),
   ]);
@@ -79,12 +86,14 @@ const swapTop = (slot) => `${ROW_TOP + ROW_H * (slot === 'chung' ? 0 : 1) + (ROW
 function card(node, view) {
   const m = node.match;
   const box = { left: `${node.col * (CARD_W + COL_GAP)}px`, top: `${HEAD + node.y * UNIT - CARD_H / 2}px` };
-  const className = `bout-card ${m.status}${node.kind === 'third' ? ' third' : ''}`;
+  const isNext = view.nextIds.has(m.id);
+  const className = `bout-card ${m.status}${node.kind === 'third' ? ' third' : ''}${isNext ? ' next' : ''}`;
   const open = ['chung', 'hong'].filter((s) => view.canSwap && swappable(node, s));
   if (!view.swapping) {
     const who = (s) => `${SIDE_NAME[s]} ${m[`${s}Name`] || (node.waits[s] ? `${node.waits[s].number} ${node.waits[s].who} 기다림` : '빈 칸')}`;
-    const main = button('', () => view.open(m), { className: 'card-main', ariaLabel: `제${m.number}경기 ${node.round} — ${STATUS_NAME[m.status] ?? ''}, ${who('chung')}, ${who('hong')}` });
-    main.replaceChildren(cardHead(node), ...['chung', 'hong'].map((s) => slotLine(node, s, { asButton: false, withSwap: open.includes(s) })));
+    const state = `${STATUS_NAME[m.status] ?? ''}${isNext ? '(다음 경기)' : ''}`;
+    const main = button('', () => view.open(m), { className: 'card-main', ariaLabel: `제${m.number}경기 ${node.round} — ${state}, ${who('chung')}, ${who('hong')}` });
+    main.replaceChildren(cardHead(node, isNext), ...['chung', 'hong'].map((s) => slotLine(node, s, { asButton: false, withSwap: open.includes(s) })));
     main.dataset.match = m.id;
     const swaps = open.map((s) => sized(swapButton(m, s, () => view.startSwap(seatOf(m, s))), { top: swapTop(s) }));
     return sized(el('div', { className }, [main, ...swaps]), box);
@@ -92,7 +101,7 @@ function card(node, view) {
   const lines = ['chung', 'hong'].map((s) => (open.includes(s)
     ? slotLine(node, s, { asButton: true, picked: view.picked === seatKey(m, s), onPick: view.pick, busy: view.busy })
     : el('span', { className: 'locked-line' }, [slotLine(node, s, { asButton: false })])));
-  return sized(el('div', { className: `${className} swapping${open.length ? '' : ' locked'}` }, [cardHead(node), ...lines]), box);
+  return sized(el('div', { className: `${className} swapping${open.length ? '' : ' locked'}` }, [cardHead(node, isNext), ...lines]), box);
 }
 
 /** 연결선 — 앞 경기 상자 오른쪽 가운데에서 다음 경기의 그 칸까지 꺾은선. 끝난 경기의 선은 진하게. */
@@ -137,22 +146,40 @@ const progress = (b) => el('span', { className: 'progress', attrs: { 'aria-label
   el('span', { className: 'count', text: `${b.done}/${b.total}` }),
 ]);
 
-/** 코트별 대진 목록. */
-function index(ctx, brackets, selected, select) {
+/**
+ * 코트마다 그 코트의 대진(진행 순서대로) — 대진이 없는 코트는 뺀다. 모르는 코트의 대진은 '코트 없음'에(목록에서 사라지지 않게).
+ * @returns {{ key: string, court: { id: string|null, name: string }, brackets: object[], done: number, total: number }[]}
+ */
+function courtGroups(ctx, brackets) {
   const known = new Set(ctx.detail.courts.map((c) => c.id));
-  const courtOf = (b) => (known.has(b.courtId) ? b.courtId : null);   // 모르는 코트의 대진도 '코트 없음'에 — 목록에서 사라지지 않게
-  const courts = [...ctx.detail.courts, { id: null, name: '코트 없음' }];
-  return el('nav', { className: 'bracket-index', attrs: { 'aria-label': '대진 목록' } }, courts.flatMap((court) => {
-    const here = brackets.filter((b) => courtOf(b) === court.id);
-    if (here.length === 0) return [];
-    return [el('h4', { text: court.name }), el('ul', {}, here.map((b) => {
-      const item = button('', () => select(b.id), { className: 'bracket-pick' });
-      item.dataset.bracket = b.id;
-      item.replaceChildren(el('span', { className: 'title', text: b.title }), progress(b));
-      if (b.id === selected) item.setAttribute('aria-current', 'true');
-      return el('li', {}, [item]);
-    }))];
-  }));
+  const courtOf = (b) => (known.has(b.courtId) ? b.courtId : null);
+  return [...ctx.detail.courts, { id: null, name: '코트 없음' }].map((court) => {
+    const here = inPlayOrder(brackets.filter((b) => courtOf(b) === court.id));
+    const sum = (key) => here.reduce((n, b) => n + b[key], 0);
+    return { key: courtKey(court.id), court, brackets: here, done: sum('done'), total: sum('total') };
+  }).filter((g) => g.brackets.length > 0);
+}
+
+/** 목록 단추 하나 — data-bracket 은 고르는 값(대진 id 또는 'court:…'). */
+function pick(key, selected, select, children, { className = '', ariaLabel } = {}) {
+  const item = button('', () => select(key), { className: `bracket-pick${className}`, ariaLabel });
+  item.dataset.bracket = key;
+  item.replaceChildren(...children);
+  if (key === selected) item.setAttribute('aria-current', 'true');
+  return el('li', {}, [item]);
+}
+
+/** 코트별 대진 목록 — 코트마다 맨 위 '전체 대진'(C-173), 그 아래 대진들. */
+function index(groups, selected, select) {
+  return el('nav', { className: 'bracket-index', attrs: { 'aria-label': '대진 목록' } }, groups.flatMap((g) => [
+    el('h4', { text: g.court.name }),
+    el('ul', {}, [
+      pick(g.key, selected, select, [el('span', { className: 'title', text: '전체 대진' }), progress(g)], {
+        className: ' court-all', ariaLabel: `${g.court.name} 전체 대진 — 대진 ${g.brackets.length}개, ${g.total}경기 중 ${g.done}경기 끝`,
+      }),
+      ...g.brackets.map((b) => pick(b.id, selected, select, [el('span', { className: 'title', text: b.title }), progress(b)])),
+    ]),
+  ]));
 }
 
 /** 경기 작업 창 — 정보 고치기·결과·청홍 바꾸기. */
@@ -191,6 +218,7 @@ function matchMenu(ctx, m, actions, swapSides) {
  */
 export function bracketBoard(ctx, matches, actions) {
   const brackets = bracketsOf(matches);
+  const groups = courtGroups(ctx, brackets);
   if (brackets.length === 0) {
     return el('div', { className: 'bracket-empty' }, [
       el('p', { text: '대진표로 볼 경기가 없습니다.' }),
@@ -199,7 +227,9 @@ export function bracketBoard(ctx, matches, actions) {
   }
   const memory = remember(ctx.id);
   const root = el('div', { className: 'bracket-board' });
-  let state = { selected: brackets.some((b) => b.id === memory.selected) ? memory.selected : brackets[0].id, swapping: Boolean(memory.swapping) && !ctx.closed, picked: null };
+  const choices = new Set(groups.flatMap((g) => [g.key, ...g.brackets.map((b) => b.id)]));
+  const first = groups[0].brackets[0].id;
+  let state = { selected: choices.has(memory.selected) ? memory.selected : first, swapping: Boolean(memory.swapping) && !ctx.closed, picked: null };
   const save = () => keep(ctx.id, { selected: state.selected, swapping: state.swapping });
 
   // 바꾸는 동안은 칸을 잠근다 — 응답 전에 또 고르면 바뀌기 전 화면을 보고 고른 셈이 된다
@@ -227,6 +257,8 @@ export function bracketBoard(ctx, matches, actions) {
     get picked() { return state.picked?.key ?? null; },
     get busy() { return Boolean(state.busy); },
     canSwap: !ctx.closed,
+    // 코트마다 다음 경기 — 종료한 대회는 더 할 경기가 없다
+    nextIds: new Set(ctx.closed ? [] : ctx.detail.courts.map((c) => nextPendingId(matches, c.id)).filter(Boolean)),
     // ⇄ — 그 칸이 골라진 채로 바꾸기 모드(2026-12-02 사용자 결정 — 대진표는 강조)
     startSwap: (seat) => {
       const key = `${seat.matchId}:${seat.slot}`;
@@ -250,42 +282,62 @@ export function bracketBoard(ctx, matches, actions) {
     },
   };
 
-  function stage(bracket) {
+  /** 무대 머리 — 제목·요약과 [선수 자리 바꾸기], 그 아래 바꾸기 안내 또는 범례. 두 보기(대진 하나·코트 전체)가 함께 쓴다. */
+  function stageHead(title, meta) {
     const toggle = button(state.swapping ? '자리 바꾸기 끝내기' : '선수 자리 바꾸기', () => {
       state = { ...state, swapping: !state.swapping, picked: null };
       save();
       render(null, '.stage-head button[aria-pressed]');
     }, { className: state.swapping ? 'primary' : '', disabled: ctx.closed });
     toggle.setAttribute('aria-pressed', String(state.swapping));
-    return el('section', { className: 'bracket-stage', attrs: { 'aria-label': bracket.title } }, [
-      el('header', { className: 'stage-head' }, [
-        el('div', {}, [
-          el('h3', { text: bracket.title }),
-          el('p', { className: 'meta' }, [
-            el('span', { className: 'pill', text: ctx.detail.courts.find((c) => c.id === bracket.courtId)?.name ?? '코트 없음' }),
-            el('span', { text: `${bracket.total}경기 · 끝 ${bracket.done}` }),
-          ]),
-        ]),
-        toggle,
-      ]),
+    return [
+      el('header', { className: 'stage-head' }, [el('div', {}, [el('h3', { text: title }), el('p', { className: 'meta' }, meta)]), toggle]),
       state.swapping
         ? el('p', { className: 'swap-banner', attrs: { role: 'status' } }, [
           el('strong', { text: state.picked ? `제${state.picked.number}경기 ${SIDE_NAME[state.picked.slot]}을 골랐습니다.` : '바꿀 두 자리를 차례로 누르십시오.' }),
           el('span', { text: ' 시작 전 경기의, 앞 경기에서 오지 않는 칸만 바꿀 수 있습니다. 같은 칸을 다시 누르면 고르기를 풉니다.' }),
         ])
         : el('p', { className: 'hint legend' }, [
-          el('span', { className: 'key won', text: '✓ 이긴 선수' }), el('span', { className: 'key waiting', text: '101 승자 기다림 — 앞 경기가 끝나면 자동으로 채워짐' }),
+          el('span', { className: 'key won', text: '✓ 이긴 선수' }),
+          ...(view.nextIds.size ? [el('span', { className: 'key next', text: '다음 — 이 코트에서 다음에 할 경기' })] : []),
+          el('span', { className: 'key waiting', text: '101 승자 기다림 — 앞 경기가 끝나면 자동으로 채워짐' }),
           el('span', { text: '경기 상자를 누르면 고치기·결과 입력' }),
         ]),
+    ];
+  }
+
+  function stage(bracket) {
+    return el('section', { className: 'bracket-stage', attrs: { 'aria-label': bracket.title } }, [
+      ...stageHead(bracket.title, [
+        el('span', { className: 'pill', text: ctx.detail.courts.find((c) => c.id === bracket.courtId)?.name ?? '코트 없음' }),
+        el('span', { text: `${bracket.total}경기 · 끝 ${bracket.done}` }),
+      ]),
       canvas(bracket, view),
+    ]);
+  }
+
+  /** 코트 전체 대진(C-173) — 그 코트의 대진을 진행 순서대로. 대진마다 제목 줄(진행 막대·[이 대진만])과 대진표. */
+  function courtStage(group, choose) {
+    const title = `${group.court.name} 전체 대진`;
+    return el('section', { className: 'bracket-stage court-stage', attrs: { 'aria-label': title } }, [
+      ...stageHead(title, [el('span', { text: `대진 ${group.brackets.length}개 · ${group.total}경기 · 끝 ${group.done}` })]),
+      el('div', { className: 'court-sheet' }, group.brackets.map((b) => el('div', { className: `court-bracket${b.done === b.total ? ' finished' : ''}` }, [
+        el('div', { className: 'court-bracket-head' }, [
+          el('h4', { text: b.title }),
+          progress(b),
+          button('이 대진만', () => choose(b.id), { ariaLabel: `${b.title} 이 대진만 보기` }),
+        ]),
+        canvas(b, view),
+      ]))),
     ]);
   }
 
   /** focusKey 는 칸(data-seat), focusSelector 는 그 밖의 단추 — 다시 그려도 누른 곳에 초점이 남게. */
   function render(focusKey = null, focusSelector = null) {
-    const bracket = brackets.find((b) => b.id === state.selected) ?? brackets[0];
     const choose = (id) => { state = { ...state, selected: id, picked: null }; save(); render(null, `.bracket-pick[data-bracket="${CSS.escape(id)}"]`); };
-    root.replaceChildren(index(ctx, brackets, bracket.id, choose), stage(bracket));
+    const group = groups.find((g) => g.key === state.selected);
+    const bracket = group ? null : brackets.find((b) => b.id === state.selected) ?? brackets.find((b) => b.id === first);
+    root.replaceChildren(index(groups, group?.key ?? bracket.id, choose), group ? courtStage(group, choose) : stage(bracket));
     if (focusSelector) { root.querySelector(focusSelector)?.focus(); return; }
     const key = focusKey ?? remember(ctx.id).focus;
     if (key) {

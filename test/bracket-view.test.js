@@ -1,7 +1,7 @@
 // 대진표 보기 배치(public/shared/bracket-view.js) — PRD F-09, C-144. 경기 목록(matchView 모양)을 대진마다 열·세로 위치로. 합성 이름만.
 import { describe, expect, it } from 'vitest';
 import { makeDraw } from '../public/shared/bracket.js';
-import { bracketsOf, inRoundOrder, podium, podiumRows, standings } from '../public/shared/bracket-view.js';
+import { bracketsOf, inPlayOrder, inRoundOrder, nextPendingId, podium, podiumRows, standings } from '../public/shared/bracket-view.js';
 
 const COURTS = [{ id: 'c1', name: '1코트', position: 1 }, { id: 'c2', name: '2코트', position: 2 }];
 const people = (n, extra = {}) => Array.from({ length: n }, (_, i) => ({ name: `합성 선수${i + 1}`, grade: '9학년', sex: '남자', weight: 40 + i, team: '', ...extra }));
@@ -137,5 +137,32 @@ describe('C-158 시상 순위 모아 보기 (2026-12-02 걸어 보기 개선)', 
       ['9학년 남자', '1위', '합성 결승홍', '2반'], ['9학년 남자', '2위', '합성 결승청', '1반'],
       ['9학년 남자', '3위', '합성 셋청', '3반'], ['9학년 남자', '4위', '합성 셋홍', ''],
     ]);
+  });
+});
+
+describe('C-173 코트 전체 대진표 — 진행 순서와 다음 경기(2026-12-03 사용자 요청)', () => {
+  /** 한 코트의 진행 순서(position)를 붙인다 — 목록은 남자 대진이 먼저지만 진행은 여자 대진을 앞에(목록 차례와 진행 순서가 다르게). */
+  function onOneCourt() {
+    const list = listed(makeDraw([...people(4), ...people(4, { sex: '여자' })], { classes: 1, courts: [COURTS[0]], rand: steady }));
+    const played = [...list.filter((m) => m.division.startsWith('9학년 여자')), ...list.filter((m) => m.division.startsWith('9학년 남자'))];
+    return list.map((m) => ({ ...m, courtId: 'c1', position: played.indexOf(m) + 1 }));
+  }
+
+  it('대진은 그 대진의 가장 앞 경기의 진행 순서대로', () => {
+    const list = onOneCourt();
+
+    expect(bracketsOf(list).map((b) => b.title)).toEqual(['9학년 남자', '9학년 여자']);   // 목록 차례
+    expect(inPlayOrder(bracketsOf(list)).map((b) => b.title)).toEqual(['9학년 여자', '9학년 남자']);
+  });
+
+  it('다음 경기는 그 코트의 시작 전 경기 가운데 진행 순서가 가장 앞 — 진행 중·끝난 경기와 다른 코트는 건너뛴다', () => {
+    const list = onOneCourt().sort((a, b) => a.position - b.position);
+    const [first, second, third] = list;
+    const other = { ...list[4], id: 'elsewhere', courtId: 'c2', position: 0 };
+    const played = [{ ...first, status: 'done' }, { ...second, status: 'live' }, ...list.slice(2), other];
+
+    expect(nextPendingId(played, 'c1')).toBe(third.id);
+    expect(nextPendingId(played, 'c2')).toBe('elsewhere');
+    expect(nextPendingId(played.map((m) => ({ ...m, status: 'done' })), 'c1')).toBeNull();
   });
 });

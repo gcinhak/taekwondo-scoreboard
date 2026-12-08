@@ -9,7 +9,7 @@ import {
   PRESET_FIELDS, PRESET_GROUPS, changedPaths, checkRuleForm, fieldValue, ruleStarts, rulesSummary, serverErrorPaths,
 } from '/shared/admin-view.js';
 import { button, el } from './dom.js';
-import { action, call, errorText, input, notify, openForm } from './admin-ui.js';
+import { action, actionCell, call, errorText, input, notify, openForm } from './admin-ui.js';
 import { weightGroup } from './admin-weight-field.js';
 
 const enc = encodeURIComponent;
@@ -254,15 +254,24 @@ function useToggle(ctx, preset) {
   return node;
 }
 
+/** [기본으로] 자리 — 기본 규칙 줄은 단추 대신 '지금 기본'(C-170 — 이 열에서 한 줄만 '지금 기본'이라 어느 것이 기본인지 바로 보인다). */
+const defaultControl = (ctx, preset) => (preset.isDefault
+  ? el('span', { className: 'default-mark', text: '지금 기본' })
+  : action('기본으로', () => makeDefault(ctx, preset), { ariaLabel: `${preset.name} 기본으로`, disabled: ctx.closed }));
+
 function presetRow(ctx, preset) {
-  const tags = [preset.builtin ? '공식' : '', preset.isDefault ? '기본' : ''].filter(Boolean).join('·');
   const own = !preset.builtin && !ctx.closed;
-  return el('tr', { className: preset.isDefault || preset.inUse !== false ? '' : 'unused' }, [
-    el('td', {}, [el('strong', { text: preset.name }), ...(tags ? [el('span', { className: `tag${preset.isDefault ? ' default' : ''}`, text: tags })] : [])]),
+  const unused = !preset.isDefault && preset.inUse === false;
+  return el('tr', { className: [preset.isDefault ? 'is-default' : '', unused ? 'unused' : ''].filter(Boolean).join(' ') }, [
+    el('td', {}, [
+      el('strong', { text: preset.name }),
+      ...(preset.builtin ? [el('span', { className: 'tag', text: '공식' })] : []),
+      ...(preset.isDefault ? [el('span', { className: 'tag default-badge', text: '기본' })] : []),
+    ]),
     el('td', { className: 'hint', text: rulesSummary(preset.rules) }),
     el('td', {}, [useToggle(ctx, preset)]),
-    el('td', { className: 'actions' }, [
-      action('기본으로', () => makeDefault(ctx, preset), { ariaLabel: `${preset.name} 기본으로`, disabled: preset.isDefault || ctx.closed }),
+    actionCell([
+      defaultControl(ctx, preset),
       button('복사해 만들기', () => copyForm(ctx, preset), { ariaLabel: `${preset.name} 복사해 만들기`, disabled: ctx.closed }),
       button('고치기', () => editForm(ctx, preset), { ariaLabel: `${preset.name} 고치기`, disabled: !own }),
       action('지우기', async () => {
@@ -274,14 +283,25 @@ function presetRow(ctx, preset) {
   ]);
 }
 
+/** 표 위 띠 — 이 대회의 기본 규칙 이름(C-170 — 2026-12-03 사용자 요청 "기본으로 설정된 것이 무엇인지 더 명확하게"). */
+function defaultBand(presets) {
+  const current = presets.find((p) => p.isDefault);
+  return el('p', { className: 'default-rule' }, [
+    el('span', { className: 'label', text: '기본 규칙' }),
+    el('strong', { text: current?.name ?? '(없음)' }),
+    el('span', { className: 'hint', text: '규칙 칸을 비운 경기(대진 추가·한번에 넣기·대진 생성)가 이 규칙을 씁니다. 바꾸려면 다른 규칙의 [기본으로]를 누르십시오.' }),
+  ]);
+}
+
 /** @param {{ detail: { presets: object[] }, closed: boolean }} ctx */
 export async function presetsTab(ctx) {
   const head = el('tr', {}, ['규칙', '주요 값', '사용', '관리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
   return el('div', {}, [
     el('div', { className: 'row between tab-head' }, [
-      el('p', { className: 'hint', text: "공식 규칙(WT·KTA)은 고칠 수 없습니다. 부문별 규칙(예: 중등부 1분 30초)은 [규칙 만들기]로 만드십시오. 이미 시작한 경기의 값은 바뀌지 않습니다. '기본' 규칙은 규칙 칸을 비운 경기가 쓰고([기본으로]로 바꿈), [사용]을 끈 규칙은 대진 추가·한번에 넣기 양식·대진 생성에서 고를 수 없습니다." }),
+      el('p', { className: 'hint', text: '공식 규칙(WT·KTA)은 고칠 수 없습니다. 부문별 규칙(예: 중등부 1분 30초)은 [규칙 만들기]로 만드십시오. 이미 시작한 경기의 값은 바뀌지 않습니다. [사용]을 끈 규칙은 대진 추가·한번에 넣기 양식·대진 생성에서 고를 수 없습니다.' }),
       button('규칙 만들기', () => startForm(ctx), { className: 'primary', disabled: ctx.closed }),
     ]),
+    defaultBand(ctx.detail.presets),
     el('table', { className: 'list preset-list' }, [el('thead', {}, [head]), el('tbody', {}, ctx.detail.presets.map((p) => presetRow(ctx, p)))]),
   ]);
 }

@@ -148,6 +148,12 @@ export function action(label, run, { then, className = '', ariaLabel, disabled =
   return node;
 }
 
+/**
+ * 단추(또는 꼬리표)를 늘어놓는 표 칸. 칸(td)은 표 칸 그대로 두고 안쪽 묶음(.cell-row)이 늘어놓는다 — td 를 flex 로 두면 표 칸이 아니게
+ * 되어 같은 줄 다른 칸보다 낮아지고 칸 밑줄이 어긋났다(C-171 — 2026-12-03 사용자 지적 "관리 열의 칸 높이가 사용 열과 다르다").
+ */
+export const actionCell = (children, className = 'actions') => el('td', { className }, [el('div', { className: 'cell-row' }, children)]);
+
 const TIP_GAP = 12;   // 커서와 말풍선 사이(px)
 
 /**

@@ -5,7 +5,7 @@ import { podium, podiumRows } from '/shared/bracket-view.js';
 import { toCsv } from '/shared/csv.js';
 import { kstDateTime } from '/shared/export.js';
 import { button, el } from './dom.js';
-import { action, call, download, field, input, notify, openForm, saveBlob } from './admin-ui.js';
+import { action, actionCell, call, download, field, input, notify, openForm, saveBlob } from './admin-ui.js';
 
 const enc = encodeURIComponent;
 
@@ -65,9 +65,9 @@ function podiumSection(matches) {
   }, { disabled: finished === 0 });
   const row = (b) => el('tr', {}, [
     el('td', { text: b.title }), el('td', { className: 'num', text: `${b.done}/${b.total}` }),
-    el('td', { className: 'ranks' }, b.ranks
+    actionCell(b.ranks
       ? b.ranks.map((r) => el('span', { className: `rank r${r.rank}` }, [el('strong', { text: `${r.rank}위` }), ` ${playerLabel(r.name, r.team).full}`]))
-      : [el('span', { className: 'hint', text: '진행 중' })]),
+      : [el('span', { className: 'hint', text: '진행 중' })], 'ranks'),
   ]);
   return el('section', { className: 'podium', attrs: { 'aria-label': '시상 순위' } }, [
     el('h3', { text: '시상 순위' }),

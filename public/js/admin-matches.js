@@ -1,6 +1,7 @@
 // 경기 탭(PRD F-03, F-04) — 코트별 경기 목록, 한 건 추가·고치기·지우기, 시작 전 경기의 순서 바꾸기, CSV 가져오기(admin-import.js).
 // 선수 칸은 비워 둘 수 있다(앞 경기 승자가 정해지면 사람이 채운다 — Q8, 명단으로 짠 대진은 자동으로 채운다 — F-09 admin-draw.js).
 // 시작한 경기는 고치거나 옮기지 못한다(서버가 409).
+// 보기는 도구 단추 줄 오른쪽의 [진행 순서 | 대진별 | 대진표] 하나 — 처음은 대진별, 고른 보기는 탭 세션에 남는다(C-172).
 import { matchStatusLabel, moveItem, playerLabel } from '/shared/admin-view.js';
 import { TEXT_MAX, inUse } from '/shared/match-list.js';
 import { button, el } from './dom.js';
@@ -10,7 +11,7 @@ import { groupedCourt } from './admin-groups.js';
 import { importPanel } from './admin-import.js';
 import { resultForm } from './admin-result.js';
 import { listSwapper } from './admin-swap.js';
-import { action, call, field, input, notify, openForm, openPanel, select, withFullName } from './admin-ui.js';
+import { action, actionCell, call, field, input, notify, openForm, openPanel, select, withFullName } from './admin-ui.js';
 
 const enc = encodeURIComponent;
 const NUMBER_MAX = 12;
@@ -96,7 +97,7 @@ function matchRow(ctx, m, { pendingIds, swapper, grouped = null }) {
     playerCell(m, 'chung', swapper),
     playerCell(m, 'hong', swapper),
     el('td', {}, [el('span', { className: `pill ${m.status}`, text: matchStatusLabel(m.status) }), ...(tags ? [el('span', { className: 'tag', text: tags })] : [])]),
-    el('td', { className: 'actions' }, [
+    actionCell([
       ...moves,
       button('고치기', () => matchForm(ctx, m), { ariaLabel: `제${m.number}경기 고치기`, disabled: !pending }),
       // 결과 고치기·수기 입력은 종료한 대회에서도 된다(K19 ② — 대회 종료 뒤 착오를 바로잡는다)
@@ -110,7 +111,8 @@ function matchRow(ctx, m, { pendingIds, swapper, grouped = null }) {
   ]);
 }
 
-function courtSection(ctx, court, matches, order, swapper) {
+/** 한 코트의 경기 — view 'play' 는 진행 순서 표(↑↓), 'group' 은 대진별 묶음(admin-groups.js). */
+function courtSection(ctx, court, matches, view, swapper) {
   const list = matches.filter((m) => m.courtId === court.id).sort((a, b) => a.position - b.position);
   const pendingIds = list.filter((m) => m.status === 'pending').map((m) => m.id);
   const head = el('tr', {}, ['번호', '부문', '청', '홍', '상태', '관리'].map((h) => el('th', { text: h, attrs: { scope: 'col' } })));
@@ -118,31 +120,27 @@ function courtSection(ctx, court, matches, order, swapper) {
   return el('section', { className: 'court-matches', attrs: { 'aria-label': `${court.name} 경기` } }, [
     el('h3', {}, [el('span', { text: court.name }), el('span', { className: 'count', text: `${list.length}경기 · 끝 ${done}` })]),
     ...(!list.length ? [el('p', { className: 'hint empty', text: '경기가 없습니다.' })]
-      : order === 'group' ? groupedCourt(list, (m, grouped) => matchRow(ctx, m, { pendingIds, swapper, grouped }))
+      : view === 'group' ? groupedCourt(list, (m, grouped) => matchRow(ctx, m, { pendingIds, swapper, grouped }))
         : [el('table', { className: 'list' }, [el('thead', {}, [head]), el('tbody', {}, list.map((m) => matchRow(ctx, m, { pendingIds, swapper })))])]),
   ]);
 }
 
-const ORDER_KEY = 'tkd:matches-order';
-const ORDERS = Object.freeze([['play', '진행 순서'], ['group', '대진별']]);
-const savedOrder = () => { try { return sessionStorage.getItem(ORDER_KEY) === 'group' ? 'group' : 'play'; } catch { return 'play'; } };
-const saveOrder = (o) => { try { sessionStorage.setItem(ORDER_KEY, o); } catch { /* 이번 화면만 */ } };
-
-/** 목록 차례 [진행 순서 | 대진별](2026-12-02 사용자 요청 — 대진별로 묶어 보기). */
-function orderSwitch(current, choose) {
-  return el('div', { className: 'segmented small', attrs: { role: 'group', 'aria-label': '목록 차례' } }, ORDERS.map(([key, label]) => {
-    const b = button(label, () => choose(key));
-    b.setAttribute('aria-pressed', String(key === current));
-    return b;
-  }));
-}
-
 const VIEW_KEY = 'tkd:matches-view';
-const VIEWS = Object.freeze([['list', '경기 순서'], ['bracket', '대진표']]);   // 탭 이름이 '대진'(2026-12-02) — 목록은 '경기 순서'
-const savedView = () => { try { return sessionStorage.getItem(VIEW_KEY) === 'bracket' ? 'bracket' : 'list'; } catch { return 'list'; } };
+// [진행 순서 | 대진별 | 대진표](C-172 — 2026-12-03 사용자 요청 "목록 차례와 경기순서를 합치고, 경기 순서가 있는 줄에 넣는다. 기본은 대진별").
+// 전에는 [경기 순서 | 대진표] 아래 줄에 목록 차례 [진행 순서 | 대진별]이 따로 있었다.
+const VIEWS = Object.freeze([['play', '진행 순서'], ['group', '대진별'], ['bracket', '대진표']]);
+const DEFAULT_VIEW = 'group';
+const savedView = () => {
+  try {
+    const view = sessionStorage.getItem(VIEW_KEY);
+    return VIEWS.some(([key]) => key === view) ? view : DEFAULT_VIEW;
+  } catch {
+    return DEFAULT_VIEW;
+  }
+};
 const saveView = (view) => { try { sessionStorage.setItem(VIEW_KEY, view); } catch { /* 저장이 막힌 브라우저 — 이번 화면만 */ } };
 
-/** [목록 | 대진표] — 누른 쪽이 aria-pressed. 고른 보기는 탭 세션에 기억한다(다시 읽어도 같은 보기). */
+/** 보기 단추 — 누른 쪽이 aria-pressed. 고른 보기는 탭 세션에 기억한다(다시 읽어도 같은 보기). */
 function viewSwitch(current, choose) {
   return el('div', { className: 'segmented', attrs: { role: 'group', 'aria-label': '경기 보기' } }, VIEWS.map(([key, label]) => {
     const b = button(label, () => choose(key));
@@ -175,8 +173,7 @@ export async function matchesTab(ctx) {
     saveView(view);
     const body = view === 'bracket'
       ? [bracketBoard(ctx, matches, actions)]
-      : [el('div', { className: 'row order-row' }, [el('span', { className: 'hint', text: '목록 차례' }), orderSwitch(savedOrder(), (o) => { saveOrder(o); show(view); root.querySelector('.order-row [aria-pressed="true"]')?.focus(); })]),
-        ...ctx.detail.courts.map((court) => courtSection(ctx, court, matches, savedOrder(), swapper))];
+      : ctx.detail.courts.map((court) => courtSection(ctx, court, matches, view, swapper));
     root.replaceChildren(
       el('div', { className: 'row between matches-toolbar' }, [el('div', { className: 'row tools' }, tools), viewSwitch(view, (v) => show(v, true))]),
       ...body,

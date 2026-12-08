@@ -3,7 +3,7 @@
 import { MAX_COURTS, courtLinks } from '/shared/admin-view.js';
 import { button, el } from './dom.js';
 import { issueSheet } from './admin-sheet.js';
-import { call, field, input, openForm } from './admin-ui.js';
+import { actionCell, call, field, input, openForm } from './admin-ui.js';
 
 const enc = encodeURIComponent;
 
@@ -53,7 +53,7 @@ function courtRow(ctx, court) {
     el('td', { className: 'num code', text: court.code }),
     el('td', {}, [el('a', { text: '부심', attrs: { href: links.judge, target: '_blank', rel: 'noopener' } }), ' · ',
       el('a', { text: '기록원', attrs: { href: links.operator, target: '_blank', rel: 'noopener' } })]),
-    el('td', { className: 'actions' }, [
+    actionCell([
       button('이름 바꾸기', () => renameForm(ctx, court), { ariaLabel: `${court.name} 이름 바꾸기`, disabled: ctx.closed }),
       button('재발급', () => reissueForm(ctx, court), { ariaLabel: `${court.name} 재발급`, disabled: ctx.closed }),
     ]),

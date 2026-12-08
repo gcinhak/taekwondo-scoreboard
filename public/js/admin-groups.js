@@ -2,7 +2,7 @@
 // 접히는 묶음 — 머리에 이름·진행(끝/전체)·상태, 끝난 대진은 1~4위. 안에는 그 대진의 경기를 회전 순서로(순번은 코트 진행 순서).
 // 진행 순서 자체는 바꾸지 않는다(↑↓ 는 '진행 순서' 보기에서). 대진이 아닌 경기(한 건씩·파일)는 코트 끝 '대진 아닌 경기' 묶음.
 import { playerLabel } from '/shared/admin-view.js';
-import { bracketsOf, inRoundOrder, standings } from '/shared/bracket-view.js';
+import { bracketsOf, inPlayOrder, inRoundOrder, standings } from '/shared/bracket-view.js';
 import { el } from './dom.js';
 import { withFullName } from './admin-ui.js';
 
@@ -36,10 +36,9 @@ function group({ title, done, total, ranks, rows, open }) {
  */
 export function groupedCourt(list, row) {
   const order = new Map(list.map((m, i) => [m.id, i + 1]));
-  const brackets = bracketsOf(list);
+  const brackets = inPlayOrder(bracketsOf(list));
   const inBracket = new Set(brackets.flatMap((b) => b.nodes.map((n) => n.id)));
   const groups = brackets
-    .sort((a, b) => Math.min(...a.nodes.map((n) => order.get(n.id))) - Math.min(...b.nodes.map((n) => order.get(n.id))))
     .map((b) => group({
       title: b.title, done: b.done, total: b.total, ranks: standings(b), open: b.done < b.total,
       rows: inRoundOrder(b).map((n) => row(n.match, { order: order.get(n.id), round: n.kind === 'third' ? '3·4위전' : n.round })),
