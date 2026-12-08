@@ -61,7 +61,7 @@ async function newPage(browser, role) {
   return page;
 }
 
-/** 대회 관리 — 로그인 화면, 목록, 새 대회, 접속 안내지 발급, 코트·규칙 탭, CSV 가져오기, 경기 목록. */
+/** 대회 관리 — 로그인 화면, 목록, 새 대회, 코트·규칙 탭, 접속 탭과 접속 안내지(K25), CSV 가져오기, 경기 목록. */
 async function adminSetup(browser) {
   const login = await newPage(browser, 'admin');
   await login.goto(`${BASE}/admin`);
@@ -82,11 +82,18 @@ async function adminSetup(browser) {
   const created = admin.waitForResponse((r) => r.url().endsWith('/api/admin/tournaments') && r.request().method() === 'POST');
   await admin.getByRole('button', { name: '만들기' }).click();
   const { tournament, courts } = await (await created).json();
+  await admin.getByRole('button', { name: /이름 바꾸기$/ }).first().waitFor();   // 만들면 안내지 없이 코트 탭으로 간다(K25)
+  await shot(admin, 'a05-courts');
+
+  // 접속 탭 — 코트마다 [안내지 인쇄]·[PIN 재발급], 위에 [모든 코트 인쇄]. 인쇄는 보관본을 받아 다시 보여 준다(기기를 끊지 않는다)
+  await admin.goto(`${BASE}/admin#/t/${tournament.id}/access`);
+  await admin.getByRole('button', { name: '모든 코트 인쇄' }).waitFor();
+  await shot(admin, 'a04-access');
+  await admin.getByRole('button', { name: '모든 코트 인쇄' }).click();
   await admin.locator('.slip').first().waitFor();   // 접속 안내지의 첫 조각
   await shot(admin, 'a04-issue-sheet', { fullPage: true });
-  admin.once('dialog', (d) => d.accept());   // 인쇄하지 않고 닫을 때의 확인(C-159)
-  await admin.getByRole('button', { name: '닫기' }).click();
-  await shot(admin, 'a05-courts');
+  await admin.getByRole('button', { name: '닫기' }).click();   // 다시 인쇄할 수 있는 안내지는 묻지 않고 닫힌다
+  await admin.getByRole('button', { name: '모든 코트 인쇄' }).waitFor();
 
   await admin.goto(`${BASE}/admin#/t/${tournament.id}/presets`);
   await admin.getByRole('button', { name: /복사해 만들기$/ }).first().waitFor();
