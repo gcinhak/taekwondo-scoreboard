@@ -15,11 +15,13 @@ async function startMatch(op, match) {
 
 /**
  * 부심 창의 WebSocket 을 가운데서 이어 준다. drop 을 켜면 서버의 확인(ack)만 버리고(C-124 — 서버 응답을 막는다),
- * silent 를 켜면 서버에서 오는 것을 모두 버린다(S-20 — 말없이 끊긴 연결).
+ * silent 를 켜면 서버에서 오는 것을 모두 버린다(S-20 — 말없이 끊긴 연결). cut() 은 지금 연결을 끊는다(창은 다시 붙는다).
  */
 function relay() {
-  const state = { drop: false, silent: false };
+  const state = { drop: false, silent: false, current: null };
+  const cut = () => state.current?.close({ code: 1011, reason: 'test cut' });
   const prepare = (page) => page.routeWebSocket(/\/ws\/court\//, (ws) => {
+    state.current = ws;
     const server = ws.connectToServer();
     ws.onMessage((m) => server.send(m));
     server.onMessage((m) => {
@@ -27,7 +29,7 @@ function relay() {
       ws.send(m);
     });
   });
-  return { state, prepare };
+  return { state, prepare, cut };
 }
 
 /**
@@ -540,4 +542,103 @@ test('E C-168 F-15 PIN 잠금은 기기마다 — 한 기기가 5번 틀려 잠�
   expect(await tryPin(second, court.judgePin)).toBe(200);
   await expect(second.getByRole('heading', { name: '자리를 고르세요' })).toBeVisible();
   expect(errors.filter((e) => !/\b(403|429)\b/.test(e))).toEqual([]);   // 틀린 PIN·잠김 응답은 브라우저가 콘솔에 남긴다
+});
+
+// 2026-12-03 사용자 요청 "회전은 토글 형식으로 누르면 on 되고, 머리를 누르면 회전 머리로 들어가고, 회전은 토글이 off 되도록 한다."
+test('E C-175 F-40 부심 회전 토글 — 누르면 켜지고, 켜진 채 머리를 누르면 회전 머리로 들어가며 꺼진다. 다시 누르면 꺼지고, 주먹에는 붙지 않으며, 입력을 받지 않게 되면 꺼진다', async ({ browser }) => {
+  const errors = [];
+  const { court, matches } = await createTournament([PAIR]);
+  const op = await openOperator(browser, court, errors);
+  const link = relay();
+  const j1 = await openJudge(browser, court, 1, errors, { prepare: link.prepare });
+  const j2 = await openJudge(browser, court, 2, errors);
+  await startMatch(op, matches[0]);
+  const score = (color) => op.getByRole('region', { name: `${color} 점수` }).locator('.score');
+  const turn = (j, color) => j.getByRole('button', { name: `${color} 회전`, exact: true });
+
+  // 켜고 끄기만으로는 보내지 않는다 — 켜지면 그 색의 머리·몸통이 '회전 머리'·'회전 몸통'
+  await expect(turn(j1, '청')).toHaveAttribute('aria-pressed', 'false');
+  await turn(j1, '청').click();
+  await expect(turn(j1, '청')).toHaveAttribute('aria-pressed', 'true');
+  await expect(j1.getByRole('button', { name: '청 회전 머리' })).toBeVisible();
+  await expect(j1.getByRole('button', { name: '청 회전 몸통' })).toBeVisible();
+  await expect(j1.getByRole('button', { name: '홍 머리', exact: true })).toBeVisible();   // 다른 색은 그대로
+  await turn(j1, '청').click();
+  await expect(turn(j1, '청')).toHaveAttribute('aria-pressed', 'false');
+  await expect(j1.getByRole('button', { name: '청 머리', exact: true })).toBeVisible();
+  await expect(j1.locator('.pad-note')).toHaveText('');
+
+  // 두 부심이 회전 → 머리: 회전 머리 6점(머리 3 × 2), 회전은 꺼진다
+  for (const j of [j1, j2]) await turn(j, '청').click();
+  for (const j of [j1, j2]) await j.getByRole('button', { name: '청 회전 머리' }).click();
+  await expect(score('청')).toHaveText('6');
+  for (const j of [j1, j2]) await expect(turn(j, '청')).toHaveAttribute('aria-pressed', 'false');
+  await expect(j1.locator('.pad-note')).toHaveText('전송됨 ✓');
+
+  // 주먹에는 붙지 않는다 — 1점, 회전은 꺼진다
+  for (const j of [j1, j2]) await turn(j, '홍').click();
+  for (const j of [j1, j2]) await j.getByRole('button', { name: '홍 주먹' }).click();
+  await expect(score('홍')).toHaveText('1');
+  for (const j of [j1, j2]) await expect(turn(j, '홍')).toHaveAttribute('aria-pressed', 'false');
+
+  // 연결이 잠깐 끊겼다 다시 붙어도(라운드는 그대로) 켜 둔 회전은 남는다 — 끊긴 동안은 끊김 경고가 덮는다
+  await turn(j1, '청').click();
+  await expect(turn(j1, '청')).toHaveAttribute('aria-pressed', 'true');
+  await link.cut();
+  await expect(j1.locator('.status-bar .conn')).not.toHaveText('연결 정상');
+  await expect(j1.locator('.status-bar .conn')).toHaveText('연결 정상');
+  await expect(turn(j1, '청')).toHaveAttribute('aria-pressed', 'true');
+
+  // 켜 둔 채 시계가 멈춰 입력을 받지 않게 되면(유예 뒤) 꺼진다
+  await op.locator('body').press('Space');
+  await expect(j1.locator('.pad')).toHaveClass(/closed/);
+  await expect(turn(j1, '청')).toHaveAttribute('aria-pressed', 'false');
+  expect(errors).toEqual([]);
+});
+
+// 2026-12-03 사용자 요청 "부심 화면에 세로 모드도 만든다."
+const PORTRAIT = Object.freeze({ width: 375, height: 667 });   // 4.7인치 휴대폰 세로(N-31)
+const MIN_BUTTON_PX = 15 / (58.4 / PORTRAIT.width);            // 15mm — 화면 너비 58.4mm 가 375px
+
+test('E C-176 F-44 N-31 부심 세로 화면 — 돌리라는 안내 없이 청·홍 두 열에 버튼 넷(회전은 열 아래), 버튼은 15mm 이상, 상태 줄은 잘리지 않는다. 가로로 돌리면 원래 배치', async ({ browser }) => {
+  const errors = [];
+  const { court, matches } = await createTournament([PAIR]);
+  const op = await openOperator(browser, court, errors);
+  const judge = await openJudge(browser, court, 1, errors, { prepare: (page) => page.setViewportSize(PORTRAIT) });
+  await openJudge(browser, court, 2, errors);   // 정족수만큼 앉아야 시계가 간다
+  await startMatch(op, matches[0]);
+  const boxes = async () => Object.fromEntries(await judge.locator('.pad-btn').evaluateAll((nodes) => nodes.map((n) => {
+    const r = n.getBoundingClientRect();
+    return [n.getAttribute('aria-label'), { x: r.x, y: r.y, w: r.width, h: r.height }];
+  })));
+  const centreHit = (b) => judge.evaluate(({ x, y }) => document.elementFromPoint(x, y)?.getAttribute('aria-label') ?? null, { x: b.x + b.w / 2, y: b.y + b.h / 2 });
+
+  const tall = await boxes();
+  expect(Object.keys(tall)).toHaveLength(8);
+  for (const b of Object.values(tall)) {
+    expect(b.w).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
+    expect(b.h).toBeGreaterThanOrEqual(MIN_BUTTON_PX);
+    expect(b.x + b.w).toBeLessThanOrEqual(PORTRAIT.width);
+    expect(b.y + b.h).toBeLessThanOrEqual(PORTRAIT.height);
+  }
+  for (const color of ['청', '홍']) {
+    const [head, body, punch, spin] = ['머리', '몸통', '주먹', '회전'].map((part) => tall[`${color} ${part}`]);
+    expect(head.y).toBeLessThan(body.y);
+    expect(body.y).toBeLessThan(punch.y);
+    expect(punch.y).toBeLessThan(spin.y);   // 회전은 열 아래
+    expect(Math.abs(spin.x - head.x)).toBeLessThan(1);
+  }
+  expect(tall['청 머리'].x + tall['청 머리'].w).toBeLessThanOrEqual(tall['홍 머리'].x);   // 청 왼쪽 열, 홍 오른쪽 열
+  expect(await centreHit(tall['청 머리'])).toBe('청 머리');   // 돌리라는 안내가 덮지 않는다
+  await judge.getByRole('button', { name: '청 몸통' }).click();
+  await expect(judge.locator('.pad-note')).toHaveText('전송됨 ✓');
+  await expect(judge.locator('.status-text')).toContainText('합성 홍');
+  expect(await judge.locator('.status-text').evaluate((n) => n.scrollWidth <= n.clientWidth)).toBe(true);   // 줄임표 없이
+
+  await judge.setViewportSize({ width: PORTRAIT.height, height: PORTRAIT.width });   // 가로로 돌림 — 회전은 바깥쪽
+  const wide = await boxes();
+  expect(wide['청 회전'].x).toBeLessThan(wide['청 머리'].x);
+  expect(wide['홍 회전'].x).toBeGreaterThan(wide['홍 머리'].x);
+  expect(await centreHit(wide['홍 회전'])).toBe('홍 회전');
+  expect(errors).toEqual([]);
 });

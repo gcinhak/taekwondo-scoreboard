@@ -1,8 +1,48 @@
 // 부심 입력 규칙(public/shared/judge-input.js) — 키 배치·다시 지정(F-46, C-75), 입력 가능 시간(F-41, C-73).
 import { describe, expect, it } from 'vitest';
 import {
-  DEFAULT_KEYS, SLOTS, buttonForKey, inputOpen, normalizeKeys, padClosedReason, remapKey, reservedNotice, seatNotice, unusedSeatNotice,
+  DEFAULT_KEYS, SLOTS, TURN_OFF, TURN_WITH_KICK_MS, buttonForKey, inputOpen, normalizeKeys, padClosedReason, remapKey, reservedNotice, seatNotice,
+  turnToggle, unusedSeatNotice,
 } from '../public/shared/judge-input.js';
+
+// 2026-12-03 사용자 요청 "회전은 토글 형식으로 누르면 on 되고, 머리를 누르면 회전 머리로 들어가고, 회전은 토글이 off 되도록 한다."
+describe('C-175 부심 화면의 회전 토글 (F-40)', () => {
+  const ARMED = { armed: true, kickAt: null };
+
+  it('C-175 회전을 누르면 켜지기만 하고 아무것도 보내지 않는다', () => {
+    expect(turnToggle(TURN_OFF, 'turn', 10_000)).toEqual({ send: [], turn: ARMED });
+  });
+
+  it('C-175 켜진 채 머리를 누르면 머리와 회전 표시를 차례로 보내고 꺼진다 — 몸통도 같다', () => {
+    expect(turnToggle(ARMED, 'head', 10_000)).toEqual({ send: ['head', 'turn'], turn: TURN_OFF });
+    expect(turnToggle(ARMED, 'body', 10_000)).toEqual({ send: ['body', 'turn'], turn: TURN_OFF });
+  });
+
+  it('C-175 켜진 채 다시 회전을 누르면 꺼진다(보내지 않음)', () => {
+    expect(turnToggle(ARMED, 'turn', 10_000)).toEqual({ send: [], turn: TURN_OFF });
+  });
+
+  it('C-175 주먹에는 회전이 붙지 않는다 — 주먹만 보내고 켜 둔 회전은 꺼진다', () => {
+    expect(turnToggle(ARMED, 'punch', 10_000)).toEqual({ send: ['punch'], turn: TURN_OFF });
+  });
+
+  it('C-175 꺼진 채 누른 발차기는 그대로 보내고 누른 때를 기억한다', () => {
+    expect(turnToggle(TURN_OFF, 'head', 10_000)).toEqual({ send: ['head'], turn: { armed: false, kickAt: 10_000 } });
+    expect(turnToggle(TURN_OFF, 'punch', 10_000)).toEqual({ send: ['punch'], turn: TURN_OFF });
+  });
+
+  it('C-175 발차기 바로 뒤(0.3초 안, 경계 포함) 누른 회전은 함께 누른 것 — 그 발차기에 붙게 바로 보낸다(여러 손가락, F-44)', () => {
+    const kicked = { armed: false, kickAt: 10_000 };
+    expect(TURN_WITH_KICK_MS).toBe(300);
+    expect(turnToggle(kicked, 'turn', 10_000 + TURN_WITH_KICK_MS)).toEqual({ send: ['turn'], turn: TURN_OFF });
+    expect(turnToggle(kicked, 'turn', 10_001 + TURN_WITH_KICK_MS)).toEqual({ send: [], turn: ARMED });   // 늦으면 다음 발차기용으로 켜진다
+  });
+
+  it('C-175 회전이 붙은 발차기 뒤에 바로 누른 회전은 다시 붙지 않고 켜진다', () => {
+    const after = turnToggle(ARMED, 'head', 10_000).turn;
+    expect(turnToggle(after, 'turn', 10_100)).toEqual({ send: [], turn: ARMED });
+  });
+});
 
 describe('키 배치 (F-46, C-75)', () => {
   it('기본 배치는 여덟 버튼에 서로 다른 키 하나씩', () => {

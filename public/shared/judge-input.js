@@ -1,4 +1,5 @@
-// 부심 입력 규칙(PRD F-41, F-46). 순수 모듈 — 부심 화면(public/js/judge-pad.js)이 쓰고 시험은 workerd 에서 한다.
+// 부심 입력 규칙(PRD F-40, F-41, F-46). 순수 모듈 — 부심 화면(public/js/judge-pad.js)이 쓰고 시험은 workerd 에서 한다.
+import { RULE } from './preset.js';
 
 export const COLORS = Object.freeze(['chung', 'hong']);
 export const BUTTONS = Object.freeze(['head', 'body', 'punch', 'turn']);
@@ -13,6 +14,33 @@ export const DEFAULT_KEYS = Object.freeze({
   'chung:turn': 'KeyA', 'chung:head': 'KeyW', 'chung:body': 'KeyS', 'chung:punch': 'KeyX',
   'hong:turn': 'Semicolon', 'hong:head': 'KeyO', 'hong:body': 'KeyL', 'hong:punch': 'Period',
 });
+
+/** 회전이 붙는 발차기 버튼. */
+export const TURN_KICKS = Object.freeze(['head', 'body']);
+const KICK_BUTTONS = new Set(TURN_KICKS);
+/** 회전이 꺼져 있고 기억한 발차기도 없는 상태. */
+export const TURN_OFF = Object.freeze({ armed: false, kickAt: null });
+/** 발차기 뒤 이 간격 안에 누른 회전은 함께 누른 것으로 본다(경계 포함) — 서버가 회전을 먼저 누른 것으로 보는 간격과 같다(J-03). */
+export const TURN_WITH_KICK_MS = RULE.TURN_PREPRESS_MS;
+
+/**
+ * 부심 화면의 회전 토글(F-40, C-175 — 2026-12-03 사용자 요청). 회전을 누르면 켜지고(다시 누르면 꺼짐), 켜진 채 누른 발차기(머리·몸통)는
+ * 발차기와 회전 표시를 차례로 보낸 뒤 꺼진다 — 서버는 회전 표시를 그 부심의 바로 앞 발차기에 붙인다(J-03). 주먹에는 붙지 않고 꺼진다.
+ * 발차기 바로 뒤(TURN_WITH_KICK_MS 안) 누른 회전은 여러 손가락으로 함께 누른 것으로 보고(F-44) 그 발차기에 붙게 바로 보낸다.
+ * @param {{armed:boolean, kickAt:number|null}} turn 이 색의 회전 상태 — kickAt 은 회전 없이 보낸 마지막 발차기의 기기 시각
+ * @param {'head'|'body'|'punch'|'turn'} button
+ * @param {number} now 기기 시각(ms)
+ * @returns {{ send: string[], turn: {armed:boolean, kickAt:number|null} }} 보낼 버튼(차례대로)과 다음 상태
+ */
+export function turnToggle(turn, button, now) {
+  if (button === 'turn') {
+    if (turn.armed) return { send: [], turn: TURN_OFF };
+    const together = turn.kickAt !== null && now - turn.kickAt <= TURN_WITH_KICK_MS;
+    return together ? { send: ['turn'], turn: TURN_OFF } : { send: [], turn: { armed: true, kickAt: null } };
+  }
+  if (!KICK_BUTTONS.has(button)) return { send: [button], turn: TURN_OFF };
+  return turn.armed ? { send: [button, 'turn'], turn: TURN_OFF } : { send: [button], turn: { armed: false, kickAt: now } };
+}
 
 /** 눌린 키(code)에 해당하는 버튼. 없으면 null. */
 export function buttonForKey(keys, code) {
