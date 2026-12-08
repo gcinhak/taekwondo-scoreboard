@@ -1,5 +1,6 @@
 // 대회 관리 API(계획 Task 12~14). worker.js 가 관리자 확인(currentAdmin)을 마친 요청만 넘긴다(N-40, C-92).
-// 응답의 PIN·전광판 키 원문은 발급·재발급 응답에만 있다. 오류 문구는 입력값을 되돌려 주지 않는다.
+// 응답의 PIN·전광판 키 원문은 발급·재발급 응답과 안내지 다시 인쇄(K25 — /access)에만 있다. 오류 문구는 입력값을 되돌려 주지 않는다.
+import { accessSecretOk } from '../lib/access-seal.js';
 import { kickCourt, requeueCourts } from '../lib/court-calls.js';
 import { FORM_BODY_BYTES, HttpError, fail, json, readJson } from '../lib/http.js';
 import { pinSecretOk } from '../lib/pins.js';
@@ -9,26 +10,27 @@ import { MATCH_ROUTES } from './admin-matches.js';
 import { RESULT_ROUTES } from './admin-results.js';
 
 
-function pinSecret(env) {
+/** 발급에 쓰는 비밀값 — PIN 해시(없으면 500)와 안내지 보관(없으면 보관본 없이 발급, K25). */
+function secrets(env) {
   if (!pinSecretOk(env)) throw new HttpError('server_error');
-  return env.PIN_SECRET;
+  return { pin: env.PIN_SECRET, access: accessSecretOk(env) ? env.ACCESS_SECRET : undefined };
 }
 
 const found = (value, key, status = 200) => (value ? json({ [key]: value }, status) : fail('not_found'));
 
 async function createTournament({ request, env, actor, now }) {
   const input = await readJson(request, FORM_BODY_BYTES);
-  return json(await tournaments.createTournament(env.DB, pinSecret(env), { input, actor, now }), 201);
+  return json(await tournaments.createTournament(env.DB, secrets(env), { input, actor, now }), 201);
 }
 
 async function getTournament({ env, id }) {
   const detail = await tournaments.getTournament(env.DB, id);
-  return detail ? json(detail) : fail('not_found');
+  return detail ? json({ ...detail, canReprint: accessSecretOk(env) }) : fail('not_found');   // canReprint — 접속 탭이 보관 설정이 없음을 알린다
 }
 
 async function addCourt({ request, env, actor, now, id }) {
   const { name } = await readJson(request, FORM_BODY_BYTES);
-  return found(await tournaments.addCourt(env.DB, pinSecret(env), { tournamentId: id, name, actor, now }), 'court', 201);
+  return found(await tournaments.addCourt(env.DB, secrets(env), { tournamentId: id, name, actor, now }), 'court', 201);
 }
 
 async function renameCourt({ request, env, actor, now, id }) {
@@ -41,10 +43,16 @@ async function renameCourt({ request, env, actor, now, id }) {
 async function reissueCourt({ request, env, actor, now, id }) {
   const { boardKey = false } = await readJson(request, FORM_BODY_BYTES);
   if (typeof boardKey !== 'boolean') return fail('invalid');
-  const court = await tournaments.reissueCourt(env.DB, pinSecret(env), { courtId: id, boardKey, actor, now });
+  const court = await tournaments.reissueCourt(env.DB, secrets(env), { courtId: id, boardKey, actor, now });
   if (!court) return fail('not_found');
   const kicked = await kickCourt(env, court.id, boardKey);
   return json({ court, kicked }); // kicked=false 면 화면이 '연결된 기기를 끊지 못했습니다 — 다시 재발급' 을 알린다
+}
+
+/** 접속 안내지 다시 인쇄(K25) — 기기를 끊지 않는다. */
+async function courtAccess({ env, actor, now, id }) {
+  const accessSecret = accessSecretOk(env) ? env.ACCESS_SECRET : undefined;
+  return found(await tournaments.courtAccess(env.DB, accessSecret, { courtId: id, actor, now }), 'court');
 }
 
 async function createPreset({ request, env, actor, now, id }) {
@@ -87,6 +95,7 @@ export const ROUTES = Object.freeze([
   ['POST', /^\/api\/admin\/tournaments\/([^/]+)\/presets$/, createPreset],
   ['PUT', /^\/api\/admin\/courts\/([^/]+)$/, renameCourt],
   ['POST', /^\/api\/admin\/courts\/([^/]+)\/reissue$/, reissueCourt],
+  ['GET', /^\/api\/admin\/courts\/([^/]+)\/access$/, courtAccess],
   ['PUT', /^\/api\/admin\/presets\/([^/]+)$/, updatePreset],
   ['DELETE', /^\/api\/admin\/presets\/([^/]+)$/, deletePreset],
   ['PUT', /^\/api\/admin\/presets\/([^/]+)\/default$/, setDefaultPreset],

@@ -1,6 +1,7 @@
 // 태권도 전광판 — Cloudflare Worker (tkd). 주소 tkd.gvcs.site(PRD Q20).
 // 계정 GVCSMG_ official(gvcs.site zone). 계정이 둘이라 비대화형 wrangler 는 CLOUDFLARE_ACCOUNT_ID 로 지정한다.
-// PIN_SECRET·SESSION_SECRET(각각 32자 이상)은 wrangler secret 으로 둔다.
+// PIN_SECRET·SESSION_SECRET·ACCESS_SECRET(각각 32자 이상)은 wrangler secret 으로 둔다. ACCESS_SECRET 은 접속 안내지 보관본 암호화(K25) —
+// 없으면 발급은 되지만 다시 인쇄할 수 없다. 바꾸면 보관본이 열리지 않아 코트마다 PIN 재발급을 해야 한다(PIN_SECRET 은 바꾸지 않는다 — 모든 PIN 무효).
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "tkd",

@@ -1,6 +1,7 @@
-// 접속 안내지 발급 — 코트마다 A4 한 장(PRD F-05). 한 장을 점선대로 잘라 부심석·전광판 기기·기록원(운영자)에게 나눠 준다.
-// 조각마다 대회·코트 이름과 발급 시각을 적어, 잘라 낸 뒤에도 어느 코트의 몇 시 것인지 알 수 있게 한다(재발급하면 이전 것은 막힌다).
-// PIN·전광판 키 원문은 발급·재발급 응답에만 있으므로(서버는 해시만 둔다) 이 화면을 닫으면 다시 볼 수 없다 — 다시 필요하면 재발급한다.
+// 접속 안내지 — 코트마다 A4 한 장(PRD F-05). 한 장을 점선대로 잘라 부심석·전광판 기기·기록원(운영자)에게 나눠 준다.
+// 조각마다 대회·코트 이름과 인쇄 시각을 적어, 잘라 낸 뒤에도 어느 코트의 몇 시 것인지 알 수 있게 한다(재발급하면 이전 것은 막힌다).
+// 서버가 보관본을 둔 코트(printable — K25)는 접속 탭에서 언제든 다시 인쇄할 수 있다. 보관본이 없으면(서버에 보관 설정이 없을 때의 재발급)
+// PIN·전광판 키는 이 화면에서만 보이므로 '지금만 볼 수 있습니다'를 알리고, 인쇄하지 않고 닫으면 묻는다(C-159). 이때 틀에 data-once 를 단다(admin.js 가 떠날 때 묻는다).
 // 조각의 글은 public/shared/admin-view.js 의 courtSlips 가 정한다(기록원 PIN 은 맨 아래 기록원 조각에만).
 import { courtSlips } from '/shared/admin-view.js';
 import { kstDateTime } from '/shared/export.js';
@@ -46,23 +47,26 @@ function courtPage(tournamentName, court, issuedAt) {
 }
 
 /**
- * 발급 결과 화면 — 화면에는 안내와 인쇄·닫기 단추, 인쇄에는 코트마다 한 장.
- * @param {{ tournamentName: string, courts: object[], onClose: () => void, warning?: string }} p
+ * 안내지 화면 — 화면에는 안내와 인쇄·닫기 단추, 인쇄에는 코트마다 한 장.
+ * @param {{ tournamentName: string, courts: object[], onClose: () => void, warning?: string }} p courts 는 PIN 원문이 든 발급·재발급·보관본 응답의 코트
  */
 export function issueSheet({ tournamentName, courts, onClose, warning }) {
+  const once = courts.some((c) => !c.printable);   // 보관본이 없는 코트가 있으면 이 화면에서만 보인다
   const close = () => { sheet.remove(); onClose(); };   // 먼저 치워야 admin.js 의 '접속 안내지 화면을 떠날까요' 확인이 뜨지 않는다
-  // 인쇄하지 않고 닫으면 한 번 묻는다(C-159 — PIN·전광판 링크는 이 화면에서만 보인다. 닫으면 재발급해야 하고 PIN 이 바뀐다)
   let printed = false;
   const print = () => { printed = true; window.print(); };
   const tryClose = () => {
-    if (!printed && !window.confirm('인쇄하지 않고 닫을까요? PIN 과 전광판 링크는 다시 볼 수 없습니다 — 다시 보려면 코트 탭에서 재발급해야 하고, 재발급하면 PIN 이 바뀝니다.')) return;
+    if (once && !printed && !window.confirm('인쇄하지 않고 닫을까요? PIN 과 전광판 링크는 다시 볼 수 없습니다 — 다시 보려면 접속 탭에서 PIN 재발급을 해야 하고, 재발급하면 PIN 이 바뀝니다.')) return;
     close();
   };
   const issuedAt = kstDateTime(Date.now()).slice(0, 16);   // 2026-10-06 20:30 (한국 시각)
-  const sheet = el('div', { className: 'sheet' }, [
+  const keep = once
+    ? el('p', { className: 'alert-band warn', text: 'PIN 과 전광판 링크는 지금만 볼 수 있습니다. 인쇄하거나 옮겨 적은 뒤 닫으십시오. 잃어버리면 재발급합니다.' })
+    : el('p', { className: 'hint', text: '닫아도 PIN 은 바뀌지 않습니다. 접속 탭에서 언제든 다시 인쇄할 수 있습니다.' });
+  const sheet = el('div', { className: 'sheet', attrs: once ? { 'data-once': '' } : {} }, [
     el('div', { className: 'sheet-help no-print' }, [
       el('h2', { text: '접속 안내지' }),
-      el('p', { className: 'alert-band warn', text: 'PIN 과 전광판 링크는 지금만 볼 수 있습니다. 인쇄하거나 옮겨 적은 뒤 닫으십시오. 잃어버리면 재발급합니다.' }),
+      keep,
       ...(warning ? [el('p', { className: 'error', attrs: { role: 'alert' }, text: warning })] : []),
       el('p', { className: 'hint', text: `A4 세로로 코트마다 한 장씩 나옵니다(${courts.length}장). 점선대로 잘라 부심석·전광판 기기·기록원에게 나눠 주십시오. 기록원 조각은 부심에게 보이지 않게 따로 줍니다. 인쇄 설정의 여백은 기본값으로 두십시오.` }),
       el('div', { className: 'row' }, [button('인쇄', print, { className: 'primary' }), button('닫기', tryClose)]),

@@ -16,7 +16,7 @@ let email = null;
 
 const show = (...nodes) => replace(app, ...nodes);
 const go = (hash) => { if (location.hash === hash) route(); else location.hash = hash; };
-const sheetOpen = () => Boolean(app.querySelector('.sheet'));
+const sheetOpen = () => Boolean(app.querySelector('.sheet[data-once]'));   // 다시 인쇄할 수 없는 안내지만 묻는다(K25)
 const SHEET_LEAVE = '접속 안내지 화면을 떠나면 PIN 과 전광판 링크를 다시 볼 수 없습니다(재발급해야 합니다). 떠날까요?';
 let generation = 0;     // 화면을 그릴 때마다 올린다 — 늦게 온 앞 화면의 응답이 새 화면을 덮지 않게
 let shownHash = location.hash;

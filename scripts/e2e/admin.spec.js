@@ -20,7 +20,7 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   const admin = await openAdmin(browser, errors);
   await admin.goto(`/admin#/t/${tournament.id}`);   // 탭이 없으면 현황
   const tabs = admin.getByRole('navigation', { name: '대회 메뉴' }).getByRole('link');
-  await expect(tabs).toHaveText(['코트', '규칙', '대진', '현황', '대회 종료']);   // 대회 관리 흐름 순서
+  await expect(tabs).toHaveText(['코트', '규칙', '대진', '접속', '현황', '대회 종료']);   // 대회 관리 흐름 순서(접속 — K25)
   await expect(admin.locator('nav.tabs a[aria-current="page"]')).toHaveText('현황');
   await admin.locator('.page-head h2').evaluate((h) => { h.dataset.kept = 'yes'; });   // 탭을 옮겨도 제목·탭 줄은 다시 그리지 않는다
   await tabs.filter({ hasText: '규칙' }).click();
@@ -130,20 +130,76 @@ test('F-02 규칙 만들기 — 공식 규칙을 가져오면 값이 채워지�
   expect(errors.filter((e) => !e.includes('409'))).toEqual([]);   // 같은 이름의 409 응답은 브라우저가 콘솔에 남긴다
 });
 
-test('F-05 접속 안내지 — 만든 직후 코트마다 세 조각, PIN·주소는 먹색이고 긴 전광판 주소는 줄을 바꿔 A4 조각 안에 든다', async ({ browser }) => {
+/** 인쇄 모양의 A4 너비에서 조각 밖으로 나가는 칸의 글. */
+async function overflowingSlips(page) {
+  await page.emulateMedia({ media: 'print' });
+  await page.setViewportSize({ width: 794, height: 1123 });   // A4 너비(96dpi)
+  const out = await page.locator('.slip dd').evaluateAll((dds) => dds
+    .filter((dd) => dd.getBoundingClientRect().right > dd.closest('.slip').getBoundingClientRect().right + 0.5).map((dd) => dd.textContent));
+  await page.emulateMedia({ media: 'screen' });
+  return out;
+}
+
+test('F-05 C-180 접속 탭 — 대회를 만들면 안내지 없이 코트 탭으로 가고, [모든 코트 인쇄]는 코트마다 세 조각(PIN·주소는 먹색, 긴 주소도 A4 조각 안)이며 닫을 때 묻지 않는다', async ({ browser }) => {
   const errors = [];
   const admin = await openAdmin(browser, errors);
   await admin.getByRole('button', { name: '새 대회' }).click();
   await admin.getByLabel('대회 이름').fill(`합성 안내지 대회 ${Date.now()}`);
+  const created = admin.waitForResponse((r) => r.url().endsWith('/api/admin/tournaments') && r.request().method() === 'POST');
   await admin.getByRole('button', { name: '만들기' }).click();
+  const { courts } = await (await created).json();
+  await expect(admin.locator('nav.tabs a[aria-current="page"]')).toHaveText('코트');
+  await expect(admin.locator('.sheet')).toHaveCount(0);
+  await expect(admin.getByRole('button', { name: /재발급/ })).toHaveCount(0);   // 코트 탭에는 이름 바꾸기·코트 추가만
+
+  await admin.getByRole('navigation', { name: '대회 메뉴' }).getByRole('link', { name: '접속' }).click();
+  await expect(admin.locator('nav.tabs a[aria-current="page"]')).toHaveText('접속');
+  await admin.getByRole('button', { name: '모든 코트 인쇄' }).click();
+  await expect(admin.locator('.sheet-page')).toHaveCount(courts.length);
   await expect(admin.locator('.sheet-page').first().locator('.slip')).toHaveCount(3);
+  await expect(admin.locator('.slip-operator').first()).toContainText(courts[0].operatorPin);
+  await expect(admin.locator('.sheet-help')).toContainText('접속 탭에서 언제든 다시 인쇄');
+  await expect(admin.locator('.sheet-help .alert-band.warn')).toHaveCount(0);   // '지금만 볼 수 있습니다' 없음
   const url = admin.locator('.slip-board .fact-url dd').first();
   expect(await url.evaluate((n) => [getComputedStyle(n).color, getComputedStyle(n).whiteSpace])).toEqual(['rgb(21, 25, 34)', 'normal']);
-  await admin.emulateMedia({ media: 'print' });
-  await admin.setViewportSize({ width: 794, height: 1123 });   // A4 너비(96dpi)
-  const overflowing = await admin.locator('.slip dd').evaluateAll((dds) => dds
-    .filter((dd) => dd.getBoundingClientRect().right > dd.closest('.slip').getBoundingClientRect().right + 0.5).map((dd) => dd.textContent));
-  expect(overflowing).toEqual([]);
+  expect(await overflowingSlips(admin)).toEqual([]);
+
+  let asked = '';
+  admin.on('dialog', (d) => { asked = d.message(); d.dismiss(); });
+  await admin.getByRole('button', { name: '닫기' }).click();
+  await expect(admin.locator('.sheet')).toHaveCount(0);
+  await expect(admin.locator('nav.tabs a[aria-current="page"]')).toHaveText('접속');
+  expect(asked).toBe('');
+  expect(errors).toEqual([]);
+});
+
+test('C-177 C-180 접속 탭 — [안내지 인쇄]는 PIN 을 바꾸지 않고, [PIN 재발급]은 따로 물은 뒤 새 PIN 안내지를 열며, 다시 인쇄하면 새 PIN 이 나온다', async ({ browser }) => {
+  const errors = [];
+  const { tournament, court } = await createTournament([]);
+  const admin = await openAdmin(browser, errors);
+  await admin.goto(`/admin#/t/${tournament.id}/access`);
+  const row = admin.getByRole('row').filter({ has: admin.getByRole('cell', { name: '1코트', exact: true }) });
+  await expect(row).toContainText(court.code);
+  await expect(row).toContainText('인쇄할 수 있음');
+
+  await row.getByRole('button', { name: '1코트 안내지 인쇄' }).click();
+  await expect(admin.locator('.sheet-page')).toHaveCount(1);
+  await expect(admin.locator('.slip-operator')).toContainText(court.operatorPin);
+  await expect(admin.locator('.slip-judge')).toContainText(court.judgePin);
+  await admin.getByRole('button', { name: '닫기' }).click();
+  await expect(admin.locator('.sheet')).toHaveCount(0);
+
+  await row.getByRole('button', { name: '1코트 PIN 재발급' }).click();
+  const dialog = admin.getByRole('dialog', { name: '1코트 PIN 재발급' });
+  await expect(dialog).toContainText('연결된 기록원·부심 기기는 끊깁니다');
+  const reissued = admin.waitForResponse((r) => r.url().endsWith(`/courts/${court.id}/reissue`));
+  await dialog.getByRole('button', { name: '재발급' }).click();
+  const { court: fresh } = await (await reissued).json();
+  await expect(admin.locator('.slip-operator')).toContainText(fresh.operatorPin);
+  await admin.getByRole('button', { name: '닫기' }).click();
+
+  await row.getByRole('button', { name: '1코트 안내지 인쇄' }).click();
+  await expect(admin.locator('.slip-operator')).toContainText(fresh.operatorPin);
   expect(errors).toEqual([]);
 });
 
@@ -572,7 +628,10 @@ test('C-170 C-171 F-02 규칙 탭 — 기본 규칙은 맨 위 띠·그 줄의 �
   await expect(admin.getByRole('button', { name: 'WT 2026-06 기본으로' })).toBeEnabled();
 
   await admin.getByRole('link', { name: '코트' }).click();
-  await expect(admin.getByRole('button', { name: /재발급$/ }).first()).toBeVisible();
+  await expect(admin.getByRole('button', { name: /이름 바꾸기$/ }).first()).toBeVisible();
+  expect(await unevenRows(admin.locator('table.list').first())).toEqual([]);
+  await admin.getByRole('link', { name: '접속' }).click();
+  await expect(admin.getByRole('button', { name: /PIN 재발급$/ }).first()).toBeVisible();
   expect(await unevenRows(admin.locator('table.list').first())).toEqual([]);
   expect(errors).toEqual([]);
 });
@@ -644,14 +703,29 @@ test('C-173 F-09 대진표 코트 전체 보기 — 코트의 대진을 진행 �
   expect(errors).toEqual([]);
 });
 
-test('C-159 F-05 접속 안내지 — 인쇄하지 않고 닫으면 한 번 묻고, 아니요면 안내지가 그대로 남는다', async ({ browser }) => {
+test('C-159 C-180 보관 설정이 없는 서버 — 접속 탭이 알리고, 재발급한 안내지는 그 화면에서만 보이므로 인쇄하지 않고 닫으면 한 번 묻는다', async ({ browser }) => {
   const errors = [];
+  const { tournament } = await createTournament([]);
   const admin = await openAdmin(browser, errors);
-  await admin.getByRole('button', { name: '새 대회' }).click();
-  await admin.getByLabel('대회 이름').fill(`합성 안내지 대회 ${Date.now()}`);
-  await admin.getByRole('button', { name: '만들기' }).click();
-  await admin.locator('.slip').first().waitFor();
+  const unsealed = async (route) => {   // 서버에 ACCESS_SECRET 이 없을 때의 응답으로 바꾼다(보관본 없음)
+    const res = await route.fetch();
+    const body = await res.json();
+    if (body.court) body.court.printable = false;
+    if (body.courts) body.courts = body.courts.map((c) => ({ ...c, printable: false }));
+    if ('canReprint' in body) body.canReprint = false;
+    await route.fulfill({ response: res, json: body });
+  };
+  await admin.route(`**/api/admin/tournaments/${tournament.id}`, unsealed);
+  await admin.route('**/api/admin/courts/*/reissue', unsealed);
+  await admin.goto(`/admin#/t/${tournament.id}/access`);
+  await expect(admin.locator('.alert-band.warn')).toContainText('서버에 안내지 보관 설정이 없어');
+  await expect(admin.getByRole('button', { name: '모든 코트 인쇄' })).toBeDisabled();
+  await expect(admin.getByRole('button', { name: '1코트 안내지 인쇄' })).toBeDisabled();
+  await expect(admin.getByRole('row').filter({ hasText: '1코트' })).toContainText('PIN 재발급 필요');
 
+  await admin.getByRole('button', { name: '1코트 PIN 재발급' }).click();
+  await admin.getByRole('dialog', { name: '1코트 PIN 재발급' }).getByRole('button', { name: '재발급' }).click();
+  await expect(admin.locator('.sheet-help .alert-band.warn')).toContainText('지금만 볼 수 있습니다');
   let asked = '';
   admin.once('dialog', (d) => { asked = d.message(); d.dismiss(); });
   await admin.getByRole('button', { name: '닫기' }).click();

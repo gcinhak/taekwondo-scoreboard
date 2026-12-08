@@ -13,6 +13,7 @@ export default defineConfig(async () => ({
           TEST_MIGRATIONS: await readD1Migrations('./migrations'),
           PIN_SECRET: 'test-pin-secret-0123456789abcdef', // 합성 값 — 32자 이상이어야 참여 API 가 받는다
           SESSION_SECRET: 'test-session-secret-0123456789abcdef', // 합성 값 — 32자 이상이어야 관리자 쿠키를 받는다
+          ACCESS_SECRET: 'test-access-secret-0123456789abcdef', // 합성 값 — 접속 안내지 보관본 암호화(K25)
           ALLOWED_DOMAIN: 'gvcs-mg.org',
           ADMIN_EMAILS: 'boot@gvcs-mg.org',
           GOOGLE_CLIENT_ID: 'test-client-id.apps.googleusercontent.com',

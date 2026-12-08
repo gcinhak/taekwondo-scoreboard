@@ -2,7 +2,6 @@
 import { MAX_COURTS } from '/shared/admin-view.js';
 import { kstDateTime } from '/shared/export.js';
 import { button, el } from './dom.js';
-import { issueSheet } from './admin-sheet.js';
 import { call, errorText, field, input, openForm, select } from './admin-ui.js';
 
 const DEFAULT_COURTS = 2;
@@ -24,7 +23,7 @@ function courtFields() {
   return { nodes: [field('코트 수', count), names], names: () => [...names.querySelectorAll('input')].map((n) => n.value.trim()) };
 }
 
-function createForm({ show, go }) {
+function createForm({ go }) {
   const name = input({ maxlength: '60', required: '' });
   const startsOn = input({ type: 'date', value: today(), required: '' });
   const endsOn = input({ type: 'date', value: today(), required: '' });
@@ -37,8 +36,8 @@ function createForm({ show, go }) {
       const created = await call('POST', '/api/admin/tournaments', {
         name: name.value.trim(), startsOn: startsOn.value, endsOn: endsOn.value, courts: courts.names(),
       });
-      const { tournament } = created;
-      show(issueSheet({ tournamentName: tournament.name, courts: created.courts, onClose: () => go(`#/t/${encodeURIComponent(tournament.id)}/courts`) }));
+      // 안내지는 바로 띄우지 않는다 — 코트·규칙·대진을 마친 뒤 접속 탭에서 인쇄한다(K25). 코트 탭에서 시작한다
+      go(`#/t/${encodeURIComponent(created.tournament.id)}/courts`);
     },
   });
 }

@@ -44,6 +44,7 @@ const adminRoutes = (f) => [
   ['POST', `/api/admin/tournaments/${f.tournament.id}/presets`, { name: '합성 프리셋' }],
   ['PUT', `/api/admin/courts/${f.c1.id}`, { name: '바뀐 코트' }],
   ['POST', `/api/admin/courts/${f.c1.id}/reissue`, { boardKey: true }],
+  ['GET', `/api/admin/courts/${f.c1.id}/access`],
   ['PUT', `/api/admin/presets/${f.presetId}`, { name: '바뀐 프리셋' }],
   ['DELETE', `/api/admin/presets/${f.presetId}`],
   ['PUT', `/api/admin/presets/${f.presetId}/default`, { moveMatches: true }],

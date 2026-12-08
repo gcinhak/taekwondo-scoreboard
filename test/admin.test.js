@@ -72,7 +72,8 @@ describe('대회 만들기 (F-01, F-05)', () => {
     const detail = await api('GET', `/api/admin/tournaments/${created.tournament.id}`);
 
     expect(list.body.tournaments.map((t) => t.id)).toContain(created.tournament.id);
-    expect(detail.body.courts.map((c) => Object.keys(c).sort())).toEqual([['code', 'id', 'name', 'position'], ['code', 'id', 'name', 'position']]);
+    const keys = ['code', 'id', 'name', 'position', 'printable'];   // printable — 안내지를 다시 인쇄할 수 있는지(K25). 보관본 자체는 없다
+    expect(detail.body.courts.map((c) => Object.keys(c).sort())).toEqual([keys, keys]);
     expect(JSON.stringify(detail.body)).not.toContain(created.courts[0].operatorPin);
   });
 
@@ -126,7 +127,7 @@ describe('C-62 재발급 (K12 — 코트 단위)', () => {
     expect(res.status).toBe(200);
     expect(await operator.waitClosed()).toBe(4001);
     expect(res.body.court.operatorPin).toMatch(/^\d{6}$/);
-    expect(res.body.court.boardKey).toBeUndefined();
+    expect(res.body.court.boardKey).toBe(court.boardKey);   // 바꾸지 않은 전광판 키 — 새 안내지에 그대로 싣는다(K25 보관본)
     expect((await join(court.code, 'operator', res.body.court.operatorPin)).status).toBe(200);
     if (res.body.court.operatorPin !== court.operatorPin) expect((await join(court.code, 'operator', court.operatorPin)).status).toBe(403);
   });

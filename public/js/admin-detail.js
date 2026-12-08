@@ -1,7 +1,8 @@
-// 대회 하나 — 머리(이름·기간·종료 여부)와 탭(코트·규칙·경기·현황·대회 종료). 탭 내용은 탭별 모듈이 그린다.
+// 대회 하나 — 머리(이름·기간·종료 여부)와 탭(코트·규칙·대진·접속·현황·대회 종료). 탭 내용은 탭별 모듈이 그린다.
 // 같은 대회 안에서 탭을 옮기면 머리와 탭 줄은 그대로 두고 탭 아래 내용만 다시 불러온다(2026-12-02 사용자 요청 "탭 및 위의 제목은 계속
 // 남아 있고, 탭 아래 내용만 불러올 수 있도록"). 고친 뒤 다시 읽을 때(ctx.reload)도 화면 전체를 지우지 않고 머리와 탭 내용만 새로 그린다.
 import { button, el, replace } from './dom.js';
+import { accessTab } from './admin-access.js';
 import { courtsTab } from './admin-courts.js';
 import { manageTab } from './admin-manage.js';
 import { matchesTab } from './admin-matches.js';
@@ -9,9 +10,11 @@ import { presetsTab } from './admin-presets.js';
 import { statusTab } from './admin-status.js';
 import { call, errorText } from './admin-ui.js';
 
-// 탭은 대회 관리 흐름 순서(사용자 요청 2026-10-06): 코트 → 규칙 → 대진 → 현황(대회 중) → 대회 종료. '경기' 탭은 2026-12-02 사용자 결정으로 '대진'.
+// 탭은 대회 관리 흐름 순서(사용자 요청 2026-10-06): 코트 → 규칙 → 대진 → 접속(기기 준비·안내지 인쇄 — K25, 2026-12-08) → 현황(대회 중) → 대회 종료.
+// '경기' 탭은 2026-12-02 사용자 결정으로 '대진'.
 const TABS = Object.freeze([
-  ['courts', '코트', courtsTab], ['presets', '규칙', presetsTab], ['matches', '대진', matchesTab], ['status', '현황', statusTab], ['manage', '대회 종료', manageTab],
+  ['courts', '코트', courtsTab], ['presets', '규칙', presetsTab], ['matches', '대진', matchesTab], ['access', '접속', accessTab],
+  ['status', '현황', statusTab], ['manage', '대회 종료', manageTab],
 ]);
 // 주소에 탭이 없으면(대회 목록에서 열 때) 현황 — 대회 당일 가장 자주 본다. 새 대회는 만든 뒤 코트 탭으로 간다(admin-list.js).
 const DEFAULT_TAB = 'status';
@@ -55,8 +58,12 @@ async function showTab({ show, go, id, tab, isCurrent }) {
   }
 }
 
-/** 고친 뒤 다시 읽기 — 대회 정보를 새로 받아 머리와 지금 탭 내용만 다시 그린다. 보던 자리(긴 경기 목록)를 지킨다. */
+/**
+ * 고친 뒤 다시 읽기 — 대회 정보를 새로 받아 머리와 지금 탭 내용만 다시 그린다. 보던 자리(긴 경기 목록)를 지킨다.
+ * 접속 안내지처럼 화면 전체를 바꾼 뒤(틀이 떨어져 있음)에는 틀부터 다시 그린다 — 전에는 안내지를 닫으면 빈 화면이 남았다.
+ */
 async function refresh(p) {
+  if (p.isCurrent() && !shell?.root.isConnected) return detailView(p);
   const y = window.scrollY;
   try {
     const detail = await call('GET', `/api/admin/tournaments/${encodeURIComponent(p.id)}`);

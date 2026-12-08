@@ -65,11 +65,13 @@ describe('F-05 발급 인쇄물 — 잘라서 나눠 주는 세 조각', () => {
     expect(factOf(board, 'pin')).toBeUndefined();
   });
 
-  it('전광판 키를 바꾸지 않은 재발급이면 전광판 조각은 이전 링크를 그대로 쓰라는 안내만', () => {
+  it('C-178 전광판 링크를 모르면(보관하기 전에 발급) 전광판 조각은 켜진 전광판은 그대로 쓰고, 다시 열려면 링크도 바꾸는 재발급을 하라고 알린다', () => {
     const [, board] = courtSlips(ORIGIN, { ...COURT, boardKey: undefined });
     expect(board.qr).toBeNull();
     expect(board.facts).toEqual([]);
-    expect(board.steps.join(' ')).toContain('이전');
+    expect(board.steps.join(' ')).toContain('이 안내지에 없습니다');
+    expect(board.steps.join(' ')).toContain('전광판 링크도 바꾸기');
+    expect(board.steps.join(' ')).not.toContain('이번 재발급');
   });
 
   it('기록원 조각: 기록원 주소·코트 코드·기록원 PIN, 기록원에게만 준다고 적는다', () => {
