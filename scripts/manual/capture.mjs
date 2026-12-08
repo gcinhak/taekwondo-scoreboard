@@ -118,6 +118,8 @@ async function adminSetup(browser) {
   await admin.getByRole('button', { name: /경기 넣기$/ }).click();
   await admin.getByRole('button', { name: /^제101경기 고치기$/ }).waitFor();
   await admin.locator('#notice:not([hidden])').click();   // '5경기를 넣었습니다' 알림을 닫고 찍는다
+  // 처음 보기는 대진별(C-172) — 파일로 넣은 경기는 연결이 없어 '대진 아닌 경기' 하나뿐이라, 진행 순서 보기로 찍는다
+  await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '진행 순서' }).click();
   await shot(admin, 'a09-matches', { fullPage: true });
 
   // [대진 생성](명단으로 대진 짜기, F-09) — 미리보기만 찍고 넣지 않는다(뒤 장면들의 경기 목록이 그대로)
@@ -190,6 +192,23 @@ async function runCourt(browser, court) {
   await j2.getByRole('button', { name: '홍 머리' }).click();
   await board.locator('.side.hong .score').getByText('3').waitFor();
   await shot(j1, 'j04-pad');
+  // 회전 토글(C-175) — 켜진 모습만 찍고 끈다(켜고 끄기는 보내지 않는다). 사진을 쓰면 wrangler dev 가 public/ 을 다시 읽어
+  // 연결이 잠깐 끊긴다 — 끊긴 동안 누른 것은 받지 않으므로, 다시 붙은 뒤에 누른다
+  const reconnected = async (page) => {
+    await page.waitForTimeout(300);
+    await page.locator('.status-bar .conn').getByText('연결 정상').waitFor();
+  };
+  await reconnected(j1);
+  await j1.getByRole('button', { name: '청 회전', exact: true }).click();
+  await j1.getByRole('button', { name: '청 회전 머리' }).waitFor();
+  await shot(j1, 'j04-turn');
+  await reconnected(j1);
+  await j1.getByRole('button', { name: '청 회전', exact: true }).click();
+  await j1.getByRole('button', { name: '청 머리', exact: true }).waitFor();
+  // 세로 화면(C-176) — 같은 휴대폰을 세로로 든 크기
+  await j1.setViewportSize({ width: VIEWPORT.judge.height, height: VIEWPORT.judge.width });
+  await shot(j1, 'j06-portrait');
+  await j1.setViewportSize(VIEWPORT.judge);
   await op.locator('body').press('KeyQ');
   await board.locator('.side.chung .foot').getByText('감점 1').waitFor();
   await board.waitForTimeout(1_000);   // 강조가 끝난 화면
@@ -278,8 +297,14 @@ async function bracketShot(admin) {
     await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '대진표' }).click();
     await admin.locator('.bracket-board').waitFor();
     await shot(admin.locator('.bracket-board'), 'a09-bracket');
-    await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '경기 순서' }).click();   // 보기는 탭 세션에 남는다 — 경기 순서로 되돌려 둔다
-    // 이름 옆 ⇄ 의 후보 창(C-148) — 바꾸지 않고 찍은 뒤 닫는다. 창은 화면에 붙어 있어 화면 그대로 찍는다
+    // 코트 전체 대진(C-173) — 1코트의 대진을 진행 순서대로 한 화면에
+    await admin.getByRole('navigation', { name: '대진 목록' }).getByRole('button', { name: /^1코트 전체 대진/ }).click();
+    await admin.getByRole('region', { name: '1코트 전체 대진' }).waitFor();
+    await admin.setViewportSize({ width: VIEWPORT.admin.width, height: 1_400 });   // 화면보다 길다 — 위쪽 머리 줄에 가리지 않게 잠시 키운다
+    await shot(admin.locator('.bracket-board'), 'a09-court');
+    await admin.setViewportSize(VIEWPORT.admin);
+    await admin.getByRole('group', { name: '경기 보기' }).getByRole('button', { name: '대진별' }).click();   // 보기는 탭 세션에 남는다 — 처음 보기(대진별)로 되돌려 둔다
+    // 이름 옆 ⇄ 의 후보 창(C-148·C-174) — 바꾸지 않고 찍은 뒤 닫는다. 화면 가운데 큰 창이라 화면 그대로 찍는다
     await admin.getByRole('button', { name: /^제\d+경기 청 합성 남\d+ 바꾸기$/ }).first().click();
     await admin.locator('.swap-picker').waitFor();
     await shot(admin, 'a09-swap');
