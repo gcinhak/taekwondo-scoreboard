@@ -2,7 +2,7 @@
 
 - 조사일: 2026-12-02
 - 범위: 겨루기 개인전 체급(상한·하한), 부별 연령, 계체 허용치. 단체전 총 체중은 짧게만.
-- 1차 자료(모두 `docs/research/sources/`):
+- 1차 자료(저작권 때문에 저장소에 넣지 않음 — `wt-rules-research.md` F절의 URL에서 받는다):
   - `WT-Competition-Rules-and-Interpretation-2026-06-01.pdf` — WT 현행 규칙(영·국문 병기)
   - `WT-Changes-made-Competition-Rules-2026-01-01.pdf`, `WT-Changes-made-Competition-Rules-2026-06-01.pdf` — 개정 대비표
   - `KTA-겨루기-경기규칙-2026.pdf` — 대한태권도협회 2026 겨루기 경기규칙[해설]

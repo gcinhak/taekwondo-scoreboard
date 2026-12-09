@@ -22,7 +22,7 @@
 
 - `npm test` — 전체 시험(workerd 풀), `npm run test:cov` — 커버리지(`public/shared` 90%, 나머지 80%)
 - `npm run test:e2e` — 화면 종단 시험(Playwright, 설치된 Chrome, `.dev.vars` 필요)
-- `CLOUDFLARE_ACCOUNT_ID=<CLOUDFLARE_ACCOUNT_ID> npm run deploy` — 운영 배포, `npm run migrate:remote` — 운영 이전
+- `npm run deploy`(계정이 여럿이면 앞에 `CLOUDFLARE_ACCOUNT_ID=<계정 ID>`) — 운영 배포, `npm run migrate:remote` — 운영 이전
 - `node scripts/load/run.mjs` — 부하 시험(로컬 wrangler dev 위, 8코트 × 10분 기본)
 
 ## 문서
@@ -36,7 +36,7 @@
 | `docs/research/wt-rules-research.md` | WT 2026-06-01 현행 규칙 검증 — 조항 번호·쪽수·원문 인용, KTA와의 차이, 문서 안의 불일치 |
 | `docs/research/systems-commercial.md` | KPNP·Daedo 등 상용·공인 장비 조사 |
 | `docs/research/systems-opensource.md` | GitHub 오픈소스 10종·앱 조사(함정 목록 포함) |
-| `docs/research/sources/` | WT 현행 규칙·개정 대비표(2026-01, 2026-06), KTA 2026 규칙 PDF |
+| (규칙 PDF) | 저작권 때문에 저장소에 넣지 않는다. 원문은 `wt-rules-research.md` F절의 URL에서 받는다 |
 
 ## 지켜야 할 것
 

@@ -1,5 +1,5 @@
-// 태권도 전광판 — Cloudflare Worker (tkd). 주소 tkd.gvcs.site(PRD Q20).
-// 계정 GVCSMG_ official(gvcs.site zone). 계정이 둘이라 비대화형 wrangler 는 CLOUDFLARE_ACCOUNT_ID 로 지정한다.
+// 태권도 전광판 — Cloudflare Worker (tkd). 배포 전에 아래 [설정] 표시 값을 자기 환경으로 바꾼다(README 참고).
+// Taekwondo scoreboard — replace every value marked [설정]/[setup] before deploying (see README).
 // PIN_SECRET·SESSION_SECRET·ACCESS_SECRET(각각 32자 이상)은 wrangler secret 으로 둔다. ACCESS_SECRET 은 접속 안내지 보관본 암호화(K25) —
 // 없으면 발급은 되지만 다시 인쇄할 수 없다. 바꾸면 보관본이 열리지 않아 코트마다 PIN 재발급을 해야 한다(PIN_SECRET 은 바꾸지 않는다 — 모든 PIN 무효).
 {
@@ -7,9 +7,8 @@
   "name": "tkd",
   "main": "src/worker.js",
   "compatibility_date": "2026-08-22",            // 테스트 풀(workerd)이 아는 날짜 — 풀이 올라가면 함께 올린다
-  "account_id": "<CLOUDFLARE_ACCOUNT_ID>",
-  "routes": [{ "pattern": "tkd.gvcs.site", "custom_domain": true }],
-  "workers_dev": false,
+  // [설정] 자기 도메인을 쓰려면: "routes": [{ "pattern": "tkd.example.org", "custom_domain": true }], 그리고 workers_dev 를 false 로
+  "workers_dev": true,
   "preview_urls": false,
   "dev": { "host": "localhost" },
   "assets": { "directory": "./public" },
@@ -17,18 +16,18 @@
   "rules": [{ "type": "Text", "globs": ["**/*.html"], "fallthrough": true }],
   // 대회 관리자(PRD D1, Q16) — 학교 Google 계정 + 허용 명단. 명단은 쉼표 목록, 바꾸면 다음 요청부터 반영된다.
   "vars": {
-    "ALLOWED_DOMAIN": "gvcs-mg.org",
-    "ADMIN_EMAILS": "admin@example.org",          // 부트스트랩 관리자
-    // Google OAuth 웹 클라이언트 ID(공개값 — 페이지에도 들어간다). GCP 'GVCSMG official' 프로젝트의 'tkd_scoreboard' 클라이언트,
-    // 승인된 JavaScript 원본 https://tkd.gvcs.site · http://localhost:8787 · http://localhost(로컬은 127.0.0.1 이 아니라 localhost 로 연다).
+    "ALLOWED_DOMAIN": "example.org",              // [설정] 로그인을 허용할 Google Workspace 도메인
+    "ADMIN_EMAILS": "admin@example.org",          // [설정] 부트스트랩 관리자(쉼표 목록)
+    // [설정] Google OAuth 웹 클라이언트 ID(공개값 — 페이지에도 들어간다). 승인된 JavaScript 원본에
+    // 배포 주소와 http://localhost:8787 · http://localhost 를 넣는다(로컬은 127.0.0.1 이 아니라 localhost 로 연다).
     // 보안 비밀번호는 쓰지 않는다(ID 토큰만 검사). 비어 있으면 로그인은 500 으로 닫힌다.
-    "GOOGLE_CLIENT_ID": "<GOOGLE_CLIENT_ID>"
+    "GOOGLE_CLIENT_ID": ""
   },
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "tkd",
-      // 운영 D1(2026-10-06 M7, APAC). 로컬 dev·시험은 이 id 의 로컬 사본을 쓴다(id 를 바꾸면 로컬 사본도 새로 — 이전을 다시 적용).
+      // [설정] `npx wrangler d1 create tkd` 가 알려 주는 id. 로컬 dev·시험은 이 id 의 로컬 사본을 쓴다(id 를 바꾸면 이전을 다시 적용).
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
